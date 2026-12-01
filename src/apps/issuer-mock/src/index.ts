@@ -10,7 +10,7 @@ import { buildMdocDocument, MDL_DOCTYPE, MDL_NAMESPACE, MDL_ELEMENTS } from '@as
 import type { ValidityInfo } from '@askmi/mdoc';
 import { ASKMI_DEMO, newCorrelationId } from '@askmi/shared-types';
 import type { CredentialResponse } from '@askmi/shared-types';
-import { assertValidBatch, issueAgeCredentialBatch } from './batch';
+import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
 
 export const app: Express = express();
 const allowedOrigins = new Set([

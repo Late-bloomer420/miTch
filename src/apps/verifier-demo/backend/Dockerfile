@@ -15,18 +15,20 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.js
 COPY src/packages ./src/packages
 COPY src/apps/verifier-demo/backend ./src/apps/verifier-demo/backend
 
-# Prune and Build
+# Install, then build the app together with the workspace packages it depends on
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter verifier-backend build
+RUN pnpm --filter "verifier-backend..." build
+# Self-contained runtime tree: production dependencies plus the built workspace packages
+RUN pnpm --filter "verifier-backend" deploy --prod --legacy /prod
 
 # Production Image
 FROM node:22-alpine
 
 WORKDIR /app
 
+COPY --from=builder /prod/node_modules ./node_modules
+COPY --from=builder /prod/package.json ./
 COPY --from=builder /app/src/apps/verifier-demo/backend/dist ./dist
-COPY --from=builder /app/src/apps/verifier-demo/backend/package.json ./
-COPY --from=builder /app/node_modules ./node_modules
 
 # Default Environment
 ENV NODE_ENV=production

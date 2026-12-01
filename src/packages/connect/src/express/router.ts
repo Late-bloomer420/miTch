@@ -13,7 +13,7 @@
 import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 
-import type { AskMIConnect, AskMIConnectErrorCode, AskMIConnectSession } from '../core/types';
+import type { AskMIConnect, AskMIConnectErrorCode, AskMIConnectSession } from '../core/types.js';
 
 /** HTTP status for each stable Connect error code (ADOPT-1.1 failure table). */
 function httpStatusFor(code: AskMIConnectErrorCode): number {

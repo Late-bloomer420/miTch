@@ -2,16 +2,16 @@ import express, { type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import cors from 'cors';
 import { VerifierSDK } from '@askmi/verifier-sdk';
-import { NonceStore } from './nonce-store';
-import { FixedWindowRateLimiter } from './rate-limiter';
-import { getRequesterId } from './requester-id';
+import { NonceStore } from './nonce-store.js';
+import { FixedWindowRateLimiter } from './rate-limiter.js';
+import { getRequesterId } from './requester-id.js';
 import {
   AGE_OVER_18_EXPLORATION,
   AGE_OVER_18_EXPLORATION_DEFINITION,
   matchActiveProfile,
   type ActiveProfileId,
-} from './active-profile';
-import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks';
+} from './active-profile.js';
+import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks.js';
 import { createAskMIConnect, InMemoryAskMIConnectSessionStore } from '@askmi/connect';
 import { askmiConnectExpressRouter } from '@askmi/connect/express';
 import {

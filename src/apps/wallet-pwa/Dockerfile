@@ -15,11 +15,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.js
 COPY src/packages ./src/packages
 COPY src/apps/wallet-pwa ./src/apps/wallet-pwa
 
-# Prune and Build
+# Install, then build the app together with the workspace packages it depends on
 RUN pnpm install --frozen-lockfile
 ARG VITE_WALLET_OPENER_ORIGINS=
 ENV VITE_WALLET_OPENER_ORIGINS=$VITE_WALLET_OPENER_ORIGINS
-RUN pnpm --filter "@askmi/wallet-pwa" build
+RUN pnpm --filter "@askmi/wallet-pwa..." build
 
 # Production Image: Serve static files via Nginx for high performance/sovereignty
 FROM nginx:alpine

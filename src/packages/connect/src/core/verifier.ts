@@ -12,11 +12,16 @@ import { newCorrelationId } from '@askmi/shared-types';
 
 import { validateSDJWTPresentation } from '@askmi/oid4vp';
 
-import { buildAskMIHandoff } from '../browser/handoff';
+import { buildAskMIHandoff } from '../browser/handoff.js';
 
-import { evaluatePolicyResult, lookupPolicy, provenanceFor, sanitizeCreateInput } from './policies';
-import { InMemoryAskMIConnectSessionStore } from './session-store';
-import { ageRequest, matchesCredentialType, matchesSubmission } from './profile';
+import {
+  evaluatePolicyResult,
+  lookupPolicy,
+  provenanceFor,
+  sanitizeCreateInput,
+} from './policies.js';
+import { InMemoryAskMIConnectSessionStore } from './session-store.js';
+import { ageRequest, matchesCredentialType, matchesSubmission } from './profile.js';
 import type {
   AskMIConnect,
   AskMIConnectConfig,
@@ -31,7 +36,7 @@ import type {
   PresentationRequestBody,
   PresentationValidator,
   WalletOpenedResult,
-} from './types';
+} from './types.js';
 
 const DEFAULT_SESSION_TTL_MS = 5 * 60 * 1000;
 const SESSION_ID_PREFIX = 'askmi_sess_';
