@@ -270,6 +270,11 @@ app.post('/credential', async (req, res) => {
                 vct: 'https://askmi.demo/vct/age-credential',
                 iat: Math.floor(Date.now() / 1000),
                 cnf,
+                // #293: every issued credential carries a status claim so the
+                // active verifier path can revocation-check it (fail closed).
+                status: {
+                    status_list: { idx: 0, uri: `http://localhost:${PORT}/status-list/1` },
+                },
                 _sd,
             },
             issuerKeys.privateKey,

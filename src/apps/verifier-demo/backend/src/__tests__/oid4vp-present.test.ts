@@ -55,6 +55,41 @@ describe('/oid4vp-present endpoint', () => {
     });
     trustListResolver.setFetch(fetchFn as any);
     trustListResolver.clearCache();
+
+    // #293: the active path revocation-checks every credential (fail closed on a
+    // missing status claim), so stub a signed VC-JWT status list (index 0 active).
+    const bitstring = new Uint8Array(64);
+    const statusList = {
+      '@context': ['https://www.w3.org/2018/credentials/v1'],
+      id: 'https://example.com/status-list/happy',
+      type: ['VerifiableCredential', 'StatusList2021Credential'],
+      issuer: ASKMI_DEMO.issuerUri,
+      issuanceDate: new Date().toISOString(),
+      credentialSubject: {
+        id: 'https://example.com/status-list/happy#list',
+        type: 'StatusList2021',
+        statusPurpose: 'revocation',
+        encodedList: Buffer.from(bitstring).toString('base64'),
+      },
+    };
+    const b64u = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
+    const enc = (value: unknown) => b64u(new TextEncoder().encode(JSON.stringify(value)));
+    const signingInput = `${enc({ alg: 'ES256', typ: 'vc+jwt' })}.${enc({
+      iss: ASKMI_DEMO.issuerUri,
+      iat: Math.floor(Date.now() / 1000),
+      vc: statusList,
+    })}`;
+    const sig = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      issuerKeys.privateKey,
+      new TextEncoder().encode(signingInput)
+    );
+    const statusJws = `${signingInput}.${b64u(new Uint8Array(sig))}`;
+    const statusFetch = vi.fn().mockResolvedValue({ ok: true, text: async () => statusJws });
+    statusResolver.setFetch(statusFetch as any);
+    statusResolver.setStatusListKeyResolver(async (iss) =>
+      iss === ASKMI_DEMO.issuerUri ? issuerKeys.publicKey : null
+    );
   });
 
   beforeEach(async () => {
@@ -98,6 +133,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
     // Issuer untrusted / JWKS unresolvable → the verifier must not accept it.
     setIssuerKeyResolver(async () => null);
@@ -123,6 +160,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
     // Resolver (beforeEach) returns the REAL issuer key. Send an ATTACKER key as
     // issuer_jwk — it must be ignored; verification uses the resolved key → 200.
@@ -158,6 +197,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
 
     // Step 3: Export issuer public key as JWK
@@ -267,6 +308,8 @@ describe('/oid4vp-present endpoint', () => {
         vct: SCENARIO_VCT['doctor-login'] ?? ASKMI_SCENARIO_VCT['doctor-login'],
         issuerDid: ASKMI_DEMO.issuerUri,
         revoked: false,
+        statusIdx: 0,
+        statusListUri: 'https://example.com/status-list/happy',
       }
     );
 
@@ -320,6 +363,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
 
     const issuerJwk = await globalThis.crypto.subtle.exportKey('jwk', issuerKeys.publicKey);
