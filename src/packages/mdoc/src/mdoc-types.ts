@@ -163,6 +163,11 @@ export interface IssuerSigned {
 export interface DeviceSigned {
     /** Namespaces with device-signed elements (usually empty for mdoc presentation) */
     nameSpaces: Map<NameSpace, DataElementValue>;
+    /**
+     * Exact inner bytes of the received DeviceNameSpacesBytes (Tag 24), when parsed from a
+     * DeviceResponse. Device authentication is verified over these bytes (ISO/IEC 18013-5 §9.1.3.4).
+     */
+    nameSpacesBytes?: Uint8Array;
     /** Device authentication (COSE_Mac0 or COSE_Sign1 over session transcript) */
     deviceAuth: DeviceAuth;
 }
