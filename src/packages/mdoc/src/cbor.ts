@@ -8,7 +8,7 @@
  * COSE signing/verification is NOT included (future follow-up).
  */
 
-import { encode as cborgEncode, decode as cborgDecode } from 'cborg';
+import { encode as cborgEncode, decode as cborgDecode, Token, Type } from 'cborg';
 
 /**
  * CBOR Tag numbers relevant to ISO 18013-5 mdoc.
@@ -29,11 +29,29 @@ export const CBOR_TAGS = {
  * - Tag 18 = COSE_Sign1: pass through as-is.
  * - Tag 24 = embedded CBOR: decode the inner byte string as CBOR.
  */
+/**
+ * Original inner bytes of every Tag 24 item that decoded to an object (Map, array, ...).
+ * Signatures over embedded CBOR (e.g. DeviceNameSpacesBytes in DeviceAuthentication,
+ * ISO/IEC 18013-5 §9.1.3.4) must use the bytes as received, not a re-encoding.
+ */
+const embeddedCborBytes = new WeakMap<object, Uint8Array>();
+
+function rememberEmbedded(innerBytes: Uint8Array, value: unknown): unknown {
+    if (value !== null && typeof value === 'object') embeddedCborBytes.set(value, innerBytes);
+    return value;
+}
+
+/** The exact inner bytes a Tag 24 item was decoded from, if `value` came from one. */
+export function getEmbeddedCborBytes(value: unknown): Uint8Array | undefined {
+    return value !== null && typeof value === 'object' ? embeddedCborBytes.get(value) : undefined;
+}
+
 const decodeTags = [] as ((inner: any) => any)[];
 decodeTags[CBOR_TAGS.COSE_MAC0] = (value: any) => value;
 decodeTags[CBOR_TAGS.COSE_SIGN1] = (value: any) => value;
 // Nested Tag 24 (e.g. DeviceNameSpacesBytes inside DeviceAuthentication) decodes recursively.
-decodeTags[CBOR_TAGS.EMBEDDED_CBOR] = (innerBytes: any) => cborgDecode(innerBytes, DECODE_OPTIONS);
+decodeTags[CBOR_TAGS.EMBEDDED_CBOR] = (innerBytes: any) =>
+    rememberEmbedded(innerBytes, cborgDecode(innerBytes, DECODE_OPTIONS));
 const DECODE_OPTIONS = { tags: decodeTags };
 
 /**
@@ -50,8 +68,31 @@ const DECODE_MAPS_OPTIONS = { tags: decodeTags, useMaps: true };
  * arrays, maps, booleans, null, and tagged values.
  */
 export function encode(value: unknown): Uint8Array {
-    return cborgEncode(value);
+    return cborgEncode(value, ENCODE_OPTIONS);
 }
+
+/**
+ * A value that encodes as Tag 24 around the given, already-encoded CBOR bytes
+ * (`#6.24(bstr .cbor X)`), wherever it appears inside a structure passed to `encode`.
+ * Use for ISO/IEC 18013-5 `...Bytes` fields such as DeviceNameSpacesBytes.
+ */
+export class EmbeddedCbor {
+    constructor(readonly bytes: Uint8Array) {}
+}
+
+/** Wrap `value` as an embedded CBOR item (encodes `value` now, emits Tag 24 when encoded). */
+export function embedCbor(value: unknown): EmbeddedCbor {
+    return new EmbeddedCbor(encode(value));
+}
+
+const ENCODE_OPTIONS = {
+    typeEncoders: {
+        Object: (obj: unknown) =>
+            obj instanceof EmbeddedCbor
+                ? [new Token(Type.tag, CBOR_TAGS.EMBEDDED_CBOR), new Token(Type.bytes, obj.bytes)]
+                : null,
+    },
+};
 
 /**
  * Decode CBOR bytes to a JavaScript value.
