@@ -11,12 +11,12 @@ import {
     hashPredicateAsync,
     hashRequestAsync,
     canonicalStringify
-} from './canonical';
+} from './canonical.js';
 
 import {
     PredicateResult,
     PredicateVerificationResult
-} from './types';
+} from './types.js';
 
 // ============================================================================
 // ALLOWED PREDICATES (Verifier Policy)
