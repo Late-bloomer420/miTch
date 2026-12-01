@@ -1,5 +1,11 @@
 # AskMI — Master Backlog
 
+**2026-11-21 — full local run at `b00eb14`:** build 31/31, test 49/49 (2659 passed, 0 failed),
+lint 0 errors, and all three apps start and answer probes; [dated evidence](qa/FULL_BUILD_TEST_DEV_2026-11-21.md).
+This is current evidence, not a goal change. Open acceptance work stays as listed: the
+clean-checkout RC report and failure-gating browser E2E (Wave 1 exit), a re-run of the real
+credential flow, and the `wallet-pwa` Vite config warnings (`__dirname`, extensionless import).
+
 **2026-11-19 — Build/test runtime baseline (branch `docs/qa-perf-baseline-2026-11-19`, clean revision `70c7aef`):**
 first measured baseline for `pnpm build`/`pnpm test` (Windows, Node 24, 12 cores): warm test run 1.7 s turbo ("FULL TURBO", 49/49 cached) / 3.3 s wall; full cold test graph (`turbo run test --force`, 50 tasks incl. `@askmi/poc-hardened`, which `pnpm test` excludes) 3 m 7.5 s turbo / **3 m 11.1 s wall**. Top suite wall clocks under that full load: evidence 83.3 s (13.6 s isolated — ~6x CPU contention; its real `spawnSync` subprocess tests are the package's purpose, no change recommended) and wallet-pwa 78.2 s (worker-aggregated import time dominates; environment startup measured 6 ms). A preliminary timing taken on an unversioned dirty local tree was retracted as non-reproducible and is superseded by these committed-revision numbers. `turbo.json` defines no `inputs`; CI keeps a cold Turbo cache per run plus a duplicate `pnpm build` in the layer-validation job. [Dated evidence, commands and limits](qa/BUILD_TEST_PERFORMANCE_BASELINE_2026-11-19.md). Follow-ups proposed, NOT implemented: turbo `inputs`, CI Turbo cache, wallet-pwa module-import-cost investigation, demo/pilot environment hosting (owner decision). Docs-only; no code changed, no release or pilot gate moves.
 
@@ -71,6 +77,20 @@ high, ReDoS) has no patched release and reaches only dev tooling. It is excepted
 production-only audit (`pnpm audit --prod`) stays clean. Critical findings are never
 excepted; entries expire after at most 90 days. Dated registry output, no `docs/qa/` record.
 
+**2026-11-20 — exception removed; PR backlog cleared (base `8dd7f3e`):** the picomatch entry is
+removed (the advisory no longer appears; the gate passes without it). The high/critical gate now
+has its first [dated QA record](qa/SECURITY_AUDIT_GATE_2026-11-20.md), including a synthetic
+negative. Stale npm lockfiles are removed. The PR cleanup that started 2026-10-23 is complete,
+with 0 open PRs; [timeline, roadmap mapping and branch list](ops/PR_BRANCH_CLEANUP_2026-11-20.md).
+New open tasks:
+
+| Task | Priority | Status | Acceptance |
+|---|---|---|---|
+| SEC-AUDIT-5a pin pnpm in app images | P1 | Implemented in #310: corepack `pnpm@10.34.9`; images also moved from end-of-life `node:20` to `node:22`; guard `scripts/check-toolchain-pins.test.mjs` in CI. The first CI image run (2026-12-01) exposed older build defects, fixed in #310 ([evidence](qa/CONTAINER_IMAGES_2026-12-01.md)); the CI container-smoke result is authoritative | `issuer-mock`, `verifier-demo/backend` and `wallet-pwa` Dockerfiles use `pnpm@10.34.9` (corepack or explicit version); image build succeeds |
+| SEC-AUDIT-5b frozen install in security workflow | P1 | Implemented in #310 | `ci-security.yml` uses `pnpm install --frozen-lockfile`; audit job stays green |
+| BR-01 delete merged/closed branches | P2 | OPEN, owner | 60 listed branches deleted by the owner (agent push was refused with 403); three no-PR branches decided |
+| W0-PIN Node version pin | P2 | OPEN, owner decision | CI and all images now use Node 22 (end of life 2027-04-30). Owner chooses 22 or 24 for local development, then declares it (`engines` or `.nvmrc`); CI, images and the guard's supported set follow |
+
 ## Current evidence-linked work — 2026-10-14
 
 ### Observable trust follow-up (planning, #178)
@@ -94,8 +114,8 @@ Executable baseline: `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 | EV-03 real SD-JWT single-use | P1 / profile-required P0 | OPEN #171 | Atomically reserve/consume stored single-use, holder lifecycle and honest cleanup |
 | EV-04 Tier-2 sink integration | P1 | OPEN #172 | Inventory actual outputs first; apply existing schema only to in-scope exports/telemetry; preserve Tier 1 |
 | EV-06 revision-bound evidence | P1 | OPEN #173 / SEC-AUDIT-3 | Actual-file hash and source/profile/config; active-path coverage |
-| EV-05 audit CI gate | P0 | OPEN #141 / SEC-AUDIT-1/2 | Critical/high and audit failures block; preserve #152 runner |
-| Key separation / decision randomness | Existing | OPEN #150/#151 | Re-review on current base with targeted format/key/randomness tests |
+| EV-05 audit CI gate | P0 | Gate criterion implemented: critical #194 (2026-10-25), high #257 (2026-11-19), no exceptions since 2026-11-20 ([evidence](qa/SECURITY_AUDIT_GATE_2026-11-20.md)); closure decision with #185 owner | Critical/high and audit failures block; preserve #152 runner |
+| Key separation / decision randomness | Existing | Randomness fixed via #203 (#151 closed 2026-10-25); key separation #150 closed unmerged 2026-10-25, re-review still open | Re-review on current base with targeted format/key/randomness tests |
 | S-11 / #122 named layer gap | Scoped | Implemented #125; scoped closure supported | Two negatives plus fresh 63-test schema/metadata/security run; not full health readiness |
 | Naming / #95 | Decision | Superseded by AskMI + #158 | No implementation guarantee attached |
 | G-100.5 / #97 | Profile | OPEN | Exact current official age/mdoc/ZKP semantics plus interoperability evidence |
