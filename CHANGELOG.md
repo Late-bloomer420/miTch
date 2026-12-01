@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-11
 
+- fix(wallet-pwa): persist heuristic marker + confidence on audit-log identity events ([#344](https://github.com/Late-bloomer420/miTch/pull/344)) — evidence: [`HEURISTIC_AUDIT_MARKER_2026-12-01.md`](docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md)
 - fix(oid4vp): fail closed on missing status claim when revocation is checked ([#342](https://github.com/Late-bloomer420/miTch/pull/342)) — evidence: [`FAIL_CLOSED_MISSING_STATUS_2026-11-23.md`](docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md)
 - fix: API audit Stage 0 — close API-01..05 with code and negative tests ([#312](https://github.com/Late-bloomer420/miTch/pull/312)) — evidence: [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](docs/qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)
 - docs(adr): ADR-012 audit anchor backend (RFC 9162 log default, L2 optional, no own chain) for #295/L2A-03 + post-merge QA record ([#315](https://github.com/Late-bloomer420/miTch/pull/315)) — evidence: [`POST_MERGE_VERIFICATION_2026-11-20.md`](docs/qa/POST_MERGE_VERIFICATION_2026-11-20.md)
