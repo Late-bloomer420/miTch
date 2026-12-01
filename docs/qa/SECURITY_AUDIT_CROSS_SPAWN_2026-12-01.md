@@ -37,3 +37,10 @@ version jump.
   A separate dependency PR should raise the pin.
 
 Audit counts are dated registry output. This is not a release-readiness claim.
+
+## Follow-up — same day
+
+The moderate `glob` finding above was cleared in a separate PR. The override
+`"glob@>=9.0.0 <14.0.6": ">=14.0.6 <15"` resolves to 14.0.7. Afterwards both audits report
+0 findings at every level; `rimraf` (the only consumer) still works, and build, test (49/49 tasks)
+and lint (13/13) pass. The original observations above stay as recorded.
