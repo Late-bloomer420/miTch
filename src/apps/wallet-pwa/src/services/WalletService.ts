@@ -136,6 +136,11 @@ function mapTrackingPointToIdentityMetadata(
     severity: mapRiskLevel(tracker.riskLevel),
     blocked: false as const,
     source: 'privacy_audit_service' as const,
+    // #245: a heuristic guess must stay distinguishable from an observed
+    // access in the tamper-evident log — persist the marker, not just the guess.
+    ...(tracker.detection.method === 'HEURISTIC'
+      ? { heuristic: true as const, confidence: tracker.detection.confidence }
+      : {}),
   };
 
   switch (tracker.layer) {

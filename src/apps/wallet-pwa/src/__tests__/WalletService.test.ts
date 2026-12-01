@@ -1035,6 +1035,31 @@ describe('WalletService — Identity Firewall Audit Events', () => {
     });
     expect(JSON.stringify(entries[0].metadata)).not.toContain('raw-value');
   });
+
+  it('#245: heuristic guesses are persisted with an explicit heuristic marker', async () => {
+    const entries = await wallet.recordIdentityFirewallEvents(
+      'decision-identity-002',
+      'did:askmi:verifier-test',
+      [browserTracker]
+    );
+
+    expect(entries[0].metadata).toMatchObject({ heuristic: true, confidence: 99 });
+  });
+
+  it('#245: observed detections carry no heuristic marker', async () => {
+    const observedTracker: TrackingPoint = {
+      ...browserTracker,
+      detection: { method: 'ACTIVE_TEST', confidence: 100 },
+    };
+    const entries = await wallet.recordIdentityFirewallEvents(
+      'decision-identity-003',
+      'did:askmi:verifier-test',
+      [observedTracker]
+    );
+
+    expect(entries[0].metadata).not.toHaveProperty('heuristic');
+    expect(entries[0].metadata).not.toHaveProperty('confidence');
+  });
 });
 
 describe('WalletService — Layer-2 visibility (G-140 PR1): log all requested claims', () => {
