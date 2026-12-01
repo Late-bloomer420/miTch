@@ -20,8 +20,8 @@ export type {
   PresentationRequestBody,
   PresentationValidator,
   WalletOpenedResult,
-} from './core/types';
+} from './core/types.js';
 
-export { ageLiquorStorePolicy, lookupPolicy } from './core/policies';
-export { InMemoryAskMIConnectSessionStore } from './core/session-store';
-export { createAskMIConnect } from './core/verifier';
+export { ageLiquorStorePolicy, lookupPolicy } from './core/policies.js';
+export { InMemoryAskMIConnectSessionStore } from './core/session-store.js';
+export { createAskMIConnect } from './core/verifier.js';

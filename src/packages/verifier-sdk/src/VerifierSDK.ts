@@ -33,7 +33,7 @@ import {
     ReplayDetectedError,
     TokenExpiredError,
     isTransportPackage,
-} from './types';
+} from './types.js';
 
 export interface VerifierConfig {
     privateKey: CryptoKey; // The verifier's RSA-OAEP private key
