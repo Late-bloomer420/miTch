@@ -9,6 +9,10 @@ What changed on `master`, one line per merged pull request, newest first.
 - Entries are not rewritten after merge. A later correction is a new line that links the earlier PR.
 - The log starts at the evidence baseline of 2026-10-14. Earlier changes: [`docs/SESSION_HISTORY.md`](docs/SESSION_HISTORY.md) and `git log`.
 
+## 2026-12
+
+- fix(mdoc): API-04 remainder — received DeviceNameSpacesBytes, OpenID4VP 1.0 handover, device-bound wallet DeviceAuth ([#PR](https://github.com/Late-bloomer420/miTch/pulls)) — evidence: [`API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md`](docs/qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md)
+
 ## 2026-11
 
 - docs(business): sourced competitor examples (openapi, Digidentity) and Nictiz/VWS healthcare-wallet event in S07 ([#320](https://github.com/Late-bloomer420/miTch/pull/320))
