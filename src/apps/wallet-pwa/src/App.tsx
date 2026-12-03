@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
 import './wallet.css';
+import { VisibilityPanel } from './components/VisibilityPanel';
 import { identityUserHandle, isDemoRuntime, runtimeOriginAllowed, walletRoute } from './runtime';
 import {
   isWalletDeepLink,
@@ -1540,7 +1541,7 @@ function WalletApp() {
 
       {/* First-run Welcome / Account Creation (G-130.1 Task 3) */}
       {status === 'WELCOME' && (
-        <div className="secure-backdrop" style={{ display: 'flex' }}>
+        <div className="secure-backdrop secure-backdrop--scroll" style={{ display: 'flex' }}>
           <div
             className="secure-prompt"
             style={{ textAlign: 'center', padding: 40, maxWidth: 420 }}
@@ -1587,13 +1588,14 @@ function WalletApp() {
             <p style={{ color: '#64748b', fontSize: 12, marginTop: 16 }}>
               You&apos;ll be asked for your fingerprint or face once to finish.
             </p>
+            <VisibilityPanel />
           </div>
         </div>
       )}
 
       {/* Passkey Unlock State */}
       {status === 'LOCKED_PASSKEY' && (
-        <div className="secure-backdrop" style={{ display: 'flex' }}>
+        <div className="secure-backdrop secure-backdrop--scroll" style={{ display: 'flex' }}>
           <div className="secure-prompt" style={{ textAlign: 'center', padding: 40 }}>
             <div style={{ fontSize: 64, marginBottom: 20 }}>🔐</div>
             <h2 style={{ fontSize: 24, marginBottom: 12 }}>Wallet Locked</h2>
@@ -1632,6 +1634,7 @@ function WalletApp() {
             >
               Reset Wallet (start over as new device)
             </button>
+            <VisibilityPanel />
           </div>
         </div>
       )}
@@ -2240,6 +2243,7 @@ function WalletApp() {
 
       {isWalletReady && activeWalletPage === 'settings' && (
         <div id="settings-section" className="wallet-section wallet-settings-section">
+          <VisibilityPanel permanent />
           {currentPolicy && (
             <PolicyEditor
               policy={currentPolicy}
