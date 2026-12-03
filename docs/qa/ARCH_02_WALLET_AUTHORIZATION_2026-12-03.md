@@ -26,6 +26,12 @@ The 19 boundary cases spy on `SecureStorage.load` and both presentation builder 
 - `corepack pnpm --filter @askmi/wallet-pwa test src/__tests__/WalletService.test.ts src/__tests__/authorized-disclosure.test.ts --reporter=verbose` passed 93 tests, including the 19 boundary cases.
 - `corepack pnpm --filter @askmi/wallet-pwa build` succeeded. Vite reported the existing mdoc dynamic import and bundle size warnings.
 
-This is candidate evidence. The portfolio outcome requires a dated rerun of both flows on one identified master commit. Browser E2E and real proximity device authentication require separate verification.
+## Master acceptance — 3 December 2026
+
+[PR #345](https://github.com/Late-bloomer420/miTch/pull/345) landed on `master` as [`8f98d4775826f44afc2e1dcd38b3f61d2698df30`](https://github.com/Late-bloomer420/miTch/commit/8f98d4775826f44afc2e1dcd38b3f61d2698df30). The [Build & Test job](https://github.com/Late-bloomer420/miTch/actions/runs/47088585631/job/144191179954) checked out that exact commit and ran the wallet suite with Node `22.23.5` and pnpm `10.34.9`. All 308 wallet tests passed across 25 files, including all 19 ARCH-02 authorization boundary cases.
+
+Both online SD-JWT and proximity mdoc recorded zero raw credential reads and zero builder calls for DENY, unresolved PROMPT, missing or empty selection, and credential-ID mismatch. With ALLOW and a matching selection, each flow read only the selected ID and gave its builder only the policy-authorized claims. The test scope and instrumentation are described above.
+
+The 2 January 2027 portfolio outcome was met on 3 December 2026. Browser E2E and real proximity device authentication require separate verification.
 
 [ARCH-02 and global acceptance](../03-architecture/ARCHITECTURE_DECOUPLING.md)
