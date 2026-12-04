@@ -139,8 +139,13 @@ export class AuditLog {
         // Create escrow backup periodically (every 100 entries)
         if (this.useProductionStorage && this.escrowService && this.entries.length % 100 === 0) {
             try {
-                await this.escrowService.createBackup(this.entries, this.walletId);
-                console.info(`[AuditLog] Created escrow backup at ${this.entries.length} entries`);
+                const { upload } = await this.escrowService.createBackupWithStatus(
+                    this.entries,
+                    this.walletId
+                );
+                console.info(
+                    `[AuditLog] Escrow backup at ${this.entries.length} entries: ${upload}`
+                );
             } catch (error) {
                 console.error('[AuditLog] Failed to create escrow backup:', error);
             }

@@ -36,6 +36,26 @@ export interface EncryptedBackup {
 }
 
 /**
+ * Where an escrow backup actually is (#349). An encrypted object in memory is
+ * not an independent backup, so callers must not treat creation as storage.
+ * - NOT_CONFIGURED: encrypted locally, nothing left the process
+ * - UPLOADED: the escrow endpoint accepted the POST
+ * - VERIFIED: uploaded, read back, and identical to what was sent
+ * Upload or verification failures throw; there is no silent FAILED state.
+ */
+export type EscrowUploadStatus = 'NOT_CONFIGURED' | 'UPLOADED' | 'VERIFIED';
+
+export interface EscrowBackupResult {
+    backup: EncryptedBackup;
+    upload: EscrowUploadStatus;
+}
+
+export interface CreateBackupOptions {
+    /** Read the backup back from the endpoint and compare it. Requires an endpoint. */
+    verifyUpload?: boolean;
+}
+
+/**
  * Escrow Service for DPA-Accessible Audit Backups
  * 
  * Features:
@@ -58,6 +78,51 @@ export class EscrowBackupService {
      * @param walletId - Wallet identifier
      */
     async createBackup(
+        entries: AuditLogEntry[],
+        walletId: string
+    ): Promise<EncryptedBackup> {
+        const { backup } = await this.createBackupWithStatus(entries, walletId);
+        return backup;
+    }
+
+    /**
+     * Create an encrypted backup and report where it actually is (#349).
+     * Same encryption and upload behaviour as {@link createBackup}.
+     */
+    async createBackupWithStatus(
+        entries: AuditLogEntry[],
+        walletId: string,
+        options: CreateBackupOptions = {}
+    ): Promise<EscrowBackupResult> {
+        if (options.verifyUpload && !this.config.endpoint) {
+            throw new Error('verifyUpload requires a configured escrow endpoint');
+        }
+
+        const backup = await this.encryptBackup(entries, walletId);
+
+        if (!this.config.endpoint) {
+            return { backup, upload: 'NOT_CONFIGURED' };
+        }
+
+        await this.uploadBackup(backup);
+
+        if (!options.verifyUpload) {
+            return { backup, upload: 'UPLOADED' };
+        }
+
+        const stored = await this.retrieveBackup(backup.backupId);
+        const matches =
+            stored?.backupId === backup.backupId &&
+            stored?.walletId === backup.walletId &&
+            stored?.encryptedData === backup.encryptedData &&
+            stored?.encryptedKey === backup.encryptedKey;
+        if (!matches) {
+            throw new Error(`Escrow backup verification failed for ${backup.backupId}`);
+        }
+        return { backup, upload: 'VERIFIED' };
+    }
+
+    private async encryptBackup(
         entries: AuditLogEntry[],
         walletId: string
     ): Promise<EncryptedBackup> {
@@ -116,11 +181,6 @@ export class EscrowBackupService {
         // 6. Store IV alongside encrypted data (prepend)
         const ivBase64 = this.arrayBufferToBase64(iv);
         backup.encryptedData = `${ivBase64}:${backup.encryptedData}`;
-
-        // 7. Upload to escrow service (if configured)
-        if (this.config.endpoint) {
-            await this.uploadBackup(backup);
-        }
 
         return backup;
     }

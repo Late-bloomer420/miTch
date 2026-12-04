@@ -40,7 +40,12 @@ export interface VerifyResponseOptions {
     expectedNonce: string;
     expectedState?: string;
     definition: PresentationDefinition;
-    skipNonceCheck?: boolean; // for testing only
+    /**
+     * Testing only. Honoured only when NODE_ENV=test or ASKMI_TEST_MODE=1
+     * (legacy MITCH_TEST_MODE=1) and never under NODE_ENV=production;
+     * otherwise the response fails closed (#347).
+     */
+    skipNonceCheck?: boolean;
     // NEW — cryptographic verification (opt-in; default off preserves structural behaviour)
     verifyCredentialSignatures?: boolean;
     resolveIssuerKey?: (iss: string) => Promise<IssuerOrHolderKey | null>;
@@ -52,6 +57,29 @@ export interface VerificationResult {
     credentials: string[];
     errors: string[];
     signaturesVerified: boolean; // NEW — never let a caller be misled about whether crypto ran
+    /**
+     * What a successful result actually establishes (#347). Authorization
+     * decisions should require `'cryptographic'`, not just `valid`.
+     * - `cryptographic`: valid, and issuer signatures + KB-JWTs were verified
+     * - `structural`: valid, but only submission/shape checks ran (no crypto)
+     * - `none`: not valid
+     */
+    assurance: VerificationAssurance;
+    /** False when the verifier-side nonce replay check was skipped. */
+    nonceReplayChecked: boolean;
+}
+
+export type VerificationAssurance = 'cryptographic' | 'structural' | 'none';
+
+/**
+ * skipNonceCheck is only honoured in an explicit test runtime (#347).
+ * NODE_ENV=production always wins over the test-mode switches.
+ */
+function isTestRuntime(): boolean {
+    const env = typeof process !== 'undefined' && process.env ? process.env : undefined;
+    if (!env) return false;
+    if (env.NODE_ENV === 'production') return false;
+    return env.NODE_ENV === 'test' || env.ASKMI_TEST_MODE === '1' || env.MITCH_TEST_MODE === '1';
 }
 
 /**
@@ -117,8 +145,22 @@ export async function verifyAuthorizationResponse(
     } = opts;
     const errors: string[] = [];
 
-    // 1. Nonce check
-    if (!skipNonceCheck && !checkNonce(expectedNonce)) {
+    // 1. Nonce check (skipNonceCheck fails closed outside a test runtime, #347)
+    let nonceReplayChecked = true;
+    if (typeof expectedNonce !== 'string' || expectedNonce.trim().length === 0) {
+        // A missing nonce cannot bind or replay-protect anything: fail closed.
+        errors.push('expectedNonce is required');
+        nonceReplayChecked = false;
+    } else if (skipNonceCheck) {
+        if (isTestRuntime()) {
+            nonceReplayChecked = false;
+        } else {
+            errors.push(
+                'skipNonceCheck is only permitted when NODE_ENV=test or ASKMI_TEST_MODE=1 (never in production)'
+            );
+            nonceReplayChecked = false;
+        }
+    } else if (!checkNonce(expectedNonce)) {
         errors.push('Nonce replay detected');
     }
 
@@ -261,11 +303,20 @@ export async function verifyAuthorizationResponse(
         }
     }
 
+    const valid = errors.length === 0;
+    const assurance: VerificationAssurance = !valid
+        ? 'none'
+        : signaturesVerified
+          ? 'cryptographic'
+          : 'structural';
+
     return {
-        valid: errors.length === 0,
+        valid,
         credentials: nonEmptyCredentials,
         errors,
         signaturesVerified,
+        assurance,
+        nonceReplayChecked,
     };
 }
 

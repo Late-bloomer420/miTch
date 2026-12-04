@@ -169,3 +169,88 @@ describe('EscrowBackupService.decryptBackup()', () => {
         expect(backup.metadata.lastEntry).toBe('2025-06-01T00:00:00.000Z');
     });
 });
+
+describe('EscrowBackupService.createBackupWithStatus() (#349)', () => {
+    const okJson = (body: unknown) => ({ ok: true, json: async () => body });
+
+    it('reports NOT_CONFIGURED and makes no request without an endpoint', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new EscrowBackupService({ dpaPublicKey: dpaKeyPair.publicKey, retentionDays: 30 });
+
+        const { backup, upload } = await service.createBackupWithStatus([makeEntry('e1')], 'wallet-001');
+        expect(upload).toBe('NOT_CONFIGURED');
+        expect(backup.backupId).toBeTruthy();
+        expect(fetchMock).not.toHaveBeenCalled();
+        vi.unstubAllGlobals();
+    });
+
+    it('reports UPLOADED after a successful POST without read-back', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new EscrowBackupService({
+            dpaPublicKey: dpaKeyPair.publicKey,
+            retentionDays: 30,
+            endpoint: 'https://escrow.example.com/backups',
+        });
+
+        const { upload } = await service.createBackupWithStatus([makeEntry('e1')], 'wallet-001');
+        expect(upload).toBe('UPLOADED');
+        expect(fetchMock).toHaveBeenCalledOnce();
+        vi.unstubAllGlobals();
+    });
+
+    it('reports VERIFIED only after the stored copy matches', async () => {
+        let stored: unknown;
+        const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+            if (init?.method === 'POST') {
+                stored = JSON.parse(String(init.body));
+                return { ok: true };
+            }
+            return okJson(stored);
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new EscrowBackupService({
+            dpaPublicKey: dpaKeyPair.publicKey,
+            retentionDays: 30,
+            endpoint: 'https://escrow.example.com/backups',
+        });
+
+        const { backup, upload } = await service.createBackupWithStatus([makeEntry('e1')], 'wallet-001', {
+            verifyUpload: true,
+        });
+        expect(upload).toBe('VERIFIED');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[1][0]).toBe(`https://escrow.example.com/backups/${backup.backupId}`);
+        vi.unstubAllGlobals();
+    });
+
+    it('fails closed when the read-back differs from what was uploaded', async () => {
+        let stored: Record<string, unknown> = {};
+        const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+            if (init?.method === 'POST') {
+                stored = JSON.parse(String(init.body));
+                return { ok: true };
+            }
+            return okJson({ ...stored, encryptedData: 'tampered' });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new EscrowBackupService({
+            dpaPublicKey: dpaKeyPair.publicKey,
+            retentionDays: 30,
+            endpoint: 'https://escrow.example.com/backups',
+        });
+
+        await expect(
+            service.createBackupWithStatus([makeEntry('e1')], 'wallet-001', { verifyUpload: true })
+        ).rejects.toThrow(/verification failed/i);
+        vi.unstubAllGlobals();
+    });
+
+    it('rejects verifyUpload without an endpoint instead of reporting success', async () => {
+        const service = new EscrowBackupService({ dpaPublicKey: dpaKeyPair.publicKey, retentionDays: 30 });
+        await expect(
+            service.createBackupWithStatus([makeEntry('e1')], 'wallet-001', { verifyUpload: true })
+        ).rejects.toThrow(/endpoint/i);
+    });
+});
