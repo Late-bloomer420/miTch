@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- feat(oid4vp-verifier)!: verify credential signatures by default ([#351](https://github.com/Late-bloomer420/miTch/pull/351)) — evidence: [`VERIFY_SIGNATURES_DEFAULT_2026-12-04.md`](docs/qa/VERIFY_SIGNATURES_DEFAULT_2026-12-04.md)
 - feat(oid4vp-verifier,audit-log): typed assurance level, test-only nonce skip, escrow upload status ([#350](https://github.com/Late-bloomer420/miTch/pull/350)) — evidence: [`SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md`](docs/qa/SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md)
 - fix(deps): raise glob override to >=14.0.6 <15 — clear moderate GHSA-qxr8-q827-836c ([#343](https://github.com/Late-bloomer420/miTch/pull/343))
 - docs(qa): full build, test, lint and three-app dev start at b00eb14 ([#321](https://github.com/Late-bloomer420/miTch/pull/321)) — evidence: [`FULL_BUILD_TEST_DEV_2026-11-21.md`](docs/qa/FULL_BUILD_TEST_DEV_2026-11-21.md)
