@@ -42,7 +42,8 @@ export interface VerifyResponseOptions {
     definition: PresentationDefinition;
     /**
      * Testing only. Honoured only when NODE_ENV=test or ASKMI_TEST_MODE=1
-     * (legacy MITCH_TEST_MODE=1); otherwise the response fails closed (#347).
+     * (legacy MITCH_TEST_MODE=1) and never under NODE_ENV=production;
+     * otherwise the response fails closed (#347).
      */
     skipNonceCheck?: boolean;
     // NEW — cryptographic verification (opt-in; default off preserves structural behaviour)
@@ -70,10 +71,14 @@ export interface VerificationResult {
 
 export type VerificationAssurance = 'cryptographic' | 'structural' | 'none';
 
-/** skipNonceCheck is only honoured in an explicit test runtime (#347). */
+/**
+ * skipNonceCheck is only honoured in an explicit test runtime (#347).
+ * NODE_ENV=production always wins over the test-mode switches.
+ */
 function isTestRuntime(): boolean {
     const env = typeof process !== 'undefined' && process.env ? process.env : undefined;
     if (!env) return false;
+    if (env.NODE_ENV === 'production') return false;
     return env.NODE_ENV === 'test' || env.ASKMI_TEST_MODE === '1' || env.MITCH_TEST_MODE === '1';
 }
 
@@ -142,12 +147,16 @@ export async function verifyAuthorizationResponse(
 
     // 1. Nonce check (skipNonceCheck fails closed outside a test runtime, #347)
     let nonceReplayChecked = true;
-    if (skipNonceCheck) {
+    if (typeof expectedNonce !== 'string' || expectedNonce.trim().length === 0) {
+        // A missing nonce cannot bind or replay-protect anything: fail closed.
+        errors.push('expectedNonce is required');
+        nonceReplayChecked = false;
+    } else if (skipNonceCheck) {
         if (isTestRuntime()) {
             nonceReplayChecked = false;
         } else {
             errors.push(
-                'skipNonceCheck is only permitted when NODE_ENV=test or ASKMI_TEST_MODE=1'
+                'skipNonceCheck is only permitted when NODE_ENV=test or ASKMI_TEST_MODE=1 (never in production)'
             );
             nonceReplayChecked = false;
         }
