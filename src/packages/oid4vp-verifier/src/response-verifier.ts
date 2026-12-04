@@ -46,7 +46,13 @@ export interface VerifyResponseOptions {
      * otherwise the response fails closed (#347).
      */
     skipNonceCheck?: boolean;
-    // NEW — cryptographic verification (opt-in; default off preserves structural behaviour)
+    /**
+     * Cryptographic verification of issuer signatures and KB-JWTs.
+     * Default `true` (#347): omitting it requires `resolveIssuerKey` and
+     * `expectedAudience`, otherwise the response fails closed. Pass `false`
+     * explicitly for structural-only checks; the result is then
+     * `assurance: 'structural'` and must not authorize a disclosure.
+     */
     verifyCredentialSignatures?: boolean;
     resolveIssuerKey?: (iss: string) => Promise<IssuerOrHolderKey | null>;
     expectedAudience?: string; // verifier client_id, for KB-JWT aud binding
@@ -128,7 +134,8 @@ function isCompactJWT(segment: string): boolean {
 /**
  * Verify an OID4VP Authorization Response.
  * Checks: nonce, state, submission matches definition, credential count.
- * Optionally (step 6) verifies cryptographic issuer signatures and KB-JWTs.
+ * By default (step 6) also verifies issuer signatures and KB-JWTs (#347);
+ * structural-only checks need an explicit `verifyCredentialSignatures: false`.
  */
 export async function verifyAuthorizationResponse(
     opts: VerifyResponseOptions
@@ -139,7 +146,7 @@ export async function verifyAuthorizationResponse(
         expectedState,
         definition,
         skipNonceCheck,
-        verifyCredentialSignatures,
+        verifyCredentialSignatures = true,
         resolveIssuerKey,
         expectedAudience,
     } = opts;
@@ -190,7 +197,8 @@ export async function verifyAuthorizationResponse(
         );
     }
 
-    // 6. Cryptographic verification (only when opts.verifyCredentialSignatures === true)
+    // 6. Cryptographic verification (default; skipped only with an explicit
+    //    verifyCredentialSignatures: false, #347)
     let signaturesVerified = false;
 
     if (verifyCredentialSignatures) {
