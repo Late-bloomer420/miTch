@@ -23,6 +23,7 @@ export interface StatusListEntry {
   statusPurpose: 'revocation' | 'suspension';
   statusListIndex: string; // Index in bitstring
   statusListCredential: string; // URL to StatusListCredential
+  expectedIssuer?: string; // Issuer of the credential referencing the list
 }
 
 export type RevocationDecision = 'ALLOW' | 'DENY';

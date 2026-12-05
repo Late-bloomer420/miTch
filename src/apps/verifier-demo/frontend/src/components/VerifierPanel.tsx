@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
-import { ASKMI_DEMO, askmiDevWalletUrl } from '@askmi/shared-types';
+import { ASKMI_DEMO, askmiDevWalletUrl, VERICRED_AGE_PILOT } from '@askmi/shared-types';
 import type { ScenarioDefinition } from '../data/scenarios';
 
 // Set by vite.config.ts; absent under vitest, which does not load that config.
@@ -83,7 +83,9 @@ export function VerifierPanel({ scenario, backendUrl, sessionId, runNonce }: Ver
       (typeof __ASKMI_DEV_WALLET_URL__ === 'string'
         ? __ASKMI_DEV_WALLET_URL__
         : askmiDevWalletUrl(undefined));
-    const walletDeepLink = `${walletBaseUrl}/?scenario=${scenario.id}&endpoint=${encodeURIComponent(backendUrl)}&verifier=${encodeURIComponent(ASKMI_DEMO.verifierDid)}&sessionId=${encodeURIComponent(sessionId)}`;
+    const verifierDid = scenario.id === VERICRED_AGE_PILOT.scenario
+      ? VERICRED_AGE_PILOT.verifierDid : ASKMI_DEMO.verifierDid;
+    const walletDeepLink = `${walletBaseUrl}/?scenario=${scenario.id}&endpoint=${encodeURIComponent(backendUrl)}&verifier=${encodeURIComponent(verifierDid)}&sessionId=${encodeURIComponent(sessionId)}`;
     return (
       <div style={{ textAlign: 'center', padding: 24 }}>
         <QRCode value={walletDeepLink} size={160} bgColor="#ffffff" fgColor="#0a0a0a" />
@@ -162,15 +164,19 @@ export function VerifierPanel({ scenario, backendUrl, sessionId, runNonce }: Ver
   if (panelState === 'verified') {
     const disclosed = statusData?.disclosedClaims ?? {};
     const hasRealData = Object.keys(disclosed).length > 0;
-    const hasEligibilityResult = statusData?.result?.eligible === true;
+    const hasEligibilityResult = typeof statusData?.result?.eligible === 'boolean';
+    const pilot = scenario.id === VERICRED_AGE_PILOT.scenario;
     return (
       <div>
         {hasEligibilityResult ? (
           <>
-            <div style={{ color: '#2e7d32', fontWeight: 700 }}>Age eligibility: confirmed (18+)</div>
+            <div style={{ color: '#2e7d32', fontWeight: 700 }}>
+              {statusData?.result?.eligible ? 'Age eligibility: confirmed (18+)' : 'Age eligibility: under 18'}
+            </div>
             <p style={{ color: '#555', fontSize: 13 }}>
-              The verifier received and checked numeric age. The result contains only eligibility;
-              numeric age is omitted from the response and session status.
+              {pilot
+                ? 'The signed age eligibility boolean was verified.'
+                : 'The verifier received and checked numeric age. The result contains only eligibility; numeric age is omitted from the response and session status.'}
             </p>
           </>
         ) : hasRealData ? (

@@ -115,3 +115,10 @@ export const ASKMI_SCENARIO_CLAIMS: Record<AskmiScenarioId, Record<string, unkno
   },
   revoked: { age: 24 },
 };
+
+export const VERICRED_AGE_PILOT = {
+  scenario: 'vericred-age-pilot',
+  verifierDid: 'did:askmi:verifier-vericred-age-pilot',
+  vct: 'https://askmi.demo/vct/vericred-age-pilot-v0',
+  claim: 'age_over_18',
+} as const;

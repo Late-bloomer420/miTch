@@ -205,7 +205,7 @@ export class StatusListRevocationChecker {
 
       const body: unknown =
         typeof response.text === 'function' ? await response.text() : await response.json();
-      const credential = await this.authenticateStatusList(body);
+      const credential = await this.authenticateStatusList(body, url);
 
       // Validate
       if (!credential.credentialSubject?.encodedList) {
@@ -233,10 +233,10 @@ export class StatusListRevocationChecker {
    * A compact JWS is verified (ES256, typ vc+jwt|statuslist+jwt, key by issuer/kid,
    * iss == credential.issuer, exp/nbf). Unsigned JSON is accepted only in `dev` mode.
    */
-  private async authenticateStatusList(body: unknown): Promise<StatusListCredential> {
+  private async authenticateStatusList(body: unknown, url: string): Promise<StatusListCredential> {
     const text = typeof body === 'string' ? body.trim() : null;
     if (text !== null && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(text)) {
-      return this.verifySignedStatusList(text);
+      return this.verifySignedStatusList(text, url);
     }
     if (this.statusListMode !== 'dev') {
       throw new Error('Unsigned status list rejected (live mode requires a signed status list)');
@@ -244,7 +244,7 @@ export class StatusListRevocationChecker {
     return (text !== null ? JSON.parse(text) : body) as StatusListCredential;
   }
 
-  private async verifySignedStatusList(jws: string): Promise<StatusListCredential> {
+  private async verifySignedStatusList(jws: string, url: string): Promise<StatusListCredential> {
     const [h, p, sig] = jws.split('.');
     const header = JSON.parse(utf8(base64urlDecode(h))) as { alg?: string; typ?: string; kid?: string };
     if (header.alg !== 'ES256') throw new Error('Status list: unsupported alg');
@@ -255,6 +255,8 @@ export class StatusListRevocationChecker {
       exp?: number;
       nbf?: number;
       vc?: StatusListCredential;
+      sub?: string;
+      status_list?: { bits?: number; lst?: string };
     } & Partial<StatusListCredential>;
     const credential = (payload.vc ?? payload) as StatusListCredential;
     const issuer = payload.iss ?? credential.issuer;
@@ -274,6 +276,21 @@ export class StatusListRevocationChecker {
       new TextEncoder().encode(`${h}.${p}`),
     );
     if (!ok) throw new Error('Status list: signature invalid');
+    if (typ === 'statuslist+jwt' && payload.status_list) {
+      if (payload.sub !== url || typeof payload.exp !== 'number' ||
+          payload.status_list.bits !== 1 || typeof payload.status_list.lst !== 'string') {
+        throw new Error('Invalid one-bit Token Status List');
+      }
+      const encodedList = await decodeOneBitTokenList(payload.status_list.lst);
+      return {
+        '@context': [],
+        id: url,
+        type: ['StatusList2021Credential'],
+        issuer,
+        issuanceDate: '',
+        credentialSubject: { id: url, type: 'StatusList2021', statusPurpose: 'revocation', encodedList },
+      };
+    }
     return credential;
   }
 
@@ -296,6 +313,19 @@ export class StatusListRevocationChecker {
         revoked: false,
         reason: 'INVALID_INDEX',
         denyCode: DENY_INTERNAL,
+        checkedAt: now,
+        listUrl: statusEntry.statusListCredential,
+        fromCache,
+        graceMode,
+      };
+    }
+
+    if (statusEntry.expectedIssuer && credential.issuer !== statusEntry.expectedIssuer) {
+      return {
+        decision: 'DENY',
+        revoked: false,
+        reason: 'STATUS_ISSUER_MISMATCH',
+        denyCode: DENY_STATUS_UNAVAILABLE,
         checkedAt: now,
         listUrl: statusEntry.statusListCredential,
         fromCache,
@@ -380,6 +410,38 @@ export class StatusListRevocationChecker {
   getCacheEntry(url: string): StatusListCache | undefined {
     return this.cache.get(url);
   }
+}
+
+/** Convert the IETF list's LSB-first bytes to the existing MSB-first checker format. */
+async function decodeOneBitTokenList(compressed: string): Promise<string> {
+  const maxBytes = 1024 * 1024;
+  if (compressed.length > 2 * maxBytes) throw new Error('Token Status List too large');
+  const stream = new Blob([base64urlDecode(compressed)]).stream()
+    .pipeThrough(new DecompressionStream('deflate'));
+  const reader = stream.getReader();
+  const chunks: string[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > maxBytes) throw new Error('Token Status List too large');
+      const reversed = value.map((byte) => {
+        let result = 0;
+        for (let bit = 0; bit < 8; bit++) result |= ((byte >> bit) & 1) << (7 - bit);
+        return result;
+      });
+      // Keep strings small even for large decompressor chunks.
+      for (let offset = 0; offset < reversed.length; offset += 4096) {
+        chunks.push(String.fromCharCode(...reversed.subarray(offset, offset + 4096)));
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (!length) throw new Error('Token Status List empty');
+  return btoa(chunks.join(''));
 }
 
 function base64urlDecode(input: string): Uint8Array<ArrayBuffer> {

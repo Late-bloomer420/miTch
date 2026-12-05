@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { StatusListRevocationChecker } from '../index';
 import {
@@ -102,4 +103,34 @@ describe('API-05c: status list authenticity', () => {
     });
     expect((await checker.checkRevocation(makeStatusListEntry(0), 'high')).decision).toBe('ALLOW');
   });
+});
+
+it('checks a signed one-bit Token Status List in LSB order and binds its issuer and URL', async () => {
+  const entry = makeStatusListEntry(2);
+  const claims = {
+    iss: TEST_STATUS_LIST_ISSUER,
+    sub: entry.statusListCredential,
+    exp: Math.floor(Date.now() / 1000) + 60,
+    status_list: { bits: 1, lst: deflateSync(Buffer.from([0b00000100])).toString('base64url') },
+  };
+  const header = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'statuslist+jwt' })).toString('base64url');
+  async function signedStatus(sub: string) {
+    const body = Buffer.from(JSON.stringify({ ...claims, sub })).toString('base64url');
+    const data = header + '.' + body;
+    const signature = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' }, issuer.privateKey, new TextEncoder().encode(data)
+    );
+    return data + '.' + Buffer.from(signature).toString('base64url');
+  }
+
+  const checker = liveChecker(await signedStatus(claims.sub));
+  expect(await checker.checkRevocation({ ...entry, expectedIssuer: claims.iss })).toMatchObject({
+    decision: 'DENY', reason: 'REVOKED',
+  });
+  const neighbor = { ...entry, statusListIndex: '5' };
+  expect(await checker.checkRevocation(neighbor)).toMatchObject({ decision: 'ALLOW' });
+  expect(await checker.checkRevocation({ ...neighbor, expectedIssuer: 'did:example:other' }))
+    .toMatchObject({ decision: 'DENY', reason: 'STATUS_ISSUER_MISMATCH' });
+  expect(await liveChecker(await signedStatus(claims.sub + '/other')).checkRevocation(neighbor))
+    .toMatchObject({ decision: 'DENY', reason: 'STATUS_SOURCE_UNAVAILABLE' });
 });
