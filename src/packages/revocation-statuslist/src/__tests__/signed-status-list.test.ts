@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { StatusListRevocationChecker } from '../index';
 import {
   makeStatusListCredential,
@@ -105,32 +105,103 @@ describe('API-05c: status list authenticity', () => {
   });
 });
 
-it('checks a signed one-bit Token Status List in LSB order and binds its issuer and URL', async () => {
-  const entry = makeStatusListEntry(2);
+async function signTokenStatusList(sub: string, exp: number, ttl?: number): Promise<string> {
   const claims = {
     iss: TEST_STATUS_LIST_ISSUER,
-    sub: entry.statusListCredential,
-    exp: Math.floor(Date.now() / 1000) + 60,
+    sub,
+    exp,
+    ttl,
     status_list: { bits: 1, lst: deflateSync(Buffer.from([0b00000100])).toString('base64url') },
   };
   const header = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'statuslist+jwt' })).toString('base64url');
-  async function signedStatus(sub: string) {
-    const body = Buffer.from(JSON.stringify({ ...claims, sub })).toString('base64url');
-    const data = header + '.' + body;
-    const signature = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' }, issuer.privateKey, new TextEncoder().encode(data)
-    );
-    return data + '.' + Buffer.from(signature).toString('base64url');
-  }
+  const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const data = header + '.' + body;
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, issuer.privateKey, new TextEncoder().encode(data)
+  );
+  return data + '.' + Buffer.from(signature).toString('base64url');
+}
 
-  const checker = liveChecker(await signedStatus(claims.sub));
-  expect(await checker.checkRevocation({ ...entry, expectedIssuer: claims.iss })).toMatchObject({
+it('checks a signed one-bit Token Status List in LSB order and binds its issuer and URL', async () => {
+  const entry = makeStatusListEntry(2);
+  const exp = Math.floor(Date.now() / 1000) + 60;
+  const checker = liveChecker(await signTokenStatusList(entry.statusListCredential, exp));
+  expect(await checker.checkRevocation({ ...entry, expectedIssuer: TEST_STATUS_LIST_ISSUER })).toMatchObject({
     decision: 'DENY', reason: 'REVOKED',
   });
   const neighbor = { ...entry, statusListIndex: '5' };
   expect(await checker.checkRevocation(neighbor)).toMatchObject({ decision: 'ALLOW' });
   expect(await checker.checkRevocation({ ...neighbor, expectedIssuer: 'did:example:other' }))
     .toMatchObject({ decision: 'DENY', reason: 'STATUS_ISSUER_MISMATCH' });
-  expect(await liveChecker(await signedStatus(claims.sub + '/other')).checkRevocation(neighbor))
+  expect(await liveChecker(await signTokenStatusList(entry.statusListCredential + '/other', exp)).checkRevocation(neighbor))
     .toMatchObject({ decision: 'DENY', reason: 'STATUS_SOURCE_UNAVAILABLE' });
+});
+
+it.each([
+  { limit: 'local lifetime', cacheTtlMs: 1000, ttl: 3, expiresIn: 4 },
+  { limit: 'signed ttl', cacheTtlMs: 4000, ttl: 1, expiresIn: 3 },
+  { limit: 'signed exp', cacheTtlMs: 4000, ttl: 3, expiresIn: 1 },
+])('refreshes at $limit and rejects a missing or expired replacement', async ({
+  cacheTtlMs, ttl, expiresIn,
+}) => {
+  const start = Date.UTC(2026, 11, 5);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  try {
+    const entry = makeStatusListEntry(0);
+    const url = entry.statusListCredential;
+    const valid = await signTokenStatusList(url, start / 1000 + expiresIn, ttl);
+    const expired = await signTokenStatusList(url, start / 1000 - 1);
+    const fresh = await signTokenStatusList(url, start / 1000 + 60, ttl);
+    const fetchFn = vi.fn<typeof fetch>()
+      .mockImplementationOnce(fetchText(valid))
+      .mockRejectedValueOnce(new Error('status source offline'))
+      .mockImplementationOnce(fetchText(expired))
+      .mockImplementationOnce(fetchText(fresh));
+    const checker = new StatusListRevocationChecker({
+      statusListMode: 'live',
+      cacheTtlMs,
+      fetchFn,
+      resolveStatusListKey: async () => issuer.publicKey,
+    });
+
+    expect(await checker.checkRevocation(entry)).toMatchObject({ decision: 'ALLOW' });
+    clock.mockReturnValue(start + 999);
+    expect(await checker.checkRevocation(entry)).toMatchObject({ decision: 'ALLOW', fromCache: true });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    clock.mockReturnValue(start + 1000);
+    expect(await checker.checkRevocation(entry)).toMatchObject({
+      decision: 'DENY', reason: 'STATUS_SOURCE_UNAVAILABLE',
+    });
+    expect(await checker.checkRevocation(entry, 'low')).toMatchObject({
+      decision: 'DENY', reason: 'STATUS_SOURCE_UNAVAILABLE',
+    });
+    expect(await checker.checkRevocation(entry)).toMatchObject({ decision: 'ALLOW', fromCache: false });
+    expect(fetchFn).toHaveBeenCalledTimes(4);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('also bounds a batch-prefetched list by signed ttl', async () => {
+  const start = Date.UTC(2026, 11, 5);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+  try {
+    const entry = makeStatusListEntry(0);
+    const token = await signTokenStatusList(entry.statusListCredential, start / 1000 + 60, 1);
+    const fetchFn = vi.fn(fetchText(token));
+    const checker = new StatusListRevocationChecker({
+      fetchFn, resolveStatusListKey: async () => issuer.publicKey,
+    });
+    expect(await checker.checkRevocationBatch([{ statusEntry: entry }])).toMatchObject([
+      { decision: 'ALLOW' },
+    ]);
+    clock.mockReturnValue(start + 1000);
+    expect(await checker.checkRevocationBatch([{ statusEntry: entry }])).toMatchObject([
+      { decision: 'ALLOW' },
+    ]);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
 });

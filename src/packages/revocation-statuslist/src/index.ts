@@ -32,6 +32,11 @@ const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_FETCH_TIMEOUT_MS = 10_000; // 10 seconds
 const DEFAULT_OFFLINE_GRACE_LOW_RISK_MS = 60 * 60 * 1000; // 1 hour
 
+interface AuthenticatedStatusList {
+  credential: StatusListCredential;
+  signedExpiresAt?: number;
+}
+
 export class StatusListRevocationChecker {
   private cache: Map<string, StatusListCache> = new Map();
   private readonly cacheTtlMs: number;
@@ -76,17 +81,10 @@ export class StatusListRevocationChecker {
 
     // 2. Cache expired or missing — try to fetch
     try {
-      const credential = await this.fetchStatusList(listUrl);
+      const entry = await this.fetchStatusList(listUrl);
+      this.cache.set(listUrl, entry);
 
-      // Update cache
-      this.cache.set(listUrl, {
-        url: listUrl,
-        credential,
-        fetchedAt: now,
-        expiresAt: now + this.cacheTtlMs,
-      });
-
-      return this.checkBitstring(statusEntry, credential, false);
+      return this.checkBitstring(statusEntry, entry.credential, false);
     } catch (_error: unknown) {
       // Fetch failed — apply fail-closed with grace period logic
       return this.handleFetchFailure(statusEntry, cached, riskTier, now);
@@ -125,14 +123,7 @@ export class StatusListRevocationChecker {
    */
   private async prefetchStatusList(url: string): Promise<void> {
     try {
-      const credential = await this.fetchStatusList(url);
-      const now = Date.now();
-      this.cache.set(url, {
-        url,
-        credential,
-        fetchedAt: now,
-        expiresAt: now + this.cacheTtlMs,
-      });
+      this.cache.set(url, await this.fetchStatusList(url));
     } catch {
       // Swallow — checkRevocation will handle the failure
     }
@@ -162,8 +153,8 @@ export class StatusListRevocationChecker {
       };
     }
 
-    // Low-risk: check offline grace period
-    if (cached) {
+    // Low-risk legacy grace never extends authenticated freshness limits.
+    if (cached && cached.signedExpiresAt === undefined) {
       const gracePeriodEnd = cached.expiresAt + this.offlineGraceMsLowRisk;
 
       if (now < gracePeriodEnd) {
@@ -188,13 +179,14 @@ export class StatusListRevocationChecker {
   /**
    * Fetch status list credential from URL with timeout.
    */
-  private async fetchStatusList(url: string): Promise<StatusListCredential> {
+  private async fetchStatusList(url: string): Promise<StatusListCache> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.fetchTimeoutMs);
 
     try {
       const response = await this.fetchFn(url, {
         signal: controller.signal,
+        cache: 'no-store',
         headers: { Accept: 'application/vc+jwt, application/statuslist+jwt, application/json;q=0.1' },
       });
       clearTimeout(timeout);
@@ -205,7 +197,11 @@ export class StatusListRevocationChecker {
 
       const body: unknown =
         typeof response.text === 'function' ? await response.text() : await response.json();
-      const credential = await this.authenticateStatusList(body, url);
+      const fetchedAt = Date.now();
+      const { credential, signedExpiresAt } = await this.authenticateStatusList(body, url, fetchedAt);
+      if (signedExpiresAt !== undefined && Date.now() >= signedExpiresAt) {
+        throw new Error('Status list expired during verification');
+      }
 
       // Validate
       if (!credential.credentialSubject?.encodedList) {
@@ -215,7 +211,13 @@ export class StatusListRevocationChecker {
         throw new Error('Invalid status list: type is not StatusList2021');
       }
 
-      return credential;
+      return {
+        url,
+        credential,
+        fetchedAt,
+        expiresAt: Math.min(fetchedAt + this.cacheTtlMs, signedExpiresAt ?? Infinity),
+        signedExpiresAt,
+      };
     } catch (e) {
       clearTimeout(timeout);
       throw e;
@@ -233,18 +235,26 @@ export class StatusListRevocationChecker {
    * A compact JWS is verified (ES256, typ vc+jwt|statuslist+jwt, key by issuer/kid,
    * iss == credential.issuer, exp/nbf). Unsigned JSON is accepted only in `dev` mode.
    */
-  private async authenticateStatusList(body: unknown, url: string): Promise<StatusListCredential> {
+  private async authenticateStatusList(
+    body: unknown,
+    url: string,
+    fetchedAt: number,
+  ): Promise<AuthenticatedStatusList> {
     const text = typeof body === 'string' ? body.trim() : null;
     if (text !== null && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(text)) {
-      return this.verifySignedStatusList(text, url);
+      return this.verifySignedStatusList(text, url, fetchedAt);
     }
     if (this.statusListMode !== 'dev') {
       throw new Error('Unsigned status list rejected (live mode requires a signed status list)');
     }
-    return (text !== null ? JSON.parse(text) : body) as StatusListCredential;
+    return { credential: (text !== null ? JSON.parse(text) : body) as StatusListCredential };
   }
 
-  private async verifySignedStatusList(jws: string, url: string): Promise<StatusListCredential> {
+  private async verifySignedStatusList(
+    jws: string,
+    url: string,
+    fetchedAt: number,
+  ): Promise<AuthenticatedStatusList> {
     const [h, p, sig] = jws.split('.');
     const header = JSON.parse(utf8(base64urlDecode(h))) as { alg?: string; typ?: string; kid?: string };
     if (header.alg !== 'ES256') throw new Error('Status list: unsupported alg');
@@ -253,6 +263,7 @@ export class StatusListRevocationChecker {
     const payload = JSON.parse(utf8(base64urlDecode(p))) as {
       iss?: string;
       exp?: number;
+      ttl?: number;
       nbf?: number;
       vc?: StatusListCredential;
       sub?: string;
@@ -264,7 +275,19 @@ export class StatusListRevocationChecker {
       throw new Error('Status list: issuer mismatch');
     }
     const nowSec = Math.floor(Date.now() / 1000);
-    if (typeof payload.exp === 'number' && nowSec >= payload.exp) throw new Error('Status list: expired');
+    const { exp, ttl } = payload;
+    if (exp !== undefined && (!Number.isFinite(exp) || Date.now() >= exp * 1000)) {
+      throw new Error('Status list: expired or invalid exp');
+    }
+    if (ttl !== undefined && (!Number.isFinite(ttl) || ttl <= 0)) {
+      throw new Error('Status list: invalid ttl');
+    }
+    const signedExpiresAt = exp === undefined && ttl === undefined
+      ? undefined
+      : Math.min(
+        exp === undefined ? Infinity : exp * 1000,
+        ttl === undefined ? Infinity : fetchedAt + ttl * 1000,
+      );
     if (typeof payload.nbf === 'number' && nowSec < payload.nbf) throw new Error('Status list: not yet valid');
     if (!this.resolveStatusListKey) throw new Error('Status list: no issuer key resolver configured');
     const key = await this.resolveStatusListKey(issuer, header.kid);
@@ -283,15 +306,18 @@ export class StatusListRevocationChecker {
       }
       const encodedList = await decodeOneBitTokenList(payload.status_list.lst);
       return {
-        '@context': [],
-        id: url,
-        type: ['StatusList2021Credential'],
-        issuer,
-        issuanceDate: '',
-        credentialSubject: { id: url, type: 'StatusList2021', statusPurpose: 'revocation', encodedList },
+        signedExpiresAt,
+        credential: {
+          '@context': [],
+          id: url,
+          type: ['StatusList2021Credential'],
+          issuer,
+          issuanceDate: '',
+          credentialSubject: { id: url, type: 'StatusList2021', statusPurpose: 'revocation', encodedList },
+        },
       };
     }
-    return credential;
+    return { credential, signedExpiresAt };
   }
 
   /**

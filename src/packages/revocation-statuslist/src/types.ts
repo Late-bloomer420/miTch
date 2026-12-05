@@ -44,6 +44,8 @@ export interface StatusListCache {
   credential: StatusListCredential;
   fetchedAt: number;
   expiresAt: number;
+  /** Absolute freshness limit from authenticated exp and/or ttl claims. */
+  signedExpiresAt?: number;
 }
 
 /**
