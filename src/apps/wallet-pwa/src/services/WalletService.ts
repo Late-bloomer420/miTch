@@ -17,6 +17,7 @@ import {
   IdentityLinkability,
   IdentitySeverity,
   ASKMI_STORAGE_KEYS,
+  VERICRED_AGE_PILOT,
   resolveCorrelationId,
 } from '@askmi/shared-types';
 import {
@@ -42,6 +43,7 @@ import {
 } from '@askmi/shared-crypto';
 
 import { decodeMdoc as mdocDecodeMdoc, encode as mdocEncode } from '@askmi/mdoc';
+import { configuredVeriCredPilot, redeemVeriCredPilotOffer, type VeriCredPilotIssuer } from './VeriCredPilotOffer';
 import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import { DEMO_POLICY } from '../data/DemoPolicy';
@@ -900,11 +902,30 @@ export class WalletService {
       )
     );
 
+    const policy = this.getPolicy();
+    const pilot = configuredVeriCredPilot();
+    const pilotRequest = pilot && request.verifierId === VERICRED_AGE_PILOT.verifierDid &&
+      request.origin === pilot.verifierEndpoint && format === 'sd-jwt-vc';
+    const evaluationPolicy: PolicyManifest = pilotRequest ? {
+      ...policy,
+      trustedIssuers: [{ did: pilot.did, name: 'VeriCred Pilot', credentialTypes: ['AgeCredential'] }],
+      rules: [{
+        id: 'vericred-age-pilot',
+        context: 'VeriCred QR pilot',
+        verifierPattern: VERICRED_AGE_PILOT.verifierDid,
+        allowedClaims: [VERICRED_AGE_PILOT.claim],
+        provenClaims: [],
+        requiresUserConsent: true,
+        requiresTrustedIssuer: true,
+        priority: 1,
+      }],
+    } : policy;
+
     const result = await this.policyEngine.evaluate(
       request,
       context,
-      credentials,
-      this.getPolicy()
+      pilotRequest ? credentials.filter((meta) => meta.issuer === pilot.did) : credentials,
+      evaluationPolicy
     );
 
     // Layer-2 visibility (G-140 PR1): log the disclosure decision on EVERY verdict so the
@@ -1793,19 +1814,38 @@ export class WalletService {
     });
   }
 
+  async importVeriCredPilotCredential(offerUri: string, issuer: VeriCredPilotIssuer): Promise<string> {
+    await this.ensureSeeded();
+    if (!this.storage) throw new Error('Wallet locked');
+    const { sdJwtVc, holderPrivateJwk, holderPublicJwk, payload } =
+      await redeemVeriCredPilotOffer(offerUri, issuer);
+    const id = `vc-vericred-${crypto.randomUUID()}`;
+    await this.storage.save(id, { sdJwtVc, holderPrivateJwk, holderPublicJwk }, {
+      issuer: payload.iss,
+      type: ['VerifiableCredential', 'AgeCredential'],
+      issuedAt: new Date(payload.iat * 1000).toISOString(),
+      expiresAt: new Date(payload.exp! * 1000).toISOString(),
+      claims: ['age_over_18'],
+      format: 'sd-jwt-vc',
+    });
+    await this.auditLog.append('KEY_USED', id, { context: 'OID4VCI_ISSUANCE_SDJWT', issuer: payload.iss });
+    return id;
+  }
+
   /**
    * Retrieve a stored SD-JWT VC and its holder private key.
    * Returns null if the credential is not found or is not an SD-JWT VC.
    */
   async getSdJwtVc(
     id: string
-  ): Promise<{ sdJwtVc: string; holderPrivateJwk: JsonWebKey } | null> {
+  ): Promise<{ sdJwtVc: string; holderPrivateJwk: JsonWebKey; holderPublicJwk?: JWK } | null> {
     if (!this.storage) throw new Error('Wallet locked');
     const data = (await this.storage.load(id)) as
-      | { sdJwtVc?: string; holderPrivateJwk?: JsonWebKey }
+      | { sdJwtVc?: string; holderPrivateJwk?: JsonWebKey; holderPublicJwk?: JWK }
       | null;
     if (!data?.sdJwtVc || !data.holderPrivateJwk) return null;
-    return { sdJwtVc: data.sdJwtVc, holderPrivateJwk: data.holderPrivateJwk };
+    return { sdJwtVc: data.sdJwtVc, holderPrivateJwk: data.holderPrivateJwk, ...
+      (data.holderPublicJwk ? { holderPublicJwk: data.holderPublicJwk } : {}) };
   }
 
   /**
@@ -1850,6 +1890,7 @@ export class WalletService {
     return buildSdJwtPresentation(stored.sdJwtVc, claims, holderKey, {
       aud: opts.aud,
       nonce: opts.nonce,
+      ...(stored.holderPublicJwk ? { holderPublicJwk: stored.holderPublicJwk } : {}),
     });
   }
 

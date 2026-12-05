@@ -8,6 +8,7 @@ import { getRequesterId } from './requester-id.js';
 import {
   AGE_OVER_18_EXPLORATION,
   AGE_OVER_18_EXPLORATION_DEFINITION,
+  VERICRED_AGE_PILOT_DEFINITION,
   matchActiveProfile,
   type ActiveProfileId,
 } from './active-profile.js';
@@ -35,6 +36,7 @@ import {
 import { statusResolver, trustListResolver } from '@askmi/shared-crypto';
 import {
   ASKMI_DEMO,
+  VERICRED_AGE_PILOT,
   ASKMI_ENV,
   ASKMI_SCENARIO_VCT,
   ASKMI_SCENARIO_CLAIMS,
@@ -110,6 +112,7 @@ type VerificationState = {
   authorization: { request: AuthorizationRequest; expiresAt: number; attempted: boolean } | null;
   /** Verified profile id; the application result carries this, never the claim value. */
   profile?: ActiveProfileId | null;
+  eligible?: boolean;
 };
 
 const sessions = new Map<string, VerificationState>();
@@ -318,10 +321,10 @@ app.get('/status', requireSession, (req, res) => {
   res.json({
     status: state.status,
     issuer: state.issuer,
-    verifierDid: ASKMI_DEMO.verifierDid,
+    verifierDid: state.authorization?.request.client_id ?? ASKMI_DEMO.verifierDid,
     result:
       state.authorization && state.status === 'VERIFIED' && state.profile
-        ? { eligible: true, profile: state.profile }
+        ? { eligible: state.eligible ?? true, profile: state.profile }
         : null,
     disclosedClaims: state.disclosedClaims,
     consentReceipt: state.consentReceipt,
@@ -350,16 +353,20 @@ app.get('/authorize', requireSession, (req, res) => {
   // A new state object isolates any already-running legacy demo request.
   const state = { ...stateFor(correlationId) };
   const scenarioId = (req.query['scenario'] as string) || 'liquor-store';
+  const pilot = scenarioId === VERICRED_AGE_PILOT.scenario;
+  if (pilot && process.env.VERICRED_QR_PILOT !== '1') {
+    return res.status(404).json({ ok: false, error: 'PILOT_DISABLED' });
+  }
   const baseUrl = process.env['VERIFIER_BASE_URL'] || `${req.protocol}://${req.get('host')}`;
   try {
     // Verifier-owned profiles (Profile C, non-official) pass their own definition.
     const local = VERIFIER_SCENARIOS[scenarioId];
     const { request, nonce } = buildOID4VPRequest({
-      verifierClientId: ASKMI_DEMO.verifierDid,
+      verifierClientId: pilot ? VERICRED_AGE_PILOT.verifierDid : ASKMI_DEMO.verifierDid,
       redirectUri: `${baseUrl}/oid4vp-present`,
       scenarioId,
-      clientName: local?.label ?? SCENARIO_LABELS[scenarioId] ?? scenarioId,
-      presentationDefinition: local?.definition,
+      clientName: pilot ? "VeriCred age pilot" : local?.label ?? SCENARIO_LABELS[scenarioId] ?? scenarioId,
+      presentationDefinition: pilot ? VERICRED_AGE_PILOT_DEFINITION : local?.definition,
     });
     nonceStore.add(nonce);
     const now = Date.now();
@@ -374,6 +381,7 @@ app.get('/authorize', requireSession, (req, res) => {
     state.disclosedClaims = null;
     state.consentReceipt = null;
     state.profile = null;
+    delete state.eligible;
     sessions.set(correlationId, state);
     res.json({ authRequest: request, nonce, scenarioId, sessionId: correlationId });
   } catch (e: unknown) {
@@ -388,6 +396,9 @@ app.post('/wallet-present', requireSession, async (req, res) => {
     return res.status(403).json({ ok: false, error: 'SIMULATED_ROUTE_REJECTED' });
   }
   const scenarioId: string = (req.body as { scenarioId?: string }).scenarioId ?? 'liquor-store';
+  if (scenarioId === VERICRED_AGE_PILOT.scenario) {
+    return res.status(400).json({ ok: false, error: 'PILOT_REQUIRES_WALLET' });
+  }
   try {
     const baseUrl = process.env['VERIFIER_BASE_URL'] || `${req.protocol}://${req.get('host')}`;
     const { request } = buildOID4VPRequest({
@@ -582,6 +593,7 @@ app.post('/oid4vp-present', requireSession, oid4vpPresentRouteLimiter, async (re
       request: authorization.request,
       issuerPublicKey,
       checkRevocation: true,
+      requireStatus: authorization.request.presentation_definition.id === VERICRED_AGE_PILOT_DEFINITION.id,
       checkTrust: true,
     });
     // Validation awaits external resolvers. Reset, expiry, replacement or a
@@ -597,7 +609,9 @@ app.post('/oid4vp-present', requireSession, oid4vpPresentRouteLimiter, async (re
           validation.disclosedClaims ?? {}
         )
       : null;
-    if (validation.ok && !profile) {
+    if (validation.ok && (!profile ||
+      (profile === 'vericred-age-pilot-v0' &&
+        process.env.VERICRED_QR_PILOT !== '1'))) {
       verificationState.status = 'FAILED';
       return res.status(403).json({ ok: false, error: 'PROFILE_OR_POLICY_DENIED' });
     }
@@ -608,13 +622,16 @@ app.post('/oid4vp-present', requireSession, oid4vpPresentRouteLimiter, async (re
     });
     if (validation.ok) {
       verificationState.status = 'VERIFIED';
-      verificationState.issuer = ASKMI_DEMO.issuerUri;
+      verificationState.issuer = iss;
       verificationState.disclosedClaims = null;
       verificationState.profile = profile;
+      verificationState.eligible = profile === 'vericred-age-pilot-v0'
+        ? validation.disclosedClaims?.age_over_18 === true
+        : true;
       verificationState.consentReceipt = consentReceipt as unknown as Record<string, unknown>;
       return res.json({
         ok: true,
-        result: { eligible: true, profile },
+        result: { eligible: verificationState.eligible, profile },
         disclosedClaims: null,
         consentReceipt,
       });

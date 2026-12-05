@@ -1,4 +1,4 @@
-export type ScenarioId = 'liquor-store' | 'doctor-login' | 'ehds-er' | 'pharmacy' | 'revoked';
+export type ScenarioId = 'liquor-store' | 'doctor-login' | 'ehds-er' | 'pharmacy' | 'revoked' | 'vericred-age-pilot';
 
 export interface CredentialField {
   key: string;
@@ -30,6 +30,16 @@ export interface ScenarioDefinition {
 }
 
 export const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
+  'vericred-age-pilot': {
+    id: 'vericred-age-pilot',
+    label: 'VeriCred QR Pilot',
+    emoji: '18+',
+    verdict: 'PROMPT',
+    walletCredentials: [],
+    verifierReceives: [],
+    blocked: ['name', 'dateOfBirth'],
+    detectionKeys: [],
+  },
   'liquor-store': {
     id: 'liquor-store',
     label: 'Liquor Store',
@@ -164,6 +174,7 @@ export const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
 
 export const SCENARIO_ORDER: ScenarioId[] = [
   'liquor-store', 'doctor-login', 'ehds-er', 'pharmacy', 'revoked',
+  ...((import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_VERICRED_QR_PILOT === '1' ? ['vericred-age-pilot' as const] : []),
 ];
 
 export function detectScenario(

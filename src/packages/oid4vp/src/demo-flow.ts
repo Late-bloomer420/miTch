@@ -17,6 +17,7 @@ import {
   validateSDJWTVC,
   createKeyBindingJWT,
   validateKeyBindingJWT,
+  resolveSdJwtHolderKey,
   buildCNFClaim,
   extractDisclosedClaimsStrict,
   statusResolver,
@@ -312,6 +313,7 @@ export interface ValidatePresentationOpts {
   checkRevocation?: boolean;
   /** Check if the issuer is in the EUDI Trust List (TSL) */
   checkTrust?: boolean;
+  requireStatus?: boolean;
 }
 
 export interface ValidatePresentationResult {
@@ -337,6 +339,7 @@ export async function validateSDJWTPresentation(
     request,
     issuerPublicKey,
     checkRevocation = true,
+    requireStatus = false,
     checkTrust = false,
   } = opts;
 
@@ -369,8 +372,11 @@ export async function validateSDJWTPresentation(
   }
 
   // Step 2b: Revocation check (live StatusList check)
+  if (requireStatus && (!checkRevocation || !payload.status || !payload.exp)) {
+    return { ok: false, errors: ['Pilot credential requires status and expiry'] };
+  }
   if (checkRevocation && payload.status) {
-    const result = await statusResolver.checkStatus(payload.status, 'high');
+    const result = await statusResolver.checkStatus(payload.status, 'high', requireStatus ? payload.iss : undefined);
     if (result.decision === 'DENY') {
       return {
         ok: false,
@@ -385,9 +391,9 @@ export async function validateSDJWTPresentation(
 
   // Step 3: Extract holder JWK from cnf — pass JWK directly to avoid
   // Node.js KeyObject vs Web CryptoKey instanceof mismatch in jose.
-  const holderJWK = payload.cnf?.jwk as JWK | undefined;
+  const holderJWK = await resolveSdJwtHolderKey(payload.cnf, kbJwt);
   if (!holderJWK) {
-    return { ok: false, errors: ['Missing cnf.jwk — Key Binding not possible'] };
+    return { ok: false, errors: ['Missing or invalid holder key binding'] };
   }
 
   // Step 4: Validate Key Binding JWT
@@ -409,6 +415,7 @@ export async function validateSDJWTPresentation(
     'exp',
     'nbf',
     'sub',
+    'jti',
     'cnf',
     'status',
     '_sd',

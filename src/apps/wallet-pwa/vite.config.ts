@@ -13,6 +13,8 @@ const securityHeaders = {
   'X-Frame-Options': 'DENY',
 };
 
+const pilotIssuerUrl = process.env.VITE_VERICRED_PILOT_ISSUER_URL;
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
@@ -73,6 +75,13 @@ export default defineConfig(({ mode }) => ({
     host: mode === 'demo' ? 'localhost' : true,
     allowedHosts: mode === 'demo' ? ['localhost'] : true,
     headers: securityHeaders,
+    proxy: pilotIssuerUrl ? {
+      '^/vericred-pilot/(?:\\.well-known/(?:openid-credential-issuer|jwks\\.json)|token|credentials)$': {
+        target: pilotIssuerUrl,
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/vericred-pilot/, ''),
+      },
+    } : undefined,
   },
 
   preview: {
