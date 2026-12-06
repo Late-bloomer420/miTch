@@ -77,9 +77,8 @@ export function VerifierPanel({ scenario, backendUrl, sessionId, runNonce }: Ver
   }, [backendUrl, runNonce, sessionId]);
 
   if (panelState === 'waiting') {
-    const meta = import.meta as ImportMeta & { env?: { VITE_WALLET_URL?: string } };
     const walletBaseUrl =
-      meta.env?.VITE_WALLET_URL ??
+      (import.meta as ImportMeta & { env?: { VITE_WALLET_URL?: string } }).env?.VITE_WALLET_URL ??
       (typeof __ASKMI_DEV_WALLET_URL__ === 'string'
         ? __ASKMI_DEV_WALLET_URL__
         : askmiDevWalletUrl(undefined));
