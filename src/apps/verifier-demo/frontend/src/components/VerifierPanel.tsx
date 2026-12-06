@@ -165,16 +165,19 @@ export function VerifierPanel({ scenario, backendUrl, sessionId, runNonce }: Ver
     const hasRealData = Object.keys(disclosed).length > 0;
     const hasEligibilityResult = typeof statusData?.result?.eligible === 'boolean';
     const pilot = scenario.id === VERICRED_AGE_PILOT.scenario;
+    const eligibilityLabel = pilot
+      ? (statusData?.result?.eligible ? 'Ja' : 'Nein')
+      : (statusData?.result?.eligible ? 'Age eligibility: confirmed (18+)' : 'Age eligibility: under 18');
     return (
       <div>
         {hasEligibilityResult ? (
           <>
             <div style={{ color: '#2e7d32', fontWeight: 700 }}>
-              {statusData?.result?.eligible ? 'Age eligibility: confirmed (18+)' : 'Age eligibility: under 18'}
+              {eligibilityLabel}
             </div>
             <p style={{ color: '#555', fontSize: 13 }}>
               {pilot
-                ? 'The signed age eligibility boolean was verified.'
+                ? 'Alter ab 18 Jahren (signierter Nachweis geprüft).'
                 : 'The verifier received and checked numeric age. The result contains only eligibility; numeric age is omitted from the response and session status.'}
             </p>
           </>
