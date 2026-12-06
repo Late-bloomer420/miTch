@@ -3,7 +3,7 @@
 > **Role:** Canonical architecture-boundary model, coupling audit, and migration gates.
 > **Status:** AUTHORITATIVE
 > **Owner:** Technology & Architecture Authority
-> **Last verified:** 2026-11-01 (static re-check against `master` @ `002ce5e`)
+> **Latest scoped check:** 2026-12-06, workspace graph and ARCH-02 on `master` at `50a278a`. Other findings retain their dated baselines.
 
 ## Authority and Baseline
 
@@ -23,7 +23,8 @@ Audit baseline:
 
 | Surface | Revision | Meaning |
 |---|---|---|
-| `master` | [`002ce5e6`](https://github.com/Late-bloomer420/miTch/commit/002ce5e65b967e883773392ac455920ab4882643) | Latest re-check baseline (2026-11-01); findings below re-verified statically |
+| `master` | [`50a278a`](https://github.com/Late-bloomer420/miTch/commit/50a278a415d15d9542c772ebbac24d9fbda915e9) | Workspace graph and ARCH-02 (2026-12-06) |
+| `master` | [`002ce5e6`](https://github.com/Late-bloomer420/miTch/commit/002ce5e65b967e883773392ac455920ab4882643) | November re-check baseline (2026-11-01); findings below re-verified statically |
 | `master` | [`624cf9af`](https://github.com/Late-bloomer420/miTch/commit/624cf9af919fe58a7cba34a05b316b17e49c7e0f) | First re-check baseline (2026-10-23) |
 | `master` (original) | [`bb340038`](https://github.com/Late-bloomer420/miTch/commit/bb340038fdd4df98c6d2f2936f2a39ba7c872ac1) | Original audit baseline (2026-08-20) |
 | [PR #130](https://github.com/Late-bloomer420/miTch/pull/130) | merged as `cacbc95` | Credential-pool wiring and dead-code sweep; now part of `master` |
@@ -42,8 +43,8 @@ critical production changes.
 AskMI is modular at the workspace-package level, but it is not yet cleanly
 decoupled at runtime.
 
-The repository graph contained 35 named package manifests (including the root)
-and no production-dependency cycle at the audit baseline. The main risks are
+The active workspace at `50a278a` has 37 named manifests including the root,
+76 internal edges in `dependencies`, and zero production cycles. The archived verifier-browser prototype sits outside the workspace. The main risks are
 instead:
 
 1. competing runtime orchestration surfaces;
@@ -53,8 +54,8 @@ instead:
 5. intended boundaries that are documented but not statically enforced.
 
 High production-dependency fan-in reinforces the blast-radius risk:
-`@askmi/shared-types` has 21 repository consumers, `@askmi/shared-crypto` 14,
-and `@askmi/policy-engine` 7. These packages need especially narrow and stable
+`@askmi/shared-types` has 22 workspace consumers, `@askmi/shared-crypto` 14,
+`@askmi/policy-engine` 7, and `@askmi/oid4vp` and `@askmi/layer-resolver` 5 each. These packages need especially narrow and stable
 public contracts.
 
 ## Canonical Layer Model
@@ -135,26 +136,15 @@ completed runtime migration.
 
 ### ARCH-02 — Presentation Is Not Structurally Bound to Authorization
 
-**Priority:** P0 · **Status:** OPEN
+**Priority:** P0 · **Status:** Authorization-before-read behavior fixed. Builder type contract open.
 
-**Evidence:**
-[`WalletService.generateProximityResponse()`](../../src/apps/wallet-pwa/src/services/WalletService.ts)
-and [Spec 112](../specs/112_Component_Isolation_Model.md).
-
-`WalletService.generateProximityResponse()` currently:
-
-1. accepts a caller-provided `credId`;
-2. loads and decodes that raw credential before policy evaluation;
-3. calls `evaluateRequest()` over wallet metadata;
-4. does not explicitly gate the builder on `verdict === 'ALLOW'`;
-5. does not prove that `credId` equals the credential selected by policy;
-6. builds from the originally supplied credential and records `VP_SENT` with
-   `status: 'SUCCESS'`.
-
-The code does filter disclosed elements through the authorized claim set, so
-this audit does not claim demonstrated raw-claim exfiltration. The structural
-boundary is nevertheless unsound: the authorization result does not make the
-subsequent credential choice unrepresentable.
+[PR #345](https://github.com/Late-bloomer420/miTch/pull/345) binds the selected
+credential, verifier and nonce before the online SD-JWT and proximity mdoc
+paths read the stored credential. In 19 synthetic boundary cases, denied,
+unresolved and mismatched decisions produced zero raw reads and builder calls.
+Matching ALLOW selected one credential and passed the authorized claims to the
+builder. The builders still accept inputs outside the proposed plan type.
+[December acceptance record](../qa/ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md)
 
 **Re-check 2026-10-23 (`624cf9a`):** unchanged. `storage.load(credId)` and
 `mdocDecodeMdoc()` still run before `evaluateRequest()`, and no
@@ -165,7 +155,7 @@ placeholder (`deviceSignature: 0xdeadbeef`, commented "Mock signature"). The
 proximity response therefore carries no device/holder binding. This is
 consistent with the PoC status but was not recorded elsewhere in `docs/`; it
 is tracked as ARCH-02a in [`../BACKLOG.md`](../BACKLOG.md) and must be
-resolved before any proximity claim is made.
+resolved before any proximity claim is made. Issuer trust anchoring is tracked in [#348](https://github.com/Late-bloomer420/miTch/issues/348).
 
 **Required contract**
 
@@ -347,7 +337,7 @@ There are incompatible `DecisionCapsule` interfaces in `shared-types` and
 reason-code, and naming conventions.
 
 `StoredCredentialMetadata` also lives in `shared-types/src/policy.ts` even
-though it spans storage and lifecycle concepts. With 21 direct production
+though it spans storage and lifecycle concepts. With 22 direct production
 consumers of `shared-types`, accidental contract changes have a large blast
 radius.
 

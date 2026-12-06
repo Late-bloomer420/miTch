@@ -25,7 +25,7 @@ import {
 } from '@askmi/shared-crypto';
 import type { JWK } from 'jose';
 import { ASKMI_SCENARIO_VCT, newCorrelationId } from '@askmi/shared-types';
-import type { AuthorizationRequest, PresentationDefinition, PresentationSubmission } from './types';
+import type { AuthorizationRequest, PresentationDefinition, PresentationSubmission } from './types.js';
 
 // ─── Cross-env random helper ──────────────────────────────────────────────────
 

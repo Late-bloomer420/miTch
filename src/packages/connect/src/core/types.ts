@@ -1,4 +1,4 @@
-import type { AskMIHandoff } from '../browser/handoff';
+import type { AskMIHandoff } from '../browser/handoff.js';
 import type { AuthorizationRequest } from '@askmi/oid4vp';
 
 /**
