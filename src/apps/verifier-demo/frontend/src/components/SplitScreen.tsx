@@ -65,7 +65,11 @@ export function SplitScreen({ backendUrl }: SplitScreenProps) {
                     }}>
                         📱 WALLET — YOUR DATA
                     </div>
-                    <WalletPanel scenario={scenario} backendUrl={backendUrl} sessionId={sessionId} onPresented={handlePresented} />
+                    {selectedId === 'vericred-age-pilot' ? (
+                        <p>Open the QR with the miTch wallet and import the VeriCred offer there.</p>
+                    ) : (
+                        <WalletPanel scenario={scenario} backendUrl={backendUrl} sessionId={sessionId} onPresented={handlePresented} />
+                    )}
                 </div>
 
                 {/* Right: Verifier */}
