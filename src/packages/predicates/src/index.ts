@@ -14,14 +14,14 @@ export type {
     PredicateExpression,
     Predicate,
     PredicateRequest
-} from './canonical';
+} from './canonical.js';
 
 export type {
     PredicateErrorCode,
     PredicateEvaluation,
     PredicateResult,
     PredicateVerificationResult
-} from './types';
+} from './types.js';
 
 // Canonical hashing
 export {
@@ -33,28 +33,28 @@ export {
     hashPredicateAsync,
     hashRequestAsync,
     sha256Async
-} from './canonical';
+} from './canonical.js';
 
 // Wallet-side evaluation
 export {
     evaluatePredicates,
     CommonPredicates
-} from './evaluate';
+} from './evaluate.js';
 
 // Canonical age predicate (contract-bound, deterministic via injected asOf)
 export {
     computeAgeOnDate,
     evaluateAgeOver18,
     buildAgeOver18Predicate
-} from './age-contract';
+} from './age-contract.js';
 
 // Verifier-side validation
 export {
     verifyPredicateResult,
     extractAndVerifyPredicates,
     buildAllowedPredicateSet
-} from './verify';
+} from './verify.js';
 
 // Ad-Tech Nullifier (ADR-ADTECH-001)
-export type { NullifierInput, NullifierOutput } from './nullifier';
-export { generateNullifier, verifyNullifierScope } from './nullifier';
+export type { NullifierInput, NullifierOutput } from './nullifier.js';
+export { generateNullifier, verifyNullifierScope } from './nullifier.js';
