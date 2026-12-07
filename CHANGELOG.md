@@ -9,9 +9,12 @@ What changed on `master`, one line per merged pull request, newest first.
 - Entries are not rewritten after merge. A later correction is a new line that links the earlier PR.
 - The log starts at the evidence baseline of 2026-10-14. Earlier changes: [`docs/SESSION_HISTORY.md`](docs/SESSION_HISTORY.md) and `git log`.
 
+## 2026-12
+
+- docs(eudi): reconcile upstream baseline through December 7; preserve scoped pilot evidence and open acceptance gaps ([#322](https://github.com/Late-bloomer420/miTch/pull/322))
+
 ## 2026-11
 
-- docs(eudi): refresh November 23–30 upstream baseline and acceptance requirements ([#322](https://github.com/Late-bloomer420/miTch/pull/322))
 
 - fix: API audit Stage 0 — close API-01..05 with code and negative tests ([#312](https://github.com/Late-bloomer420/miTch/pull/312)) — evidence: [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](docs/qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)
 - docs(adr): ADR-012 audit anchor backend (RFC 9162 log default, L2 optional, no own chain) for #295/L2A-03 + post-merge QA record ([#315](https://github.com/Late-bloomer420/miTch/pull/315)) — evidence: [`POST_MERGE_VERIFICATION_2026-11-20.md`](docs/qa/POST_MERGE_VERIFICATION_2026-11-20.md)
