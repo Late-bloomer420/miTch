@@ -2,16 +2,16 @@ import express, { type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import cors from 'cors';
 import { VerifierSDK } from '@askmi/verifier-sdk';
-import { NonceStore } from './nonce-store';
-import { FixedWindowRateLimiter } from './rate-limiter';
-import { getRequesterId } from './requester-id';
+import { NonceStore } from './nonce-store.js';
+import { FixedWindowRateLimiter } from './rate-limiter.js';
+import { getRequesterId } from './requester-id.js';
 import {
   AGE_OVER_18_EXPLORATION,
   AGE_OVER_18_EXPLORATION_DEFINITION,
   matchActiveProfile,
   type ActiveProfileId,
-} from './active-profile';
-import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks';
+} from './active-profile.js';
+import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks.js';
 import { createAskMIConnect, InMemoryAskMIConnectSessionStore } from '@askmi/connect';
 import { askmiConnectExpressRouter } from '@askmi/connect/express';
 import {
@@ -32,7 +32,7 @@ import {
   type AuthorizationRequest,
   type PresentationDefinition,
 } from '@askmi/oid4vp';
-import { trustListResolver } from '@askmi/shared-crypto';
+import { statusResolver, trustListResolver } from '@askmi/shared-crypto';
 import {
   ASKMI_DEMO,
   ASKMI_ENV,
@@ -492,6 +492,11 @@ let issuerKeyResolver: IssuerKeyResolver = defaultResolveIssuerKey;
 export function setIssuerKeyResolver(fn: IssuerKeyResolver): void {
   issuerKeyResolver = fn;
 }
+
+// API-05: a status list is accepted only when signed by the trusted issuer's key
+// (same trust-list + JWKS resolution as the credential itself). Outside
+// ASKMI_TRUST_MODE=dev an unsigned list makes the revocation check fail closed.
+statusResolver.setStatusListKeyResolver((iss, kid) => issuerKeyResolver(iss, kid));
 
 // Dedicated Connect store: legacy demo routes cannot write Connect results.
 const connectStore = new InMemoryAskMIConnectSessionStore();

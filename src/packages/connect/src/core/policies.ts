@@ -9,9 +9,9 @@ import type {
   AskMIConnectPolicyId,
   AskMIConnectProvenance,
   AskMIConnectResult,
-} from './types';
+} from './types.js';
 
-import type { CreateSessionInput } from './types';
+import type { CreateSessionInput } from './types.js';
 
 export const ageLiquorStorePolicy: AskMIConnectPolicy = Object.freeze({
   id: 'age-liquor-store-v1',

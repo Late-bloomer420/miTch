@@ -1,5 +1,18 @@
 # STATE.md — Current Operating State
 
+**Scoped update 2026-11-21 — full local run at `b00eb14`:** `pnpm build --force` 31/31 tasks;
+`pnpm test --force` 49/49 tasks with 2659 passed, 1 skipped, 0 failed; `pnpm lint` 0 errors,
+7 known warnings. issuer-mock (:3005), verifier-backend (:3004) and wallet-pwa (:5174, HTTPS)
+started as filtered dev servers and answered health/metadata probes. One unauthenticated
+presentation was denied with 400, and the JWKS holds no private key material. Linux, Node 22.22.0,
+pnpm 10.34.9. The real credential flow and the browser smoke check were not re-run. This supersedes
+the older test counts below only for this revision and environment.
+[Dated evidence](docs/qa/FULL_BUILD_TEST_DEV_2026-11-21.md). No release or pilot gate moves.
+
+**Scoped update 2026-11-20 (3) — master `d47ee50`:** #312 merged (API audit Stage 0, closes API-01..05 with code + negative tests). Owner explicitly approved the three breaking API changes on the PR (mdoc `docType` required; signed status lists only outside `ASKMI_TRUST_MODE=dev`; WebAuthn `requireUserVerification`). CHANGELOG line landed with the PR. Remaining open PRs are other agents' drafts. `Entire Gates` still red (no credits), non-blocking. No release or pilot gate moves.
+
+**Scoped update 2026-11-20 (2) — master `11e4792`:** #311 (doc sync) and #315 (ADR-012 anchor-backend proposal for #295 + post-merge QA record) merged; open PRs are only other agents' drafts (#310, #312–#314, branches conflict-cleaned against master). Local verification at `ab72eb7`: lint 13/13 (7 pre-existing warnings), warm tests 49/49 FULL TURBO, audit-log 34/34; cold `--force` fails only in `@askmi/evidence` due to the sandbox pnpm path (environmental, CI green) — see [`docs/qa/POST_MERGE_VERIFICATION_2026-11-20.md`](docs/qa/POST_MERGE_VERIFICATION_2026-11-20.md). ADR-012 proposes RFC 9162 log as anchor default; owner decision on #295 pending. No release or pilot gate moves.
+
 **Scoped update 2026-11-20 — merge session (master `8dd7f3e`, 0 open PRs):** all 10 mergeable PRs squash-merged (#165, #178, #249, #265, #266, #301, #302, #304, #308, #309); only the `Entire Gates` check fails (Entire out of credits) and does not block. #301 verified against #296/L2A-04: audit-log suite 34/34 green at `8dd7f3e` (Node 24.16.0, ASKMI_TEST_MODE=1). Local branch `chore/session-22-history` cleaned and synced to master. Session plan: [`docs/tasks/SESSION_PLAN_2026-11-20.md`](docs/tasks/SESSION_PLAN_2026-11-20.md). No release or pilot gate moves.
 
 **Scoped update 2026-11-03 — API & protocol reality audit + v2 architecture plan (branch `chore/enable-entire`, executable baseline `002ce5e`):**
@@ -50,6 +63,17 @@ high, ReDoS) has no patched release and reaches only dev tooling. It is excepted
 `scripts/security-audit-exceptions.json` until 2026-12-18, and only while the
 production-only audit (`pnpm audit --prod`) stays clean. Critical findings are never
 excepted; entries expire after at most 90 days. Dated registry output, no `docs/qa/` record.
+
+**2026-11-20 — exception removed, gate recorded (base `8dd7f3e`):** the picomatch advisory no
+longer appears in the registry response, so the entry above had no effect. It is removed and
+`scripts/security-audit-exceptions.json` is `[]`. Full and production audits report 0 findings
+at every level. The gate passes, 36/36 gate tests pass, and a synthetic high `picomatch` report
+is now denied. The stale npm lockfiles (root and `poc-hardened`) are removed. All four app images
+now pin pnpm 10.34.9 and use Node 22; three had used end-of-life Node 20. `ci-security.yml` installs
+with `--frozen-lockfile`, and a CI guard keeps these pins aligned. Images were not built locally.
+[Dated evidence](docs/qa/SECURITY_AUDIT_GATE_2026-11-20.md). The PR backlog
+is at 0 open PRs; [cleanup record and roadmap mapping](docs/ops/PR_BRANCH_CLEANUP_2026-11-20.md).
+#185 stays open for its broader scope. No release gate changes.
 
 > **Rolle:** Operativer Health-Snapshot — was läuft, was ist deployed, was ist der aktuelle technische Zustand.
 > Für Task-Tracking (was ist erledigt, was ist offen) siehe [`docs/BACKLOG.md`](docs/BACKLOG.md).

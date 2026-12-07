@@ -1,0 +1,58 @@
+name: Container build and startup
+
+on:
+  pull_request:
+    branches: [master, main]
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: issuer
+            dockerfile: src/apps/issuer-mock/Dockerfile
+            port: 4000
+            path: /health
+          - app: verifier
+            dockerfile: src/apps/verifier-demo/backend/Dockerfile
+            port: 3000
+            path: /health
+          - app: wallet
+            dockerfile: src/apps/wallet-pwa/Dockerfile
+            port: 80
+            path: /
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image from checked-out revision
+        run: docker build --progress=plain -f "${{ matrix.dockerfile }}" -t askmi-smoke .
+      - name: Start image and require HTTP success
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name askmi-smoke -p 127.0.0.1:18080:${{ matrix.port }} askmi-smoke
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "http://127.0.0.1:18080${{ matrix.path }}"; then
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' askmi-smoke)" != true ]; then
+              exit 1
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Collect startup evidence and clean up
+        if: always()
+        shell: bash
+        run: |
+          docker logs askmi-smoke 2>&1 || true
+          docker inspect askmi-smoke || true
+          docker rm -f askmi-smoke || true
