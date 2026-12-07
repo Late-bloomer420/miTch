@@ -1,5 +1,11 @@
 # AskMI — Master Backlog
 
+**2026-11-21 — full local run at `b00eb14`:** build 31/31, test 49/49 (2659 passed, 0 failed),
+lint 0 errors, and all three apps start and answer probes; [dated evidence](qa/FULL_BUILD_TEST_DEV_2026-11-21.md).
+This is current evidence, not a goal change. Open acceptance work stays as listed: the
+clean-checkout RC report and failure-gating browser E2E (Wave 1 exit), a re-run of the real
+credential flow, and the `wallet-pwa` Vite config warnings (`__dirname`, extensionless import).
+
 **2026-11-19 — Build/test runtime baseline (branch `docs/qa-perf-baseline-2026-11-19`, clean revision `70c7aef`):**
 first measured baseline for `pnpm build`/`pnpm test` (Windows, Node 24, 12 cores): warm test run 1.7 s turbo ("FULL TURBO", 49/49 cached) / 3.3 s wall; full cold test graph (`turbo run test --force`, 50 tasks incl. `@askmi/poc-hardened`, which `pnpm test` excludes) 3 m 7.5 s turbo / **3 m 11.1 s wall**. Top suite wall clocks under that full load: evidence 83.3 s (13.6 s isolated — ~6x CPU contention; its real `spawnSync` subprocess tests are the package's purpose, no change recommended) and wallet-pwa 78.2 s (worker-aggregated import time dominates; environment startup measured 6 ms). A preliminary timing taken on an unversioned dirty local tree was retracted as non-reproducible and is superseded by these committed-revision numbers. `turbo.json` defines no `inputs`; CI keeps a cold Turbo cache per run plus a duplicate `pnpm build` in the layer-validation job. [Dated evidence, commands and limits](qa/BUILD_TEST_PERFORMANCE_BASELINE_2026-11-19.md). Follow-ups proposed, NOT implemented: turbo `inputs`, CI Turbo cache, wallet-pwa module-import-cost investigation, demo/pilot environment hosting (owner decision). Docs-only; no code changed, no release or pilot gate moves.
 
@@ -71,6 +77,20 @@ high, ReDoS) has no patched release and reaches only dev tooling. It is excepted
 production-only audit (`pnpm audit --prod`) stays clean. Critical findings are never
 excepted; entries expire after at most 90 days. Dated registry output, no `docs/qa/` record.
 
+**2026-11-20 — exception removed; PR backlog cleared (base `8dd7f3e`):** the picomatch entry is
+removed (the advisory no longer appears; the gate passes without it). The high/critical gate now
+has its first [dated QA record](qa/SECURITY_AUDIT_GATE_2026-11-20.md), including a synthetic
+negative. Stale npm lockfiles are removed. The PR cleanup that started 2026-10-23 is complete,
+with 0 open PRs; [timeline, roadmap mapping and branch list](ops/PR_BRANCH_CLEANUP_2026-11-20.md).
+New open tasks:
+
+| Task | Priority | Status | Acceptance |
+|---|---|---|---|
+| SEC-AUDIT-5a pin pnpm in app images | P1 | Implemented in #310: corepack `pnpm@10.34.9`; images also moved from end-of-life `node:20` to `node:22`; guard `scripts/check-toolchain-pins.test.mjs` in CI. The first CI image run (2026-12-01) exposed older build defects, fixed in #310 ([evidence](qa/CONTAINER_IMAGES_2026-12-01.md)); the CI container-smoke result is authoritative | `issuer-mock`, `verifier-demo/backend` and `wallet-pwa` Dockerfiles use `pnpm@10.34.9` (corepack or explicit version); image build succeeds |
+| SEC-AUDIT-5b frozen install in security workflow | P1 | Implemented in #310 | `ci-security.yml` uses `pnpm install --frozen-lockfile`; audit job stays green |
+| BR-01 delete merged/closed branches | P2 | OPEN, owner | 60 listed branches deleted by the owner (agent push was refused with 403); three no-PR branches decided |
+| W0-PIN Node version pin | P2 | OPEN, owner decision | CI and all images now use Node 22 (end of life 2027-04-30). Owner chooses 22 or 24 for local development, then declares it (`engines` or `.nvmrc`); CI, images and the guard's supported set follow |
+
 ## Current evidence-linked work — 2026-10-14
 
 ### Observable trust follow-up (planning, #178)
@@ -94,8 +114,8 @@ Executable baseline: `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 | EV-03 real SD-JWT single-use | P1 / profile-required P0 | OPEN #171 | Atomically reserve/consume stored single-use, holder lifecycle and honest cleanup |
 | EV-04 Tier-2 sink integration | P1 | OPEN #172 | Inventory actual outputs first; apply existing schema only to in-scope exports/telemetry; preserve Tier 1 |
 | EV-06 revision-bound evidence | P1 | OPEN #173 / SEC-AUDIT-3 | Actual-file hash and source/profile/config; active-path coverage |
-| EV-05 audit CI gate | P0 | OPEN #141 / SEC-AUDIT-1/2 | Critical/high and audit failures block; preserve #152 runner |
-| Key separation / decision randomness | Existing | OPEN #150/#151 | Re-review on current base with targeted format/key/randomness tests |
+| EV-05 audit CI gate | P0 | Gate criterion implemented: critical #194 (2026-10-25), high #257 (2026-11-19), no exceptions since 2026-11-20 ([evidence](qa/SECURITY_AUDIT_GATE_2026-11-20.md)); closure decision with #185 owner | Critical/high and audit failures block; preserve #152 runner |
+| Key separation / decision randomness | Existing | Randomness fixed via #203 (#151 closed 2026-10-25); key separation #150 closed unmerged 2026-10-25, re-review still open | Re-review on current base with targeted format/key/randomness tests |
 | S-11 / #122 named layer gap | Scoped | Implemented #125; scoped closure supported | Two negatives plus fresh 63-test schema/metadata/security run; not full health readiness |
 | Naming / #95 | Decision | Superseded by AskMI + #158 | No implementation guarantee attached |
 | G-100.5 / #97 | Profile | OPEN | Exact current official age/mdoc/ZKP semantics plus interoperability evidence |
@@ -103,7 +123,7 @@ Executable baseline: `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 | GAP-1/GAP-4/F-19/F-20 | Residual | OPEN | Runtime erasure/external review/durable audit/explicit unlinkability downgrade |
 | L2A-01 (F-05/F-06 honest status) | P1 (proposed) | Implemented, scoped; PR #297 open | Mocked receipts are `mocked`, unchecked verification is `unverifiable`; [evidence](qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md). Public API behavior change needs owner approval; does not close F-05/F-06 |
 | L2A-02 real anchoring | P2 (proposed) | OPEN #294 | Real submit and verify, integration negatives, dated evidence; depends on L2A-03 |
-| L2A-03 anchor backend ADR + port | P2 (proposed) | OPEN #295 | ADR (TSA / OpenTimestamps / L2 contract; no own chain), `AnchorBackend` port, reconcile with `@askmi/anchor-service`, privacy constraints |
+| L2A-03 anchor backend ADR + port | P2 (proposed) | ADR-012 drafted (Proposed, #315) — owner decision pending on #295; port still OPEN | RFC 9162 transparency log as default, L2 contract optional, no own chain; `AnchorProvider` port + privacy constraints in [ADR-012](../compliance/ADR/ADR-012.md) |
 | L2A-04 `StateAnchorClient` labeling | P1 (proposed) | Implemented via #301 (`21fc573`); #296 close proposed, owner confirmation pending (evidence comment 7032389824) | Dev-fallback receipts are `network: 'mock'`, `status: 'mocked'`; export test green (34/34 audit-log suite) |
 
 These documentation edits do not implement the open fixes or close a release/market gate. Docs-only edits do not require a full repository re-audit; revalidate affected paths/profiles/dependencies.
@@ -115,11 +135,11 @@ Quelle: [`qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md`](qa/API_PROTOCOL_REALITY_
 
 | ID | Stage / Prio | Status | Beschreibung | Akzeptanzkriterium / Owner |
 |---|---|---|---|---|
-| API-01 | Stage 0 / 🔴 P0 | OPEN (extends #170 browser E2E) | 4-Wege-Browser-E2E-Bruch zwischen `@askmi/connect`, `verifier-demo`, `wallet-pwa` und `issuer-mock` beheben & `claim-contract.ts` anbinden | `connect/src/core/profile.ts` nutzt `claim-contract.ts` (`age_over_18`); HTTPS/CORS-Origins, `demo=wallet`-Handoff und `issuer-mock` `iss` konsistent; ungemockter E2E-Test mit echter `DemoPolicy` grün |
-| API-02 | Stage 0 / 🔴 P0 | OPEN | Policy-Bypass in `wallet-pwa/src/App.tsx:959-961` (`presentOID4VP`) schließen | `presentOID4VP` übergibt ausschließlich `decisionCapsule.authorized_requirements`; Negativtest beweist Ausschluss nicht-autorisierter Claims |
-| API-03 | Stage 0 / 🔴 P0 | OPEN | RFC 9901 §7.1 SD-JWT VC Härtung & verpflichtende KB-JWT-Prüfung | `validateSDJWTVC` prüft `typ` (`dc+sd-jwt`/`vc+sd-jwt`) & `algorithms`; `extractDisclosedClaims` wirft Fehler statt `continue`; kein `~~` bei 0 Disclosures; `response-verifier.ts` erzwingt KB-JWT bei `cnf`/`expectedNonce` |
-| API-04 | Stage 0 / 🟡 P1 | OPEN (#97) | ISO/IEC 18013-5 §9.1.3.6 `DeviceAuthenticationBytes` in `@askmi/mdoc` | `mdoc/src/device-auth.ts` nutzt Detached Payload (`payload: null`) über `Tag24(CBOR(["DeviceAuthentication", SessionTranscript, docType, DeviceNameSpacesBytes]))` + `OpenID4VPHandover` |
-| API-05 | Stage 0 / 🟡 P1 | OPEN | Fail-Closed Signaturen in `trust-list-resolver`, `revocation-statuslist` & `webauthn-verifier` | Kein `verified: true` ohne `anchorPublicKey`; keine 4h-Grace bei `riskTier === 'high'`; Status-Listen-Signatur (`statuslist+jwt`) & Server-WebAuthn-Signatur werden kryptografisch geprüft |
+| API-01 | Stage 0 / 🔴 P0 | Fixed for the demo wallet, scoped (#265, #277, iss on `claude/eloquent-fermi-xmfqun`; browser smoke PASS 2026-11-20, [evidence](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)). Open: `age_over_18` profile for the regular wallet = #97 decision | 4-Wege-Browser-E2E-Bruch zwischen `@askmi/connect`, `verifier-demo`, `wallet-pwa` und `issuer-mock` beheben & `claim-contract.ts` anbinden | `connect/src/core/profile.ts` nutzt `claim-contract.ts` (`age_over_18`); HTTPS/CORS-Origins, `demo=wallet`-Handoff und `issuer-mock` `iss` konsistent; ungemockter E2E-Test mit echter `DemoPolicy` grün |
+| API-02 | Stage 0 / 🔴 P0 | Fixed on branch, scoped (real PolicyEngine + SD-JWT negative, [evidence](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)); merge pending | Policy-Bypass in `wallet-pwa/src/App.tsx:959-961` (`presentOID4VP`) schließen | `presentOID4VP` übergibt ausschließlich `decisionCapsule.authorized_requirements`; Negativtest beweist Ausschluss nicht-autorisierter Claims |
+| API-03 | Stage 0 / 🔴 P0 | Fixed, scoped: (b) #288; (a)(d) on branch, (c) pinned by test ([evidence](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)); merge pending | RFC 9901 §7.1 SD-JWT VC Härtung & verpflichtende KB-JWT-Prüfung | `validateSDJWTVC` prüft `typ` (`dc+sd-jwt`/`vc+sd-jwt`) & `algorithms`; `extractDisclosedClaims` wirft Fehler statt `continue`; kein `~~` bei 0 Disclosures; `response-verifier.ts` erzwingt KB-JWT bei `cnf`/`expectedNonce` |
+| API-04 | Stage 0 / 🟡 P1 | Verifier structure fixed on branch, scoped ([evidence](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)); open: raw DeviceNameSpacesBytes, OpenID4VPHandover, wallet mock deviceSignature (#97) | ISO/IEC 18013-5 §9.1.3.6 `DeviceAuthenticationBytes` in `@askmi/mdoc` | `mdoc/src/device-auth.ts` nutzt Detached Payload (`payload: null`) über `Tag24(CBOR(["DeviceAuthentication", SessionTranscript, docType, DeviceNameSpacesBytes]))` + `OpenID4VPHandover` |
+| API-05 | Stage 0 / 🟡 P1 | Fixed, scoped: trust list #276; status list + server WebAuthn on branch ([evidence](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)); merge pending | Fail-Closed Signaturen in `trust-list-resolver`, `revocation-statuslist` & `webauthn-verifier` | Kein `verified: true` ohne `anchorPublicKey`; keine 4h-Grace bei `riskTier === 'high'`; Status-Listen-Signatur (`statuslist+jwt`) & Server-WebAuthn-Signatur werden kryptografisch geprüft |
 | API-06 | Stage 0 / 🟢 P2 | ✅ Docs (`chore/enable-entire`) | Falsche `@sd-jwt/*`-Bibliotheksangabe in `docs/_core/03_ARCHITECTURE.md:10` korrigieren | Dokumentiert In-House-Implementierung auf `jose` + WebCrypto in `@askmi/shared-crypto` |
 | API-07 | Stage 1–3 / 🟡 P1 | OPEN (#97) | Pre-Final-Protokollbasis (DIF PE v2, `client_id_scheme`, `redirect_uri`, statisches `walletBaseUrl`, draft-13 `/batch_credential`, custom LOTL JSON, custom `askmi-poe`) auf OpenID4VP 1.0 Final / OpenID4VCI 1.0 Final / W3C DC API / ETSI TS 119 602 LoTE / EUDI TS07–TS08 heben | 100 % Standard-Basislinie für Dritt-Wallets & Dritt-Verifier; WRPRC/LoTE statt custom JSON; Volltext-Definition in `docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md` (API-07) |
 | API-V2-S1 | Stage 1 / 🔴 P0 | OPEN (#143 / #97) | G0/G1-Evidenz auswerten & primäres Süd-Credential-Profil festlegen | Zielrolle (RP / Intermediär / Wallet-SDK) aus G0/G1 belegt; Entscheidung zwischen `dc+sd-jwt` (`urn:eudi:pid:1`) und `mso_mdoc` (`eu.europa.ec.av.1`) dokumentiert |

@@ -12,6 +12,7 @@ import { parseOpenerOrigins, readOpenerRequest } from './utils/opener-bridge';
 
 import { type EvaluationContext } from '@askmi/policy-engine';
 import type {
+  DecisionCapsule,
   VerifierRequest,
   PolicyEvaluationResult,
   PolicyManifest,
@@ -293,6 +294,11 @@ function WalletApp() {
 
   const logContainerRef = useRef<HTMLDivElement>(null);
   const walletRef = useRef<WalletService>(new WalletService());
+  const pendingOid4vp = useRef<{
+    request: AuthorizationRequest;
+    sessionId: string;
+    decisionId: string;
+  } | null>(null);
   const verifierSessionIdRef = useRef(crypto.randomUUID());
   const recentAuditEntries = useMemo(() => walletRef.current.getRecentAuditLogs(200), [logs]);
   const traceSteps = useMemo(() => {
@@ -985,32 +991,27 @@ function WalletApp() {
   // OID4VP: present SD-JWT VP to verifier via direct_post
   const presentOID4VP = async (
     authRequest: AuthorizationRequest,
-    _scenarioId: string,
     sessionId: string,
-    decisionId: string | null = null
+    capsule: DecisionCapsule | null | undefined,
+    consent?: { approvedDecisionId: string; presenceProof?: string }
   ) => {
+    const decisionId = capsule?.decision_id ?? null;
     try {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
 
-      // ADOPT-0b: Derive requested claim names from the presentation definition
-      const requestedClaimNames = authRequest.presentation_definition.input_descriptors.flatMap(
+      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
         (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
       );
-
-      // ADOPT-0b: Locate the most recent real stored SD-JWT VC (fail-closed if none)
-      const credId = await walletRef.current!.getLatestSdJwtVcId();
-      if (!credId) {
-        addLog('❌ No stored credential — fetch a credential from the issuer first.', 'error');
-        setStatus('IDLE');
-        return;
-      }
-
-      // ADOPT-0b: Present the real stored credential
-      const presented = await walletRef.current!.presentStoredSdJwtVc(credId, requestedClaimNames, {
-        aud: authRequest.client_id,
-        nonce: authRequest.nonce,
-      });
+      const credentialId = capsule?.authorized_requirements?.[0]?.selected_credential_id;
+      const presented = credentialId
+        ? await walletRef.current!.presentStoredSdJwtVc(
+            credentialId,
+            requestedClaims,
+            { aud: authRequest.client_id, nonce: authRequest.nonce, ...consent },
+            capsule
+          )
+        : null;
       if (!presented) {
         addLog('❌ No matching credential for this request.', 'error');
         setStatus('IDLE');
@@ -1131,6 +1132,7 @@ function WalletApp() {
   }) => {
     const data = params || incomingOID4VP;
     if (!data) return;
+    pendingOid4vp.current = null;
     const { scenario, endpoint, verifier, sessionId } = data;
     const sessionHeaders = { 'X-AskMI-Session-Id': sessionId };
 
@@ -1193,7 +1195,7 @@ function WalletApp() {
         timestamp: Date.now(),
         userDID: 'did:example:wallet-user',
       };
-      const result = await walletRef.current.evaluateRequest(policyRequest, context);
+      const result = await walletRef.current.evaluateRequest(policyRequest, context, 'sd-jwt-vc');
       setEvaluationResult(result);
 
       if (result.verdict === 'DENY') {
@@ -1201,21 +1203,21 @@ function WalletApp() {
         addLog(`🚫 Policy BLOCKED: ${result.reasonCodes.join(', ')}`, 'error');
       } else if (result.verdict === 'PROMPT') {
         addLog(`🔔 Consent Required`, 'info');
-        // Store auth request for use after consent
-        (window as unknown as Record<string, unknown>)._pendingAuthRequest = authRequest;
-        (window as unknown as Record<string, unknown>)._pendingScenario = scenario;
-        (window as unknown as Record<string, unknown>)._pendingSessionId = sessionId;
+        if (!result.decisionCapsule) {
+          setStatus('DENIED');
+          return;
+        }
+        pendingOid4vp.current = {
+          request: authRequest,
+          sessionId,
+          decisionId: result.decisionCapsule.decision_id,
+        };
         setShowConsent(true);
       } else {
         addLog(`✅ Policy ALLOWED. Building SD-JWT VP...`, 'success');
         setFlashAllow(true);
         setTimeout(() => setFlashAllow(false), 900);
-        await presentOID4VP(
-          authRequest,
-          scenario,
-          sessionId,
-          result.decisionCapsule?.decision_id ?? null
-        );
+        await presentOID4VP(authRequest, sessionId, result.decisionCapsule);
       }
     } catch (e) {
       addLog(`❌ OID4VP Error: ${(e as Error).message}`, 'error');
@@ -1851,24 +1853,20 @@ function WalletApp() {
               .filter((m): m is StoredCredentialMetadata => !!m);
             return metas.length > 0 ? isSingleUsePresentation(metas) : undefined;
           })()}
-          onApprove={(_presenceProof) => {
+          key={evaluationResult.decisionCapsule.decision_id}
+          onApprove={(presenceProof) => {
             setShowConsent(false);
-            const pendingAuth = (window as unknown as Record<string, unknown>)
-              ._pendingAuthRequest as AuthorizationRequest | undefined;
-            const pendingScenario = (window as unknown as Record<string, unknown>)
-              ._pendingScenario as string | undefined;
-            const pendingSessionId = (window as unknown as Record<string, unknown>)
-              ._pendingSessionId as string | undefined;
-            if (pendingAuth && pendingScenario && pendingSessionId) {
-              delete (window as unknown as Record<string, unknown>)._pendingAuthRequest;
-              delete (window as unknown as Record<string, unknown>)._pendingScenario;
-              delete (window as unknown as Record<string, unknown>)._pendingSessionId;
-              presentOID4VP(
-                pendingAuth,
-                pendingScenario,
-                pendingSessionId,
-                evaluationResult?.decisionCapsule?.decision_id ?? null
-              );
+            const pending = pendingOid4vp.current;
+            pendingOid4vp.current = null;
+            if (pending) {
+              if (pending.decisionId !== evaluationResult.decisionCapsule?.decision_id) {
+                setStatus('DENIED');
+                return;
+              }
+              presentOID4VP(pending.request, pending.sessionId, evaluationResult.decisionCapsule, {
+                approvedDecisionId: pending.decisionId,
+                presenceProof,
+              });
             } else {
               proceedWithProof(evaluationResult, undefined, currentRequest?.serviceEndpoint);
             }
@@ -1876,14 +1874,11 @@ function WalletApp() {
           onReject={() => {
             setStatus('DENIED');
             addLog('🚫 User rejected via Secure UI', 'error');
-            const pendingAuth = (window as unknown as Record<string, unknown>)
-              ._pendingAuthRequest as AuthorizationRequest | undefined;
-            if (pendingAuth) {
-              delete (window as unknown as Record<string, unknown>)._pendingAuthRequest;
-              delete (window as unknown as Record<string, unknown>)._pendingScenario;
-              delete (window as unknown as Record<string, unknown>)._pendingSessionId;
+            const pending = pendingOid4vp.current;
+            pendingOid4vp.current = null;
+            if (pending) {
               const { consentReceipt } = buildSessionCleanup({
-                request: pendingAuth,
+                request: pending.request,
                 disclosedClaims: {},
                 outcome: 'DENIED',
                 decisionId: evaluationResult?.decisionCapsule?.decision_id ?? null,
