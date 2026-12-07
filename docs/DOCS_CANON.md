@@ -8,7 +8,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Topic | Canonical source |
 |---|---|
 | Additional scoped findings and links to their evidence | [security/REPO_EVIDENCE_STATUS_2026-10-14.md](security/REPO_EVIDENCE_STATUS_2026-10-14.md); this index does not replace topic/component evidence below |
-| Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md) |
+| Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md); Stage 0 remediation of API-01..05 in [qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md) |
 | API & protocol v2 architecture and 4-stage plan | [tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md](tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) |
 | Slim age-verifier template: scope, open-PR mapping, profile decision (planning, not evidence) | [tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md](tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md) |
 | Task state | [BACKLOG.md](BACKLOG.md), linked implementation issues #170–#173 and planning owners #175–#177 |
@@ -67,14 +67,12 @@ This file defines the authoritative document per topic area and serves as naviga
 
 - **Audit-log L2 anchor honest status (SECURE-1 F-05/F-06 mitigation, tasks L2A-01..04):** [qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md](qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md); supplements the unchanged SECURE-1 records. Real anchoring remains open (#294, #295, #296).
 
-- **Audit-log L2 anchor honest status (SECURE-1 F-05/F-06 mitigation, tasks L2A-01..04):** [qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md](qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md); supplements the unchanged SECURE-1 records. Real anchoring remains open (#294, #295, #296).
-
 - **Spec status index (all 112 specs classified):** `docs/specs/SPECS_STATUS_INDEX.md`
 - **Master Backlog (offene Arbeit + ADR-Sektion):** `docs/BACKLOG.md`
 - **Canonical architecture decoupling model:** `docs/03-architecture/ARCHITECTURE_DECOUPLING.md`
 - **Session History (abgeschlossene Sessions):** `docs/SESSION_HISTORY.md`
 - **QA evidence (date-specific validation records):** `docs/qa/`
-- **Branch hygiene manifests (dated cleanup records):** `docs/ops/BRANCH_CLEANUP_2026-06-06.md`
+- **Branch hygiene manifests (dated cleanup records):** `docs/ops/BRANCH_CLEANUP_2026-06-06.md`; PR/branch cleanup with roadmap/gate mapping: `docs/ops/PR_BRANCH_CLEANUP_2026-11-20.md`
 - **Epic 4–5 execution plan (Scout & Advisor record):** `docs/EXECUTION_PLAN_epic4-5.md`
 - **Verifier-facing Commercial Trust Kit (narrative, technical appendix, evidence index, security sign-off):** `docs/05-business/trust-kit/README.md`
 - **September 2026 external-style EUDI desk assessment (research, not certification/legal advice):** `docs/compliance/EXTERNAL_DESK_AUDIT_EUDI_2026-09-11.md`
