@@ -1,12 +1,12 @@
 # Wallet PWA Dockerfile
-# Based on AskMI 100% Compliance Architecture
+# Development/evaluation image; not a compliance or production claim
 
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Install dependencies (pnpm is used in monorepo)
-RUN npm install -g pnpm
+# pnpm version must match "packageManager" in package.json (checked by scripts/check-toolchain-pins.test.mjs)
+RUN corepack enable && corepack prepare pnpm@10.34.9 --activate
 
 # Copy root monorepo config
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
@@ -15,11 +15,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.js
 COPY src/packages ./src/packages
 COPY src/apps/wallet-pwa ./src/apps/wallet-pwa
 
-# Prune and Build
+# Install, then build the app together with the workspace packages it depends on
 RUN pnpm install --frozen-lockfile
 ARG VITE_WALLET_OPENER_ORIGINS=
 ENV VITE_WALLET_OPENER_ORIGINS=$VITE_WALLET_OPENER_ORIGINS
-RUN pnpm --filter "@askmi/wallet-pwa" build
+RUN pnpm --filter "@askmi/wallet-pwa..." build
 
 # Production Image: Serve static files via Nginx for high performance/sovereignty
 FROM nginx:alpine

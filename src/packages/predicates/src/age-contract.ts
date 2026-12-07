@@ -13,7 +13,7 @@
  */
 
 import { getFormatBinding } from '@askmi/shared-types';
-import type { Predicate } from './canonical';
+import type { Predicate } from './canonical.js';
 
 /**
  * Calendar age of `birthdateISO` (YYYY-MM-DD) as of `asOf`, compared purely in
