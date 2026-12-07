@@ -4,10 +4,10 @@
 > (`4d4cc604337a88738ec51d9f1ce448d5330e0f56`) onto executable baseline `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 > This imports no #141 security code and closes no technical/market gate. #170–#173 and EV-05 must be dispositioned.
 > [Current findings](security/REPO_EVIDENCE_STATUS_2026-10-14.md) and [dated evidence](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md)
-> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 23 November section below; they are not a newly run interop matrix.
+> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 7 December section below; they are not a newly run interop matrix.
 
 **Status:** Active, evidence-gated integrated plan  
-**Baseline date:** 2026-11-23  
+**Baseline date:** 2026-12-07  
 **Technical/readiness tracker:** [GitHub issue #142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM sprint tracker:** [GitHub issue #143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Complete 26-sprint GTM plan:** [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md)  
@@ -15,6 +15,36 @@
 **Official-source lock:** [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)
 
 > AskMI is development/evaluation software. This roadmap does not claim EUDI certification, LoA High, production readiness, customers, revenue, or European Commission endorsement. Dates and commercial targets are planning hypotheses; a gate closes only with revision-bound technical evidence or anonymised, auditable market evidence.
+
+## Acceptance update — 2026-12-07
+
+The [source baseline](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-07) records the full classified findings and primary sources. Build 44 and core 1.0.0 replace the current wallet acceptance coordinates; historical evidence retains its original scope. Version 1.0 is not certification.
+
+| Workstream | Additional acceptance before claiming parity |
+|---|---|
+| Wave 1: issuance and disclosure | Atomic disclosures must not leak unapproved siblings; wrong credential type must be refused before storage. Exercise missing attestation nonce, rotated refresh tokens after restart, concurrent issuance and original authorization lifetime. |
+| Wave 2: trust and registration | Validate every DocRequest and whole-request signer/WRPRC binding; stop invalid issuer registration before outbound attestation. Test cnf.jwk, raw JWT registration fields, CBOR CWT euWrprc, authenticated cache freshness/sequence and ambiguous registration identities. |
+| Wave 3: wallet interoperability | Pin build-44 UI/core tags and commit SHAs from baseline; test consent-bound retries, selected key unlock, superseded issuance cancellation and physical-device handoffs. Preserve existing browser evidence without extending it to native DeviceAuth. |
+| Wave 4: evidence and operations | Pin FCAF branch/commit and corrected fixture layout; inspect all log sinks. Template 1.6 category conflicts and Topic AA review remain profile decisions, not silently adopted requirements. Official AV/ZKP scenarios do not expand the synthetic SD-JWT pilot scope. |
+
+### Current AskMI evidence and next working step
+
+Compared with [master 50a278a](https://github.com/Late-bloomer420/miTch/commit/50a278a415d15d9542c772ebbac24d9fbda915e9), the canonical backlog and #142; the November 23/30 source proposal remains in [PR #322](https://github.com/Late-bloomer420/miTch/pull/322). Earlier dated sections remain historical, not current status.
+
+- Merged [ARCH-02 evidence](https://github.com/Late-bloomer420/miTch/blob/50a278a415d15d9542c772ebbac24d9fbda915e9/docs/qa/ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md) at merge `8f98d4775826f44afc2e1dcd38b3f61d2698df30` records 308 wallet tests including 19 authorization-boundary cases: refused paths have zero raw reads/builder calls; allowed paths select the authorized credential/claims. Preserve this scoped progress. Mocked builder-boundary tests do not establish native DeviceAuth or actual wire-level atomic disclosure.
+- Draft [PR #352](https://github.com/Late-bloomer420/miTch/pull/352), reviewed head `b67501f7962b205a715ee01a0ddc923839633393`, now contains [December 6 HTTPS/browser evidence](https://github.com/Late-bloomer420/miTch/blob/b67501f7962b205a715ee01a0ddc923839633393/docs/pilot/VERICRED_QR_HTTPS_BROWSER_2026-12-06.md): tested AskMI `5e16516506037ce42c54a5ce003ec73922799bf2` / VeriCred `d742e37ed9ddf556ea59e5e5829c79a5a54acd37`, Linux/Chromium/virtual passkey, separate loopback HTTPS origins and synthetic identities. Adult/minor send one presentation with true/false age result; decline sends none. Thirteen controlled-clock tests bound cache reuse by local TTL, signed TTL and signed expiry, with unavailable/expired replacement denied. This is draft evidence, not merged production behavior.
+- **Next pilot step:** on an isolated test network with device-trusted HTTPS, run the same adult/minor/decline QR handoffs on a physical iPhone; record exact revisions, device/OS/browser, consent, callback counts, status refresh and redacted logs. Do not repeat a stale claim that the browser HTTPS/cache work is still missing.
+- **Next EUDI engineering step:** add a real SD-JWT fixture where one indivisible disclosure contains an approved child and an unauthorized sibling; require refusal before sending. Then add whole-request reader/registration trust and certificate-encoding negatives from the table. Current PE-based OID4VP and browser wallet remain a subset, not current DCQL/native-wallet parity.
+- Keep [backlog](https://github.com/Late-bloomer420/miTch/blob/50a278a415d15d9542c772ebbac24d9fbda915e9/docs/BACKLOG.md) priorities: product/interview decision #305 and assurance trace #260. No market, readiness or interoperability gate closes, and no target date advances through this source review.
+
+### Gemini project migration / retirement
+
+As of 2026-12-07: **0 days remaining; 48 days past the tracked October 20 deadline**, with project migration/retirement still unconfirmed. [Google's platform lifecycle](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/model-versions) lists Gemini 2.5 Flash retirement on October 20, 2026. Removal of the repository bot in [PR #303](https://github.com/Late-bloomer420/miTch/pull/303) and absence of Gemini-named paths in the inspected current tree do not prove zero Cloud consumers.
+
+Biggest blocker: no project-level workload/usage evidence establishing the effective provider/model or formal retirement. Next action: attach a redacted Cloud workload and usage inventory to #142; either demonstrate zero consumers and document retirement, or pin a supported provider/model and record a successful execution. Do not restart the retired bot merely to produce evidence.
+
+Preserve the **January 28, 2027 pricing watch as unverified** pending the actual account notice. The lifecycle page uses that date for Gemini 3.6/3.7 Flash retirement; the [official public pricing page](https://aistudio.google.com/docs/pricing) does not substantiate a January 28 pricing change. Do not conflate those events.
+
 
 ## Product decision
 
