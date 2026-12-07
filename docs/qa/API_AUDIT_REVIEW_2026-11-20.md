@@ -60,3 +60,42 @@ Rows whose cited files did not change since `d7f0e77` (2977-6, 2977-13, 2979-15,
 
 Open defects without a GitHub issue are unchanged from the 2026-11-18 record: API-02 (P0), API-03d, API-05d.
 Issue creation stays an owner decision; this record opens none.
+
+## 5. Addendum 2026-12-07 — re-check at `master` @ `50a278a`
+
+Added before this record landed, because #312 (Stage 0) merged the same day and changed most rows above.
+Sections 1–4 stay as observed at `8dd7f3e`. **Method:** static reading of `50a278a` (`git grep`, `git show`), compared
+with the commit list in [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md).
+No tests, builds or runtime checks were run for this addendum; the test evidence is in that record and in
+[`ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md`](ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md). Not a security PASS; no finding,
+gate or matrix status is changed here.
+
+| ID | At `50a278a` | Code location read | Closed/changed by | Still open / tracked in |
+|---|---|---|---|---|
+| API-01.1 | closed (as at `8dd7f3e`) | — | #265 | — |
+| API-01.2 | closed on the Connect path (as at `8dd7f3e`) | — | #265, #277 | — |
+| API-01.3 | **closed for the isolated demo wallet only** | `wallet-pwa/src/services/WalletService.ts:80` uses `ISOLATED_DEMO_POLICY` in demo runtime; `DemoPolicy.ts:74-75` still `allowedClaims: []`, `provenClaims: ['age >= 18']` | #277 | regular wallet: by design until the profile decision in #97 |
+| API-01.4 | **closed** | `issuer-mock/src/index.ts:50` `ISSUER_DID = ASKMI_DEMO.issuerUri` | #312 | — |
+| API-02 (P0) | **closed** | `App.tsx` `presentOID4VP` still passes request-derived names, but `WalletService.presentStoredSdJwtVc` (`:1822`) calls `authorizeStoredPresentation(capsule, …)` and returns `null` on an empty result before reading storage | #312, #345 (ARCH-02) | — |
+| API-03a | **closed** | `shared-crypto/src/sd-jwt-vc.ts:131-133` allowed `typ` set and `SD_JWT_VC_ALGORITHMS`; `typ` rejected at `:166` | #312 | — |
+| API-03b | closed on the verifier path; **holder residual unchanged** | holder builder still `continue`s on an undecodable stored disclosure (`sd-jwt-vc.ts:489`, was `:477`) | #288 | #264 is closed; the holder residual has no issue |
+| API-03c | closed | — | #288 (pinned by test in #312) | — |
+| API-03d | **closed when signature verification is on**; structural default unchanged | `oid4vp-verifier/src/response-verifier.ts:198-202` "KB-JWT required" | #312 | structural mode default is a public-API decision (Stage 0 record §4) |
+| API-04 | **structure closed; remainder open** | `mdoc/src/device-auth.ts:78-82,110-114` detached `DeviceAuthenticationBytes`, empty AAD | #312 | open PR #340 (raw `DeviceNameSpacesBytes`, OpenID4VP 1.0 handover, wallet device signature); #97 |
+| API-05a | closed outside `ASKMI_TRUST_MODE=dev` (as at `8dd7f3e`) | `trust-list-resolver.ts:55,183` | #276 | #240 still open |
+| API-05b | closed | — | #276 | — |
+| API-05c | **closed for the status list itself** | `revocation-statuslist/src/index.ts:45,241` live mode by default, signed list required | #312 | credentials without a `status` claim skip revocation: #293, open PR #342 |
+| API-05d | **closed** | `webauthn-verifier/src/index.ts:12,191` `@simplewebauthn/server`, `requireUserVerification: true` | #312 | — |
+| API-06 | resolved (unchanged) | — | #247 | — |
+| API-07 | **still present** | no `dcql_query`, `response_uri`, `verifier_info` or `nonce_endpoint` in `src/**/*.ts`; `oid4vci/src/index.ts:112` `issueBatchCredential` | — | Stages 1–3 of [`API_V2_ARCHITECTURE_PLAN_2026-11-03.md`](../tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) |
+
+**Documentation drift seen at `50a278a` (recorded, not edited here):**
+- `docs/BACKLOG.md` row `API-02` still reads "merge pending"; #312 is merged.
+- `EUDI_CIR_MATRIX.md` rows **2977-7** (cites `extractDisclosedClaims`, `sd-jwt-vc.ts:404-418`) and **2982-11** (cites
+  `App.tsx:959-961` and the `~~` emission) describe code that no longer exists in that form. The matrix has no commit since
+  `8dd7f3e`. Whether these rows move from 🟡 is an owner decision.
+
+**Tracking:** of the three defects that had no issue on 2026-11-18 (API-02, API-03d, API-05d), all three are closed
+in code at `50a278a`. Open remainders and where they are tracked: API-01.3 regular wallet (#97), API-03b holder residual
+(**no issue**), API-03d structural default (Stage 0 record §4), API-04 remainder (#340, #97), API-05a dev mode (#240),
+API-05c missing `status` claim (#293, #342), API-07 (v2 plan). This record opens no issue.
