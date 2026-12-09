@@ -3,7 +3,7 @@
  * Defines what events are logged and how they form a hash chain
  */
 
-import { DID } from './vc';
+import { DID } from './vc.js';
 
 /**
  * Types of auditable events in the AskMI system

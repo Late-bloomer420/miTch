@@ -42,6 +42,7 @@ import {
 } from '@askmi/shared-crypto';
 
 import { decodeMdoc as mdocDecodeMdoc, encode as mdocEncode } from '@askmi/mdoc';
+import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import { DEMO_POLICY } from '../data/DemoPolicy';
 import { ISOLATED_DEMO_POLICY } from '../data/IsolatedDemoPolicy';
@@ -890,7 +891,8 @@ export class WalletService {
 
   async evaluateRequest(
     request: VerifierRequest,
-    context: EvaluationContext
+    context: EvaluationContext,
+    format?: StoredCredentialMetadata['format']
   ): Promise<PolicyEvaluationResult> {
     if (!this.storage || !this.policyEngine) throw new Error('Wallet locked');
 
@@ -898,7 +900,9 @@ export class WalletService {
     // batch-issued pool is narrowed to a single presentable member (oldest unused) so a
     // per-member holder binding cannot leak across verifiers (Proof-Randomization, U-12).
     const credentials = selectPoolMembersForPresentation(
-      selectablePresentationCredentials(await this.storage.getAllMetadata())
+      selectablePresentationCredentials(
+        (await this.storage.getAllMetadata()).filter((meta) => !format || meta.format === format)
+      )
     );
 
     const result = await this.policyEngine.evaluate(
@@ -1817,14 +1821,28 @@ export class WalletService {
    * `buildSdJwtPresentation` (Task 1) to perform selective disclosure and
    * append the Key Binding JWT.
    *
-   * Fail-closed: returns null immediately when the credential is not found in
-   * storage — never throws on a missing credential.
+   * Returns null if the decision does not authorize this credential and its
+   * claims, or if the selected SD-JWT VC is missing.
    */
   async presentStoredSdJwtVc(
     credentialId: string,
     requestedClaimNames: string[],
-    opts: { aud: string; nonce: string }
+    opts: { aud: string; nonce: string; approvedDecisionId?: string; presenceProof?: string },
+    capsule?: DecisionCapsule | null
   ): Promise<{ vpToken: string; disclosedClaims: Record<string, unknown> } | null> {
+    const claims = authorizeStoredPresentation(capsule, {
+      credentialId,
+      verifierId: opts.aud,
+      nonce: opts.nonce,
+      requestedClaims: requestedClaimNames,
+      approvedDecisionId: opts.approvedDecisionId,
+      presenceProof: opts.presenceProof,
+    });
+    if (claims.length === 0) return null;
+    const metadata = await this.getCredentials();
+    if (!metadata.some((meta) => meta.id === credentialId && meta.format === 'sd-jwt-vc')) {
+      return null;
+    }
     const stored = await this.getSdJwtVc(credentialId);
     if (!stored) return null;
     const holderKey = await crypto.subtle.importKey(
@@ -1834,7 +1852,10 @@ export class WalletService {
       false,
       ['sign']
     );
-    return buildSdJwtPresentation(stored.sdJwtVc, requestedClaimNames, holderKey, opts);
+    return buildSdJwtPresentation(stored.sdJwtVc, claims, holderKey, {
+      aud: opts.aud,
+      nonce: opts.nonce,
+    });
   }
 
   /**
@@ -1955,13 +1976,11 @@ export class WalletService {
     });
     const verifierDid = decision?.verifierDid ?? 'did:askmi:proximity-reader';
 
-    const credData = await this.storage.load<{ _mdoc: true; docType: string; cborBase64: string }>(
-      credId
+    const candidate = (await this.getCredentials()).find(
+      (meta) => meta.id === credId && meta.format === 'mso_mdoc'
     );
-    if (!credData?._mdoc) throw new Error('Not an mdoc credential');
-
-    const cborBytes = base64ToUint8Array(credData.cborBase64);
-    const mdoc = mdocDecodeMdoc<any>(cborBytes);
+    const docType = candidate?.type.find((type) => type !== 'VerifiableCredential');
+    if (!docType) throw new Error('No matching mdoc metadata');
 
     const requestedClaimNames = Array.from(new Set(requestedElements.map((e) => e.element)));
     const policyResult = await this.evaluateRequest(
@@ -1971,7 +1990,7 @@ export class WalletService {
         correlation_id: correlationId,
         requirements: [
           {
-            credentialType: credData.docType,
+            credentialType: docType,
             requestedClaims: requestedClaimNames,
           },
         ],
@@ -1979,10 +1998,27 @@ export class WalletService {
       {
         timestamp: Date.now(),
         userDID: 'did:askmi:wallet-holder',
-      }
+      },
+      'mso_mdoc'
     );
     const decisionId = policyResult.decisionCapsule?.decision_id ?? `eval-${requestNonce}`;
-    const authorizedClaimSet = new Set(this.collectAuthorizedClaims(policyResult));
+    const authorizedClaimSet = new Set(
+      authorizeStoredPresentation(policyResult.decisionCapsule, {
+        credentialId: credId,
+        verifierId: verifierDid,
+        nonce: requestNonce,
+        requestedClaims: requestedClaimNames,
+      })
+    );
+    if (policyResult.verdict !== 'ALLOW' || authorizedClaimSet.size === 0) {
+      throw new Error('Proximity presentation not authorized');
+    }
+
+    const credData = await this.storage.load<{ _mdoc: true; docType: string; cborBase64: string }>(
+      credId
+    );
+    if (!credData?._mdoc || credData.docType !== docType) throw new Error('Not a matching mdoc');
+    const mdoc = mdocDecodeMdoc<any>(base64ToUint8Array(credData.cborBase64));
 
     // 1. Filter elements (Selective Disclosure). Track which requested elements the
     //    credential could actually satisfy AND the policy authorized.
@@ -2353,13 +2389,7 @@ export class WalletService {
     return metadata.filter((item) => item.id !== POLICY_STORAGE_ID);
   }
 
-  /**
-   * ADOPT-0b: Return the id of the most recently stored SD-JWT VC credential,
-   * or null if none exists. Used by presentOID4VP to locate the real credential
-   * to present instead of fabricating one from SCENARIO_CLAIMS.
-   *
-   * Fail-closed: returns null (never throws) when no sd-jwt-vc credential is found.
-   */
+  /** Return the newest stored SD-JWT VC ID for inventory, if one exists. */
   async getLatestSdJwtVcId(): Promise<string | null> {
     if (!this.storage) throw new Error('Wallet locked');
     const metadata = await this.storage.getAllMetadata();
