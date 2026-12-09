@@ -41,7 +41,16 @@ import {
   type JWK,
 } from '@askmi/shared-crypto';
 
-import { decodeMdoc as mdocDecodeMdoc, encode as mdocEncode } from '@askmi/mdoc';
+import {
+  decodeMdoc as mdocDecodeMdoc,
+  encode as mdocEncode,
+  buildMdocDocument,
+  buildDeviceAuthenticationBytes,
+  createSign1,
+  EmbeddedCbor,
+  MDL_DOCTYPE,
+  MDL_NAMESPACE,
+} from '@askmi/mdoc';
 import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import { DEMO_POLICY } from '../data/DemoPolicy';
@@ -753,62 +762,68 @@ export class WalletService {
     }
 
     // 4. mdoc mDL Credential (ISO 18013-5)
-    if (!metas.find((m) => m.id === MDOC_MDL_CREDENTIAL.id)) {
-      console.log('Seeding mdoc mDL Credential...');
-      const mdocItems = [
-        {
-          digestID: 0,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'family_name',
-          elementValue: 'Mustermann',
+    // API-04: the demo mDL is a real issuerSigned structure whose MSO binds a device key held
+    // by this wallet, so proximity presentations carry a real DeviceAuth signature. The issuer
+    // key is an ephemeral demo key (did:example issuer): verifiers must not trust it. A seed
+    // from an older version without a device key is replaced.
+    const mdocSeeded = metas.some((m) => m.id === MDOC_MDL_CREDENTIAL.id);
+    if (!mdocSeeded || !(await this.resolveHolderKey(MDOC_MDL_CREDENTIAL.id))) {
+      console.log('Seeding mdoc mDL Credential (device-bound)...');
+      await this.seedDeviceBoundMdl();
+    }
+  }
+
+  private async seedDeviceBoundMdl(): Promise<void> {
+    if (!this.storage) throw new Error('Storage not ready');
+    const es256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+    const demoIssuer = await crypto.subtle.generateKey(es256, false, ['sign', 'verify']);
+    // Device private key is non-extractable and never leaves this wallet.
+    const device = await crypto.subtle.generateKey(es256, false, ['sign', 'verify']);
+    const now = new Date();
+    const { document } = await buildMdocDocument({
+      docType: MDL_DOCTYPE,
+      nameSpaces: {
+        [MDL_NAMESPACE]: {
+          family_name: 'Mustermann',
+          given_name: 'Erika',
+          birth_date: '1990-05-15',
+          age_over_18: true,
+          age_over_21: true,
+          issuing_country: 'DE',
         },
-        {
-          digestID: 1,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'given_name',
-          elementValue: 'Erika',
-        },
-        {
-          digestID: 2,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'birth_date',
-          elementValue: '1990-05-15',
-        },
-        {
-          digestID: 3,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'age_over_18',
-          elementValue: true,
-        },
-        {
-          digestID: 4,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'age_over_21',
-          elementValue: true,
-        },
-        {
-          digestID: 5,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'issuing_country',
-          elementValue: 'DE',
-        },
-      ];
-      const mdocCbor = mdocEncode({
-        nameSpaces: new Map([['org.iso.18013.5.1', mdocItems]]),
-      });
-      const mdocPayload = {
-        _mdoc: true,
-        docType: MDOC_MDL_CREDENTIAL.docType,
-        cborBase64: uint8ArrayToBase64(mdocCbor),
-      };
-      await this.storage.save(MDOC_MDL_CREDENTIAL.id, mdocPayload, {
+      },
+      issuerPrivateKey: demoIssuer.privateKey,
+      devicePublicKey: device.publicKey,
+      // ISO strings, as issuer-mock does: the CBOR encoder has no Date type.
+      validityInfo: {
+        signed: now.toISOString(),
+        validFrom: now.toISOString(),
+        validUntil: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      } as unknown as import('@askmi/mdoc').ValidityInfo,
+    });
+    const mdocCbor = mdocEncode({
+      nameSpaces: document.issuerSigned.nameSpaces,
+      issuerAuth: document.issuerSigned.issuerAuth,
+    });
+    await this.storage.save(
+      MDOC_MDL_CREDENTIAL.id,
+      { _mdoc: true, docType: MDOC_MDL_CREDENTIAL.docType, cborBase64: uint8ArrayToBase64(mdocCbor) },
+      {
         issuer: MDOC_MDL_CREDENTIAL.issuer,
         type: ['VerifiableCredential', MDOC_MDL_CREDENTIAL.docType],
-        issuedAt: new Date().toISOString(),
+        issuedAt: now.toISOString(),
         claims: MDOC_MDL_CREDENTIAL.claims,
         format: 'mso_mdoc',
-      });
-    }
+      }
+    );
+    this.holderKeys.set(MDOC_MDL_CREDENTIAL.id, device);
+    await putHolderKeyDb({
+      credentialId: MDOC_MDL_CREDENTIAL.id,
+      poolId: 'mdoc-device-keys',
+      publicKeyJwk: await crypto.subtle.exportKey('jwk', device.publicKey),
+      privateKey: device.privateKey,
+      createdAt: Date.now(),
+    });
   }
 
   async seedMalicious() {
@@ -2039,18 +2054,27 @@ export class WalletService {
       }
     }
 
-    // 2. Device Authentication (DeviceSigned)
-    // For PoC, we use COSE_Sign1 with the identity key.
-    // In real mDL this would use a separate DeviceKey and the issuer MSO
-    // (mdoc.get('issuerAuth')); here we emit a placeholder DeviceAuth.
-
-    // Placeholder for real DeviceAuth creation
+    // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3 (API-04):
+    //    detached COSE_Sign1 by the MSO-bound device key over DeviceAuthenticationBytes.
+    //    No device key → no presentation (fail-closed).
+    const deviceKey = await this.resolveHolderKey(credId);
+    if (!deviceKey) throw new Error('mdoc device key unavailable — credential is not device-bound');
+    const deviceNameSpacesBytes = mdocEncode(new Map());
     const deviceAuth: import('@askmi/mdoc').DeviceAuth = {
-      deviceSignature: new Uint8Array([0xde, 0xad, 0xbe, 0xef]), // Mock signature
+      deviceSignature: await createSign1({
+        payload: buildDeviceAuthenticationBytes(
+          sessionTranscript,
+          credData.docType,
+          deviceNameSpacesBytes
+        ),
+        privateKey: deviceKey,
+        detachedPayload: true,
+      }),
     };
 
     const deviceSigned: import('@askmi/mdoc').DeviceSigned = {
-      nameSpaces: new Map(),
+      // Sent as DeviceNameSpacesBytes (Tag 24) per ISO/IEC 18013-5; the type models the decoded map.
+      nameSpaces: new EmbeddedCbor(deviceNameSpacesBytes) as unknown as Map<string, unknown>,
       deviceAuth,
     };
 

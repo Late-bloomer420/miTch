@@ -170,13 +170,25 @@ app.post('/credential/mdoc', async (req, res) => {
     console.log('📝 Received mdoc Credential Request');
     console.log(`🔗 Correlation ID: ${correlationId}`);
 
-    // In a real implementation, device_key would come from the wallet's proof of possession.
-    // For PoC, we generate an ephemeral device key pair and return the public key.
-    const deviceKeyPair = await crypto.subtle.generateKey(
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        true,
-        ['sign', 'verify'],
-    );
+    // API-04: the MSO binds the wallet's own device key (DeviceKeyInfo). Previously the mock
+    // generated a key pair and dropped the private half, so no holder could ever produce a
+    // valid DeviceAuth. Fail-closed: no P-256 public JWK, no credential.
+    const deviceJwk = (req.body?.proof?.jwk) as JsonWebKey | undefined;
+    if (!deviceJwk || deviceJwk.kty !== 'EC' || deviceJwk.crv !== 'P-256' || 'd' in deviceJwk) {
+        return res.status(400).json({ error: 'device_key_required' });
+    }
+    let devicePublicKey: CryptoKey;
+    try {
+        devicePublicKey = await crypto.subtle.importKey(
+            'jwk',
+            { kty: 'EC', crv: 'P-256', x: deviceJwk.x, y: deviceJwk.y },
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            true,
+            ['verify'],
+        );
+    } catch {
+        return res.status(400).json({ error: 'device_key_invalid' });
+    }
 
     const now = new Date();
     const validFrom = now.toISOString();
@@ -197,7 +209,7 @@ app.post('/credential/mdoc', async (req, res) => {
                 },
             },
             issuerPrivateKey: issuerKeys.privateKey,
-            devicePublicKey: deviceKeyPair.publicKey,
+            devicePublicKey,
             validityInfo: {
                 signed: validFrom,
                 validFrom,
