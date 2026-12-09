@@ -35,9 +35,19 @@ describe('ComplianceDashboard — #245 heuristic marker', () => {
     expect(await screen.findByText('HEURISTIC · 85%')).toBeInTheDocument();
   });
 
-  it('does not flag observed identity entries', async () => {
-    renderFeed([identityEntry({})]);
+  it('does not flag explicitly non-heuristic identity entries', async () => {
+    renderFeed([identityEntry({ heuristic: false })]);
     expect(await screen.findByText('IDENTITY ACCESS DETECTED')).toBeInTheDocument();
     expect(screen.queryByText(/HEURISTIC/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/UNVERIFIED/)).not.toBeInTheDocument();
+  });
+
+  it('#344: flags an entry without marker (pre-#245) as unverified and leaves its signed metadata untouched', async () => {
+    const legacy = identityEntry({});
+    const before = JSON.stringify(legacy);
+    renderFeed([legacy]);
+    expect(await screen.findByText('UNVERIFIED · no evidence marker')).toBeInTheDocument();
+    expect(screen.queryByText(/HEURISTIC/)).not.toBeInTheDocument();
+    expect(JSON.stringify(legacy)).toBe(before);
   });
 });

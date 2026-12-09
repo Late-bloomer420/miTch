@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { AuditLogEntry, PolicyEvaluationResult, VerifierRequest } from '@askmi/shared-types';
 import type { PrivacyConsent } from '../services/PrivacyAuditService';
 import type { ConsentReceipt } from '@askmi/oid4vp';
+import { identityEvidence } from '@askmi/data-flow';
 import { buildConsentManagerViewModel } from '../consent-manager/model';
 import { buildConsentReceiptExport, type StoredConsentReceiptEntry } from '../consent-manager/receipt-store';
 
@@ -224,21 +225,35 @@ export function ConsentManagerPanel({
         <div className="consent-manager-panel__signals">
           <div className="consent-manager-panel__label">Identity signals</div>
           <div className="consent-manager-panel__chips">
-            {model.identityAccesses.map((signal, index) => (
-              <span
-                key={`${signal.actor_label}-${index}`}
-                className={`consent-manager-panel__chip consent-manager-panel__chip--signal${
-                  signal.heuristic === true ? ' consent-manager-panel__chip--heuristic' : ''
-                }`}
-                title={
-                  signal.heuristic === true
-                    ? `${signal.access_type} · ${signal.linkability} · heuristic guess, confidence ${signal.confidence ?? '?'}% (not observed)`
-                    : `${signal.access_type} · ${signal.linkability}`
-                }
-              >
-                {signal.heuristic === true ? `${signal.actor_label} · heuristic` : signal.actor_label}
-              </span>
-            ))}
+            {model.identityAccesses.map((signal, index) => {
+              // #344: heuristic → guess; no marker (pre-#245) → unverified; explicit false → as before.
+              const evidence = identityEvidence(signal);
+              return (
+                <span
+                  key={`${signal.actor_label}-${index}`}
+                  className={`consent-manager-panel__chip consent-manager-panel__chip--signal${
+                    evidence === 'heuristic'
+                      ? ' consent-manager-panel__chip--heuristic'
+                      : evidence === 'unverified'
+                        ? ' consent-manager-panel__chip--unverified'
+                        : ''
+                  }`}
+                  title={
+                    evidence === 'heuristic'
+                      ? `${signal.access_type} · ${signal.linkability} · heuristic guess, confidence ${signal.confidence ?? '?'}% (not observed)`
+                      : evidence === 'unverified'
+                        ? `${signal.access_type} · ${signal.linkability} · recorded without an evidence marker, not verified as observed`
+                        : `${signal.access_type} · ${signal.linkability}`
+                  }
+                >
+                  {evidence === 'heuristic'
+                    ? `${signal.actor_label} · heuristic`
+                    : evidence === 'unverified'
+                      ? `${signal.actor_label} · unverified`
+                      : signal.actor_label}
+                </span>
+              );
+            })}
           </div>
         </div>
       )}

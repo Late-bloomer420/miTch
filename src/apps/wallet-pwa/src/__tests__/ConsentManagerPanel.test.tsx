@@ -201,10 +201,17 @@ describe('ConsentManagerPanel — #245 heuristic identity signals', () => {
     expect(chip).toHaveAttribute('title', expect.stringContaining('heuristic guess, confidence 85%'));
   });
 
-  it('leaves an observed signal unmarked', () => {
-    renderWithEntries([identityEntry({}, 'Google Chrome')]);
+  it('leaves an explicitly non-heuristic signal unmarked', () => {
+    renderWithEntries([identityEntry({ heuristic: false }, 'Google Chrome')]);
     const chip = screen.getByText('Google Chrome');
     expect(chip.getAttribute('title')).not.toContain('heuristic');
+    expect(chip.getAttribute('title')).not.toContain('not verified');
+  });
+
+  it('#344: marks a signal without marker (pre-#245) as unverified', () => {
+    renderWithEntries([identityEntry({}, 'Legacy Tracker')]);
+    const chip = screen.getByText('Legacy Tracker · unverified');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('not verified as observed'));
   });
 });
 

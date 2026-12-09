@@ -94,3 +94,51 @@ its tests or image build. Fix `901a305` keeps the `master` entry in both files. 
 This branch also carries the #342 change (fail closed on missing `status` claim, record
 `FAIL_CLOSED_MISSING_STATUS_2026-11-23.md`), which is still open as its own PR. The tests above
 ran on the combined tree.
+
+## 6. Addendum 2026-12-09 — entries without marker are shown as unverified
+
+Sections 1–5 stay as recorded. This addendum supersedes two statements in them for the code after
+this commit: "Any other detection method writes neither field" (§1) and "they … still display as
+observed" (§4).
+
+**Finding (review of `00be30c`).** The UI treated every entry without `heuristic: true` as
+observed. A non-heuristic detection also wrote no marker, so "no marker" could not tell a
+pre-#245 entry from a new observed one. Every `PrivacyAuditService` detection at this head uses
+`method: 'HEURISTIC'`, so the historical entries without a marker are most likely guesses. The UI
+still showed them as `Identifier-Zugriff erkannt` / `Identifier sichtbar gemacht`.
+
+**Change.** Classification happens at display time; no signed entry is rewritten.
+
+| Stored metadata | Class | Shown as |
+|---|---|---|
+| `heuristic: true` | `heuristic` | as before: `vermutet (Heuristik)`, `HEURISTIC · n%`, `· heuristic` |
+| `heuristic: false` (new: written for every non-heuristic method) | `marked` | as before: `Identifier-Zugriff erkannt`, `sichtbar gemacht` |
+| field absent (pre-#245), or not a boolean | `unverified` | `Identifier-Zugriff, Herkunft nicht verifiziert`; badge `(nicht verifiziert)`; tag `Identifier nicht verifiziert`; summary `… ohne Herkunftsangabe (nicht verifiziert)`; feed `UNVERIFIED · no evidence marker`; chip `· unverified` |
+
+- `src/packages/data-flow/src/identity-evidence.ts` (new, exported): `identityEvidence()` and
+  `countIdentityEvidence()`; used by `labels.ts`, `summary.ts` and the three wallet panels, so
+  the rule lives in one place.
+- `WalletService.mapTrackingPointToIdentityMetadata` writes `heuristic: false` for
+  non-heuristic methods. The `IdentityFirewallMetadata.heuristic` doc comment states the
+  three-way meaning.
+- `heuristic: false` means "not a heuristic guess", not "independently verified". Methods such as
+  `PRIVACY_POLICY` are declarations, not observations; they keep the established wording, which
+  this change does not widen or narrow.
+
+**Commands and results (2026-12-09, Node v22.23.5, on this branch after the change):**
+
+| Command | Result |
+|---|---|
+| `npx vitest run src` in `src/packages/data-flow` | 160/160 passed (new: `identity-evidence.test.ts` ×3, 1 label and 1 summary case for unmarked entries) |
+| `npx vitest run` in `src/apps/wallet-pwa` | 26 files, 318/318 passed (new: one unverified case each in `DataFlowPanel`, `ConsentManagerPanel`, `AuditReportPanel`; the last also checks that the rendered entry object is unchanged) |
+| `npx tsc --noEmit -p .` in `src/apps/wallet-pwa` | no errors |
+| `npx eslint` on the changed data-flow and panel files | 0 errors |
+
+Before the change, the existing tests that used an unmarked fixture as "observed" failed against the
+new rule (2 in data-flow, 3 in wallet-pwa); those fixtures now carry `heuristic: false`, and each
+unmarked case has its own test.
+
+**Still open.** No browser run of the new labels (jsdom only). Whether to keep writing
+user-agent-derived heuristics at all stays a product decision (#245 options A/C). This branch still
+carries the #342 commits as of `d08d53c`, without the later #342 head `2459d03`; after #342 merges,
+`master` has to be merged here again and re-tested.

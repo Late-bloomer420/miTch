@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { AuditLogExport, AuditLogEntry, L2AnchorReceipt } from "@askmi/shared-types";
+import { identityEvidence } from "@askmi/data-flow";
 
 interface ComplianceDashboardProps {
     onExport: () => Promise<AuditLogExport>;
@@ -111,6 +112,15 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onExpo
                                         title="Heuristic guess, not an observed access"
                                     >
                                         {`HEURISTIC · ${typeof entry.metadata.confidence === 'number' ? `${entry.metadata.confidence}%` : '?'}`}
+                                    </div>
+                                )}
+                                {/* #344: entries recorded before the #245 marker are shown as unverified; the signed entry is not changed. */}
+                                {entry.action === 'IDENTITY_ACCESS_DETECTED' && identityEvidence(entry.metadata) === 'unverified' && (
+                                    <div
+                                        className="compliance-dashboard__log-unverified"
+                                        title="Recorded without an evidence marker (before #245); may be a heuristic guess, not confirmed as observed"
+                                    >
+                                        UNVERIFIED · no evidence marker
                                     </div>
                                 )}
                                 <div className="compliance-dashboard__log-meta">

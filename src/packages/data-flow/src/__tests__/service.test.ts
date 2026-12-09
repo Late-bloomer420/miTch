@@ -443,10 +443,19 @@ describe('DataFlowService', () => {
     expect(txns[0].events[2].label).toBe('Schlüssel vernichtet');
     expect(txns[0].events[2].category).toBe('key');
   });
-  it('returns correct label for IDENTITY_ACCESS_DETECTED', () => {
-    const result = eventLabel('IDENTITY_ACCESS_DETECTED');
+  it('returns correct label for an explicitly non-heuristic IDENTITY_ACCESS_DETECTED entry', () => {
+    const result = eventLabel('IDENTITY_ACCESS_DETECTED', { heuristic: false });
     expect(result.label).toBe('Identifier-Zugriff erkannt');
     expect(result.category).toBe('identity');
+  });
+
+  it('#344: labels an IDENTITY_ACCESS_DETECTED entry without marker (pre-#245) as unverified', () => {
+    for (const metadata of [undefined, {}, { source: 'privacy_audit_service' }]) {
+      const result = eventLabel('IDENTITY_ACCESS_DETECTED', metadata);
+      expect(result.label).toBe('Identifier-Zugriff, Herkunft nicht verifiziert');
+      expect(result.label).not.toContain('erkannt');
+      expect(result.category).toBe('identity');
+    }
   });
 
   it('#245: labels a heuristic IDENTITY_ACCESS_DETECTED entry as a guess, not a detection', () => {

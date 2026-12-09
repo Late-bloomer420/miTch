@@ -2060,6 +2060,13 @@
     cursor: help;
 }
 
+.dataflow-card__tag--unverified {
+    background: transparent;
+    border: 1px dashed #64748b;
+    color: #334155;
+    cursor: help;
+}
+
 /* Neutral per-claim sensitivity badge (G-140 Gap D). Factual level labels,
    not an alarm; high is a muted rose consistent with the light panel theme. */
 .dataflow-card__sensitivity {
@@ -2600,6 +2607,12 @@
     border-color: #d97706;
 }
 
+.consent-manager-panel__chip--unverified {
+    background: transparent;
+    border-style: dashed;
+    border-color: #64748b;
+}
+
 .consent-manager-panel__empty {
     font-size: 12px;
     color: #64748b;
@@ -2943,6 +2956,13 @@
 /* #245: heuristic entries are signed like any entry but are not detections. */
 .compliance-dashboard__log-heuristic {
     color: #b45309;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: help;
+}
+
+.compliance-dashboard__log-unverified {
+    color: #475569;
     font-size: 11px;
     font-weight: 600;
     cursor: help;

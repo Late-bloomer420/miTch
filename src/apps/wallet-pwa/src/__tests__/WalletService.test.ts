@@ -1044,7 +1044,7 @@ describe('WalletService — Identity Firewall Audit Events', () => {
     expect(entries[0].metadata).toMatchObject({ heuristic: true, confidence: 99 });
   });
 
-  it('#245: observed detections carry no heuristic marker', async () => {
+  it('#245/#344: non-heuristic detections carry an explicit heuristic: false and no confidence', async () => {
     const observedTracker: TrackingPoint = {
       ...browserTracker,
       detection: { method: 'ACTIVE_TEST', confidence: 100 },
@@ -1055,7 +1055,7 @@ describe('WalletService — Identity Firewall Audit Events', () => {
       [observedTracker]
     );
 
-    expect(entries[0].metadata).not.toHaveProperty('heuristic');
+    expect(entries[0].metadata).toHaveProperty('heuristic', false);
     expect(entries[0].metadata).not.toHaveProperty('confidence');
   });
 });

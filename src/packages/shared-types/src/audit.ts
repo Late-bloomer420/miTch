@@ -65,7 +65,11 @@ export interface IdentityFirewallMetadata {
     severity: IdentitySeverity;
     blocked: false;
     source: 'privacy_audit_service' | 'wallet_runtime';
-    /** True only when this entry derives from a heuristic guess (e.g. UA sniffing), never an observed access. */
+    /**
+     * True only when this entry derives from a heuristic guess (e.g. UA sniffing).
+     * Writers set an explicit `false` for non-heuristic methods; an absent value means the
+     * entry predates the marker (#245) and is presented as unverified, never as observed.
+     */
     heuristic?: boolean;
     /** Heuristic confidence 0-100; persisted only together with `heuristic: true`. */
     confidence?: number;
