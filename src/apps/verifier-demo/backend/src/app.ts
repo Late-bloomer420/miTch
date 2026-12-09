@@ -415,7 +415,9 @@ app.post('/wallet-present', requireSession, async (req, res) => {
         claims,
         vct: SCENARIO_VCT[scenarioId] ?? ASKMI_SCENARIO_VCT['liquor-store'],
         issuerDid: ASKMI_DEMO.issuerUri,
-        revoked: scenarioId === 'revoked',
+        // #293: every simulated credential carries a status claim (idx 42 for
+        // the revoked scenario); the verifier fails closed without one.
+        statusIdx: scenarioId === 'revoked' ? 42 : 0,
         statusListUri: `${ISSUER_BASE_URL}/status-list/1`,
       }
     );
