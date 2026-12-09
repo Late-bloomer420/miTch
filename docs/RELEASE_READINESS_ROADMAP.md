@@ -129,6 +129,30 @@ gantt
 
 Production is intentionally unscheduled.
 
+**Owner scope decisions — 2026-12-09:** recorded at the owner's request after a calendar/roadmap
+comparison. These are scope decisions, not evidence; no gate closes and no target date moves.
+
+| Decision | Before | Now |
+|---|---|---|
+| W3C Digital Credentials API | deferred for the frozen pilot | **in pilot scope** (Wave 3) |
+| Oblivious HTTP relay (RFC 9458) for wallet/verifier traffic | not in this roadmap | **in pilot scope** (Wave 3) |
+| Break-glass emergency access (health scenario) | open residual, not scheduled | **in pilot scope** (Wave 3) |
+| Encrypted local backup via WebAuthn PRF | deferred (`backup/migration/multi-device continuity`) | **backup in pilot scope** (Wave 3); migration and multi-device continuity stay deferred |
+| December 2026 work | stop rule from the 2026-10-12 variance: pause broad product expansion | **December is a deliberate demo/evaluation sprint** (exception, see below) |
+
+- *Stop-rule exception:* G1 (due 11 October) and G2 (due 22 November) elapsed without the required
+  evidence and stay open. The owner suspends the expansion pause for December 2026 so the demo can
+  support buyer conversations. Interviews and #143 evidence resume in January 2027. The rule itself
+  is unchanged and applies again from 1 January 2027.
+- *Consequences, not yet planned:* Wave 3 and Wave 4 grow by four items, each needing its own tests,
+  threat-model entry and conformance/privacy review before the conditional pilot gate (31 March
+  2027). Whether that date still holds is open and is not changed here.
+- *Fail-closed:* break-glass is an exception to the fail-closed rule. Before code lands it needs a
+  written threat scenario in ADR-009 (who may trigger it, what is released, how it is audited and
+  reversed). Existing analysis: [EHDS gap analysis, insight 5](00-welt/48_EHDS_Gap_Analysis_and_Tasks.md).
+- *Related plans:* the DC API is already the Tier 1 baseline in
+  [`API_V2_ARCHITECTURE_PLAN_2026-11-03.md`](tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) (Stage 3).
+
 **Schedule variance — 2026-11-20:** the Wave 0 repository-convergence work ran from 23 October to
 20 November and ended about eleven weeks after the planned window closed, with 0 open PRs and a
 high/critical audit gate without exceptions. Wave 0 itself stays open; see the
@@ -272,7 +296,8 @@ Current released mobile anchors are Android and iOS 2026.10.43-Demo build 43. Th
 - Establish hosted staging with explicit origins, keys, trust sources, retention, health checks, and artifact traceability.
 - Run same-device, cross-device, expiry, retry, denial, partial-consent, revocation, trust-failure, and recovery paths.
 - Include proximity only if transport, reader auth, status limits, and official-device evidence are ready.
-- Keep Digital Credentials API deferred for the frozen pilot unless scope is explicitly reopened. Verifier UI v0.13.0 now tags the ITB/DC API flow, but the release does not change the frozen scope.
+- Digital Credentials API: in pilot scope since the owner decision of 2026-12-09 (was deferred). Verifier UI v0.13.0 tags the ITB/DC API flow; AskMI support and its tests are not yet planned.
+- Oblivious HTTP relay (RFC 9458), break-glass emergency access and encrypted local backup via WebAuthn PRF: in pilot scope since the owner decision of 2026-12-09. Break-glass needs an ADR-009 threat scenario before code. Acceptance criteria are not yet written.
 
 **Exit:** Android and iOS official-wallet matrices pass; a new RP integrates without source changes or insecure defaults; browser wallet remains labelled as a harness.
 
@@ -311,7 +336,7 @@ A go decision requires Waves 0–4 with linked evidence; official Android/iOS in
 - competing as a proprietary wallet, generic all-wallet connector, or standalone age-verification vendor;
 - managed processing or retention of raw credentials before demand, architecture, privacy, and legal review justify it;
 - becoming a certified EUDI Wallet Solution or claiming LoA High/WSCA/WSCD compliance;
-- qualified electronic signatures, Digital Credentials API, wallet-to-wallet, backup/migration/multi-device continuity;
+- qualified electronic signatures, wallet-to-wallet, migration/multi-device continuity (Digital Credentials API and backup moved into pilot scope on 2026-12-09);
 - ZKP/BBS+ and advanced anonymous credentials;
 - national PID issuance through simulated eID connectors; and
 - production launch.
