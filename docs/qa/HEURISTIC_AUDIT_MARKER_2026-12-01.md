@@ -2,8 +2,9 @@
 
 **Tracks:** issue #245 (mock `PrivacyAuditService` heuristics were written to the audit log as
 `IDENTITY_ACCESS_DETECTED` without `detection.method` / `confidence`). **PR:** #344.
-**Branch:** `vibe/245-heuristic-audit-marker-af4ab4`. **Verified at:** `901a305` on 2026-12-09
-(the change itself was written 2026-12-01; the file name keeps the date linked from `CHANGELOG.md`).
+**Branch:** `vibe/245-heuristic-audit-marker-af4ab4`. **Verified at:** `901a305` (write path) and
+`b9ede52` (UI labelling), both on 2026-12-09. The write-path change was written 2026-12-01; the file
+name keeps the date linked from `CHANGELOG.md`.
 **Runtime:** Node v22.23.5, pnpm 10.34.9, Linux container.
 
 ## 1. What changed
@@ -17,7 +18,28 @@
   a heuristic detection is persisted with `{ heuristic: true, confidence: 99 }`; an `ACTIVE_TEST`
   detection carries no `heuristic` and no `confidence` property.
 
-This is option B of #245 for the write path. The #245 acceptance line "no entry from heuristic data
+UI labelling (commit `b9ede52`, 2026-12-09) — every view that shows identity accesses now tells a
+guess from an observed access:
+
+- `src/packages/data-flow/src/labels.ts` — `eventLabel` returns
+  `Identifier-Zugriff vermutet (Heuristik)` for an `IDENTITY_ACCESS_DETECTED` entry with
+  `heuristic: true`; observed entries keep `Identifier-Zugriff erkannt`.
+- `src/packages/data-flow/src/summary.ts` — summary points count observed accesses
+  (`… sichtbar gemacht`) and heuristic ones (`… vermutet (Heuristik)`) separately.
+- `src/apps/wallet-pwa/src/components/DataFlowPanel.tsx` — badge `n Identifier (Heuristik)` or
+  `n Identifier (k Heuristik)`; the tag `Identifier sichtbar gemacht` appears only for observed
+  accesses, heuristic ones get `Identifier vermutet (Heuristik)`.
+- `src/apps/wallet-pwa/src/components/ConsentManagerPanel.tsx` — heuristic chips read
+  `<actor> · heuristic`, the title carries the confidence.
+- `src/apps/wallet-pwa/src/components/AuditReportPanel.tsx` — the live audit feed shows
+  `HEURISTIC · n%` under the action of a heuristic entry.
+- `wallet.css` — dashed outline for the heuristic variants.
+- Tests: 2 in `data-flow/.../service.test.ts`, 2 in `summary.test.ts`, 1 in
+  `DataFlowPanel.test.tsx`, 2 in `ConsentManagerPanel.test.tsx`, 2 in the new
+  `AuditReportPanel.test.tsx` (heuristic marked, observed unmarked). All 7 heuristic cases failed
+  before the change.
+
+This is option B of #245, write path and UI. The #245 acceptance line "no entry from heuristic data
 without a persisted `heuristic` marker" holds for `recordIdentityFirewallEvents` as covered by the
 tests below.
 
@@ -30,9 +52,19 @@ tests below.
 | `npx vitest run src/__tests__/WalletService.test.ts` (in `src/apps/wallet-pwa`) | 1 file, 92/92 passed, incl. both new #245 tests |
 | `npx tsc --noEmit -p .` (in `src/apps/wallet-pwa`) | no errors |
 | GitHub Actions at `901a305` | all 9 jobs green: Build & Test, Evidence (ubuntu, windows), Dependency Security Audit, Layer Protection Validation, ci-security, container-smoke ×3 (issuer, wallet, verifier) |
+| `npx vitest run` in `src/packages/data-flow` at `b9ede52` | 6 files, 146/146 passed |
+| `npx vitest run` in `src/apps/wallet-pwa` at `b9ede52` | 26 files, 315/315 passed |
+| `npx tsc --noEmit -p .` in `data-flow` and `wallet-pwa` at `b9ede52` | no errors |
+| `pnpm turbo run lint --filter=@askmi/wallet-pwa --filter=@askmi/data-flow` at `b9ede52` | 2/2 tasks, 0 errors, 7 pre-existing warnings in wallet-pwa |
 
-Only the `WalletService` test file was run locally for this record. The full `pnpm test` graph and
-`pnpm lint` were not re-run locally; the CI jobs above are the broader check at this revision.
+The full `pnpm test` graph and `pnpm lint` over all packages were not re-run locally; CI on the
+pushed head is the broader check.
+
+**Export path (traced 2026-12-09, from code):** `WalletService.exportAuditReport` →
+`AuditLog.exportReport` (`src/packages/audit-log/src/index.ts`) copies `entries` unchanged into the
+signed report, so `heuristic` and `confidence` travel with each exported entry. The
+`complianceSummary` counts no identity events. No export path presents these entries as verified
+detections. Not executed; read from source.
 
 ## 3. CI incident on this branch (fixed)
 
@@ -45,20 +77,17 @@ its tests or image build. Fix `901a305` keeps the `master` entry in both files. 
 
 ## 4. Known limits (not covered here)
 
-- **UI not verified.** #245 still lists whether the DataFlow / consent-manager views label these
-  entries as heuristic as unverified, and this change does not touch them. Option B "end to end,
-  including UI" is therefore not complete.
-- **Existing log entries are not migrated.** Entries written before this change have no marker.
-  The audit log is tamper-evident, so they stay as written.
 - **The service is still a mock.** `PrivacyAuditService` still derives trackers from the
   user-agent string; this change labels them, it does not remove them (options A and C of #245 are
-  not taken). The user-agent-derived claims about the OS vendor are still stored.
-- **Export paths not traced.** Whether any export or report presents these entries as verified
-  detections to third parties was not checked.
-- Not a security PASS, no external review, no release or pilot gate moves. #245 should stay open
-  until the UI labelling and the export question are decided; the reduced-assurance inventory entry
-  A8 in `docs/security/REDUCED_ASSURANCE_MODES_2026-11-13.md` is a dated static record and is left
-  unchanged.
+  not taken). User-agent-derived claims about the OS vendor are still written to the audit log.
+  Whether to keep writing them at all is a product decision, not decided here.
+- **Existing log entries are not migrated.** Entries written before this change have no marker.
+  The audit log is tamper-evident, so they stay as written and still display as observed.
+- **No browser check.** The UI labels are covered by render tests (jsdom), not by a visual or
+  browser smoke run.
+- Not a security PASS, no external review, no release or pilot gate moves. The reduced-assurance
+  inventory entry A8 in `docs/security/REDUCED_ASSURANCE_MODES_2026-11-13.md` is a dated static
+  record and is left unchanged.
 
 ## 5. Branch composition
 
