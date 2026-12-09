@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { WalletService } from '../services/WalletService';
-import { ASKMI_STORAGE_KEYS, type PolicyManifest } from '@askmi/shared-types';
+import { ASKMI_STORAGE_KEYS, type PolicyManifest, type DecisionCapsule } from '@askmi/shared-types';
 import {
   IdentityKeyGuardian,
   KeyProtectionLevel,
@@ -945,7 +945,7 @@ describe('WalletService — Layer-2 visibility (G-140 PR3): proximity (ISO 18013
 
   it('logs a visible proximity transaction with no shared claims on DENY', async () => {
     const NS = 'org.iso.18013.5.1';
-    await wallet.generateProximityResponse(
+    await expect(wallet.generateProximityResponse(
       'mdoc-mdl-001',
       [{ ns: NS, element: 'issuing_country' }],
       [null, null, null] as unknown as import('@askmi/mdoc').SessionTranscript,
@@ -954,17 +954,15 @@ describe('WalletService — Layer-2 visibility (G-140 PR3): proximity (ISO 18013
         correlationId: 'txn_proximity_deny',
         verifierDid: 'did:askmi:proximity-reader',
       }
-    );
+    )).rejects.toThrow('not authorized');
 
     const policyMeta = findProximityPolicyEvaluated(wallet)!.metadata as Record<string, unknown>;
-    const vpMeta = findProximityVpSent(wallet)!.metadata as Record<string, unknown>;
+    const vpSent = findProximityVpSent(wallet);
     expect(policyMeta['verdict']).toBe('DENY');
     expect(policyMeta['correlation_id']).toBe('txn_proximity_deny');
     expect(policyMeta['requested_claims']).toEqual(['issuing_country']);
     expect(policyMeta['authorized_claims']).toEqual([]);
-    expect(vpMeta['decision_id']).toBe(policyMeta['decision_id']);
-    expect(vpMeta['claims_requested']).toEqual(['issuing_country']);
-    expect(vpMeta['claims_shared']).toEqual([]);
+    expect(vpSent).toBeUndefined();
 
     const [txn] = new DataFlowService().buildTransactions(wallet.getRecentAuditLogs(20));
     expect(txn, 'DENY proximity flow should still be visible in Layer-2').toBeDefined();
@@ -1408,6 +1406,138 @@ describe('WalletService — ADOPT-0a: validateStoredIssuerSignature fail-closed 
   });
 });
 
+function presentationCapsule(id: string, claims: string[], verifier = 'did:v', nonce = 'n'): DecisionCapsule {
+  return {
+    verdict: 'ALLOW',
+    decision_id: 'test-decision',
+    request_hash: 'test-request',
+    policy_hash: 'test-policy',
+    verifier_did: verifier,
+    nonce,
+    risk_level: 'LOW',
+    requires_presence: false,
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    authorized_requirements: [{
+      selected_credential_id: id,
+      allowed_claims: claims,
+      proven_claims: [],
+      credential_type: 'test',
+      issuer_trust_refs: [],
+    }],
+  };
+}
+
+describe('WalletService — ARCH-02 authorization boundary', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe.each(['online SD-JWT', 'proximity mdoc'] as const)('%s', (flow) => {
+    const proximity = flow === 'proximity mdoc';
+    const id = proximity ? 'mdoc-mdl-001' : 'arch02-sdjwt';
+    const claim = proximity ? 'family_name' : 'isOver18';
+    const withheld = proximity ? 'given_name' : 'dateOfBirth';
+    const verifier = proximity ? 'did:askmi:proximity-reader' : 'did:v';
+    const nonce = 'arch02-nonce';
+
+    async function setup() {
+      const wallet = makeWallet();
+      await wallet.initialize(PIN, SALT);
+      if (!proximity) {
+        const holder = await crypto.subtle.generateKey(
+          { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
+        );
+        await wallet.addSdJwtVc(id, 'test-credential~', await crypto.subtle.exportKey('jwk', holder.privateKey));
+      }
+      const load = vi.spyOn(SecureStorage.prototype, 'load');
+      const sdBuilder = vi.spyOn(await import('@askmi/shared-crypto'), 'buildSdJwtPresentation')
+        .mockResolvedValue({ vpToken: 'test-vp', disclosedClaims: { [claim]: true } });
+      const mdocBuilder = vi.spyOn(await import('@askmi/mdoc'), 'buildDeviceResponse')
+        .mockReturnValue(new Uint8Array([1]));
+
+      function present(
+        capsule: DecisionCapsule,
+        consent?: { approvedDecisionId: string; presenceProof?: string }
+      ) {
+        if (proximity) {
+          vi.spyOn(wallet, 'evaluateRequest').mockResolvedValue({
+            verdict: capsule.verdict, reasonCodes: [], decisionCapsule: capsule,
+          });
+          return wallet.generateProximityResponse(
+            id,
+            [claim, withheld].map((element) => ({ ns: 'org.iso.18013.5.1', element })),
+            [null, null, null] as unknown as import('@askmi/mdoc').SessionTranscript,
+            { decisionId: nonce, verifierDid: verifier }
+          );
+        }
+        return wallet.presentStoredSdJwtVc(id, [claim, withheld], { aud: verifier, nonce, ...consent }, capsule);
+      }
+      return { present, load, sdBuilder, mdocBuilder };
+    }
+
+    it.each(['DENY', 'unresolved PROMPT', 'missing selection', 'empty selection', 'empty selected ID', 'credential-ID mismatch', 'verifier mismatch', 'nonce mismatch'])(
+      '%s performs zero raw reads and zero builder calls',
+      async (testCase) => {
+        const { present, load, sdBuilder, mdocBuilder } = await setup();
+        const capsule = presentationCapsule(id, [claim], verifier, nonce);
+        if (testCase === 'DENY') capsule.verdict = 'DENY';
+        if (testCase === 'unresolved PROMPT') capsule.verdict = 'PROMPT';
+        if (testCase === 'missing selection') {
+          Reflect.deleteProperty(capsule, 'authorized_requirements');
+        }
+        if (testCase === 'empty selection') capsule.authorized_requirements = [];
+        if (testCase === 'empty selected ID') {
+          capsule.authorized_requirements[0].selected_credential_id = '';
+        }
+        if (testCase === 'credential-ID mismatch') {
+          capsule.authorized_requirements[0].selected_credential_id = 'other-id';
+        }
+        if (testCase === 'verifier mismatch') capsule.verifier_did = 'did:other';
+        if (testCase === 'nonce mismatch') capsule.nonce = 'other-nonce';
+
+        if (proximity) await expect(present(capsule)).rejects.toThrow('not authorized');
+        else await expect(present(capsule)).resolves.toBeNull();
+        expect(load).toHaveBeenCalledTimes(0);
+        expect(sdBuilder).toHaveBeenCalledTimes(0);
+        expect(mdocBuilder).toHaveBeenCalledTimes(0);
+      }
+    );
+
+    if (!proximity) {
+      it('accepts a PROMPT only after approval of the same decision', async () => {
+        const { present, load, sdBuilder } = await setup();
+        const capsule = presentationCapsule(id, [claim], verifier, nonce);
+        capsule.verdict = 'PROMPT';
+
+        await expect(present(capsule, { approvedDecisionId: 'stale-decision' })).resolves.toBeNull();
+        expect(load).toHaveBeenCalledTimes(0);
+        expect(sdBuilder).toHaveBeenCalledTimes(0);
+
+        await expect(present(capsule, { approvedDecisionId: capsule.decision_id })).resolves
+          .toMatchObject({ vpToken: 'test-vp' });
+        expect(load.mock.calls).toEqual([[id]]);
+        expect(sdBuilder).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('ALLOW reads only the selected ID and builds with only the authorized claims', async () => {
+      const { present, load, sdBuilder, mdocBuilder } = await setup();
+      await present(presentationCapsule(id, [claim], verifier, nonce));
+      expect(load.mock.calls).toEqual([[id]]);
+      if (proximity) {
+        expect(sdBuilder).toHaveBeenCalledTimes(0);
+        expect(mdocBuilder).toHaveBeenCalledTimes(1);
+        const [documents] = mdocBuilder.mock.calls[0];
+        const items = [...documents[0].issuerSigned.nameSpaces.values()].flat();
+        expect(items.map((item) => item instanceof Map ? item.get('elementIdentifier') : item.elementIdentifier)).toEqual([claim]);
+      } else {
+        expect(mdocBuilder).toHaveBeenCalledTimes(0);
+        expect(sdBuilder).toHaveBeenCalledExactlyOnceWith(
+          'test-credential~', [claim], expect.anything(), { aud: verifier, nonce }
+        );
+      }
+    });
+  });
+});
+
 describe('WalletService — ADOPT-0b: presentStoredSdJwtVc', () => {
   it('presentStoredSdJwtVc builds a vp_token from the stored credential; null when absent', async () => {
     const wallet = makeWallet();
@@ -1432,7 +1562,7 @@ describe('WalletService — ADOPT-0b: presentStoredSdJwtVc', () => {
     let presentError: unknown = null;
     let out: { vpToken: string; disclosedClaims: Record<string, unknown> } | null = null;
     try {
-      out = await wallet.presentStoredSdJwtVc('vc-p', ['isOver18'], { aud: 'did:v', nonce: 'n' });
+      out = await wallet.presentStoredSdJwtVc('vc-p', ['isOver18'], { aud: 'did:v', nonce: 'n' }, presentationCapsule('vc-p', ['isOver18']));
     } catch (e) {
       presentError = e;
     }
@@ -1448,7 +1578,12 @@ describe('WalletService — ADOPT-0b: presentStoredSdJwtVc', () => {
     }
 
     // Fail-closed: missing credential must return null, never throw.
-    const none = await wallet.presentStoredSdJwtVc('missing', ['isOver18'], { aud: 'did:v', nonce: 'n' });
+    const none = await wallet.presentStoredSdJwtVc(
+      'missing',
+      ['isOver18'],
+      { aud: 'did:v', nonce: 'n' },
+      presentationCapsule('missing', ['isOver18'])
+    );
     expect(none).toBeNull();
   });
 });
