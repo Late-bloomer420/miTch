@@ -31,6 +31,7 @@ import { ConsentModal } from './components/ConsentModal';
 import { ConsentManagerPanel } from './components/ConsentManagerPanel';
 import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
+import { downloadJson } from './utils/download-json';
 import {
   appendConsentReceiptHistory,
   clearConsentReceiptHistory,
@@ -500,6 +501,30 @@ function WalletApp() {
           )
         : true;
     if (!confirmed) return;
+    // #357 owner decision: the signed audit history belongs to the user. Offer a local copy before
+    // it is discarded with the identity. If the user asked for a copy and it fails, do not reset.
+    const hasAuditHistory = walletRef.current.getRecentAuditLogs(1).length > 0;
+    if (
+      hasAuditHistory &&
+      typeof window !== 'undefined' &&
+      typeof window.confirm === 'function' &&
+      window.confirm(
+        'Download your signed audit report before resetting?\n\nOK saves a copy on this device. Cancel resets without a copy.'
+      )
+    ) {
+      try {
+        const report = await walletRef.current.exportAuditReport();
+        const ts = new Date().toISOString().replace(/[:.]/g, '-');
+        downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
+        addLog('📄 Signed audit report saved before reset.', 'info');
+      } catch (e) {
+        addLog(
+          `❌ Audit export failed, reset not started: ${e instanceof Error ? e.message : String(e)}`,
+          'error'
+        );
+        return;
+      }
+    }
     try {
       setStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');

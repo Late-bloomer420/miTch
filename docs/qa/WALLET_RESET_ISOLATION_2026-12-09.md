@@ -73,7 +73,7 @@ The code changes are original to this branch. Tooling used for evidence only, no
 
 ## 7. Residual risks and open decisions
 
-1. **Owner decision — audit retention at reset.** The in-memory audit trail of identity A is now discarded at reset without an export prompt. That is the privacy-preferring default, but a user may want their own history first. Option: offer "Download signed audit report" in the reset dialog. Not implemented, because it is a retention decision (#357: "do not change retention silently").
+1. **Audit retention at reset — decided by the owner on 2026-12-09: offer an export first.** See §9. The wallet itself keeps nothing after the reset; the copy, if any, is a file the user saved.
 2. **Logical, not physical, erasure.** IndexedDB `clear()` and `deleteDatabase` remove records logically. The browser may keep bytes on disk until compaction. Holder keys are non-extractable `CryptoKey`s, which limits but does not remove this risk. No crypto-shredding claim is made.
 3. **Other tabs.** `sessionStorage` is per tab. A second open wallet tab keeps its own receipt copy until it is closed. Not tested.
 4. **OS passkey.** Remains until the user deletes it in the platform's password manager. The text now says so; the wallet does not claim removal.
@@ -84,3 +84,18 @@ The code changes are original to this branch. Tooling used for evidence only, no
 - A "reset" is only as complete as the inventory behind it. The vault was cleared correctly, but three side stores added later (holder keys for batch issuance, the receipt store, the in-memory audit log) were never connected to the reset path. Each new identity-bound store needs a reset hook and a regression test when it is introduced.
 - A reload hid one defect (the audit log) and not the others. Testing only "after reload" would have under-reported the problem. The same-tab path is the realistic one.
 - Deleting data and destroying keys are different guarantees. The browser gives us logical deletion; anything stronger needs a key hierarchy designed for crypto-shredding.
+
+## 9. Addendum (same day) — signed audit export offered before reset
+
+Owner decision 2026-12-09: before the old identity's audit trail is discarded, the user is offered a local copy.
+
+- After the reset is confirmed, and only if the audit log has entries, a second dialog asks: "Download your signed audit report before resetting?" OK saves the same signed report as the audit panel, as a file on the device; Cancel resets without a copy.
+- If the user asked for a copy and the export fails, the reset is **not** started (fail-closed: no deletion without the copy the user wanted).
+- `utils/download-json.ts` is now shared by the audit panel and the reset path, so both write the same format (no second copy of the download code).
+
+| # | Case | Result | Verdict |
+|---|---|---|---|
+| 16 | Export accepted before reset (browser, same script as §3) | `mitch-audit-report-before-reset-….json` saved, 8069 bytes, contains identity A's `POLICY_EVALUATED` and the liquor-store verifier, the same size as identity A's own export; afterwards cases 1–8 unchanged from §3 (receipts 0, holder keys 0, identity B's export 604 bytes without A's entries) | **PASS** |
+| 17 | Export declined (OK on reset, Cancel on export) | no file; reset completes, holder keys 0, receipts 0, identity B's audit view empty | **PASS** |
+| 18 | Export fails | reset not started | **NOT TESTED** in the browser; read from source |
+| 19 | wallet-pwa suite after this change | 27 files, 313 tests passed; `tsc --noEmit` clean | PASS |
