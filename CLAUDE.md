@@ -84,6 +84,17 @@ pnpm format
 - **Repo truth sources:** Read `docs/DOCS_CANON.md` before updating status, backlog, QA evidence, session history, or agent-facing instructions.
 - **Never change GitHub repository settings, branch protection, or rulesets via API/CLI on your own.** If a merge or push is blocked by an unexpected rule, stop immediately, list the affected rule(s), and wait for the repo owner's explicit approval before changing anything.
 
+## Agent working rules (lessons from session 2026-11-20 – 12-01)
+
+- **Read a script before running it.** `pnpm format` is `prettier --write`; `--check` does not make it read-only. For a check use `npx prettier --check <files>`.
+- **Merge only on an explicit, unambiguous instruction** ("merge #N"). "Ja", "weiter" or similar after an offer is not enough for an irreversible step — ask back.
+- **Breaking or behaviour-changing API work needs approval before implementation**, not in the PR afterwards (default mode switches, new required parameters, stricter verification such as required UV).
+- **Close a finding end to end before calling it fixed:** trace issuer → wallet → verifier (and the mock services) for the whole path, not just the component named in the finding.
+- **Re-fetch `master` right before pushing a fix** and check open and recently merged PRs; parallel sessions fix the same thing.
+- **Do not bundle a risky command with harmless ones** (e.g. merge + PR-body edit in one shell call); a denial then blocks both.
+- **Squash-merged branch:** do not force-push; merge `origin/<branch>` into the new work instead.
+- **Every fix gets a negative test that fails on the previous code** (run it against the old source once); existing tests may encode the bug as "green".
+
 ## Testing Notes
 
 - Tests include `src/__tests__/` directories within each package
