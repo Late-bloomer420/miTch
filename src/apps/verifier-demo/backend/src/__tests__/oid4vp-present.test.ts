@@ -10,6 +10,7 @@ import { app, setIssuerKeyResolver } from '../app';
 import { buildSDJWTPresentation, SCENARIO_VCT } from '@askmi/oid4vp';
 import { statusResolver, trustListResolver } from '@askmi/shared-crypto';
 import { ASKMI_DEMO, ASKMI_ENV, ASKMI_SCENARIO_VCT } from '@askmi/shared-types';
+import { stubSignedStatusList } from './helpers/signed-status-list';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -58,37 +59,11 @@ describe('/oid4vp-present endpoint', () => {
 
     // #293: the active path revocation-checks every credential (fail closed on a
     // missing status claim), so stub a signed VC-JWT status list (index 0 active).
-    const bitstring = new Uint8Array(64);
-    const statusList = {
-      '@context': ['https://www.w3.org/2018/credentials/v1'],
-      id: 'https://example.com/status-list/happy',
-      type: ['VerifiableCredential', 'StatusList2021Credential'],
-      issuer: ASKMI_DEMO.issuerUri,
-      issuanceDate: new Date().toISOString(),
-      credentialSubject: {
-        id: 'https://example.com/status-list/happy#list',
-        type: 'StatusList2021',
-        statusPurpose: 'revocation',
-        encodedList: Buffer.from(bitstring).toString('base64'),
-      },
-    };
-    const b64u = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
-    const enc = (value: unknown) => b64u(new TextEncoder().encode(JSON.stringify(value)));
-    const signingInput = `${enc({ alg: 'ES256', typ: 'vc+jwt' })}.${enc({
-      iss: ASKMI_DEMO.issuerUri,
-      iat: Math.floor(Date.now() / 1000),
-      vc: statusList,
-    })}`;
-    const sig = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      issuerKeys.privateKey,
-      new TextEncoder().encode(signingInput)
-    );
-    const statusJws = `${signingInput}.${b64u(new Uint8Array(sig))}`;
-    const statusFetch = vi.fn().mockResolvedValue({ ok: true, text: async () => statusJws });
-    statusResolver.setFetch(statusFetch as any);
-    statusResolver.setStatusListKeyResolver(async (iss) =>
-      iss === ASKMI_DEMO.issuerUri ? issuerKeys.publicKey : null
+    await stubSignedStatusList(
+      issuerKeys,
+      ASKMI_DEMO.issuerUri,
+      undefined,
+      'https://example.com/status-list/happy'
     );
   });
 

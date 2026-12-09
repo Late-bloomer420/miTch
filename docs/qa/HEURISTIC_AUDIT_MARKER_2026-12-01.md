@@ -142,3 +142,8 @@ unmarked case has its own test.
 user-agent-derived heuristics at all stays a product decision (#245 options A/C). This branch still
 carries the #342 commits as of `d08d53c`, without the later #342 head `2459d03`; after #342 merges,
 `master` has to be merged here again and re-tested.
+
+**Re-sync 2026-12-09 after #342 merged (`631d518`).** `master` merged into this branch; the
+#342 files take master's final version (this branch's own commits do not touch them). Re-run on the
+merged tree: data-flow 160/160, wallet-pwa 318/318, oid4vp 102/102, issuer-mock 16/16,
+verifier-backend 17 files 148/148 (after building its workspace dependencies).

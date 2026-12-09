@@ -5,11 +5,11 @@ import {
   buildCNFClaim,
   createKeyBindingJWT,
   issueSDJWTVC,
-  statusResolver,
   trustListResolver,
 } from '@askmi/shared-crypto';
 import { ASKMI_DEMO } from '@askmi/shared-types';
 import { app, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList } from './helpers/signed-status-list';
 
 describe('active numeric-age profile', () => {
   let issuer: CryptoKeyPair;
@@ -34,37 +34,11 @@ describe('active numeric-age profile', () => {
     trustListResolver.clearCache();
     // #293: the active path checks revocation, so stub a signed status list
     // (VC-JWT from the issuer key) where index 0 is not revoked.
-    const bitstring = new Uint8Array(64);
-    const statusList = {
-      '@context': ['https://www.w3.org/2018/credentials/v1'],
-      id: 'https://issuer.mitch.test/status-list/1',
-      type: ['VerifiableCredential', 'StatusList2021Credential'],
-      issuer: ASKMI_DEMO.issuerUri,
-      issuanceDate: new Date().toISOString(),
-      credentialSubject: {
-        id: 'https://issuer.mitch.test/status-list/1#list',
-        type: 'StatusList2021',
-        statusPurpose: 'revocation',
-        encodedList: Buffer.from(bitstring).toString('base64'),
-      },
-    };
-    const b64u = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
-    const json = (value: unknown) => b64u(new TextEncoder().encode(JSON.stringify(value)));
-    const signingInput = `${json({ alg: 'ES256', typ: 'vc+jwt' })}.${json({
-      iss: ASKMI_DEMO.issuerUri,
-      iat: Math.floor(Date.now() / 1000),
-      vc: statusList,
-    })}`;
-    const signature = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      issuer.privateKey,
-      new TextEncoder().encode(signingInput)
-    );
-    const statusJws = `${signingInput}.${b64u(new Uint8Array(signature))}`;
-    const fetchFn = vi.fn().mockResolvedValue({ ok: true, text: async () => statusJws });
-    statusResolver.setFetch(fetchFn as never);
-    statusResolver.setStatusListKeyResolver(async (iss) =>
-      iss === ASKMI_DEMO.issuerUri ? issuer.publicKey : null
+    await stubSignedStatusList(
+      issuer,
+      ASKMI_DEMO.issuerUri,
+      undefined,
+      'https://issuer.mitch.test/status-list/1'
     );
   });
   beforeEach(async () => {
