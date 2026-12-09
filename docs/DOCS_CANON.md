@@ -34,6 +34,19 @@ This file defines the authoritative document per topic area and serves as naviga
 
 ---
 
+## Engineering documentation and explainability (Definition of Done)
+
+For every material implementation change, update the affected canonical documentation and link it from the PR. Keep explanations proportional to risk and scope; routine fixes need no new standalone document or ADR.
+
+- **Purpose and implementation:** explain the problem, component responsibility, relevant call/data flow, interfaces, inputs, outputs, side effects, and failure behavior. Use precise code links and explain non-obvious invariants in comments rather than restating syntax.
+- **Design rationale:** explain significant trade-offs and rejected alternatives; use the existing ADR conventions for architectural decisions. Distinguish the intended design from actual implemented behavior.
+- **Technology and provenance:** for new or changed third-party dependencies, copied/adapted code, datasets and standards, record the upstream source and version/revision, applicable license and notices, intended-use restrictions, and update/ownership strategy where relevant. Distinguish project-authored code from reuse. Do not copy or integrate material until its intended-use rights are resolved. Use existing manifests/lockfiles and license records as canonical sources rather than duplicating inventories.
+- **Security and privacy:** identify affected trust boundaries, data categories, storage/retention/deletion, authorization and fail-closed behavior, assumptions, and residual risks. Preserve justified audit retention and integrity; do not make unsupported privacy, security or compliance claims.
+- **Verification:** link dated QA evidence, exact source revision, runtime/profile, executed commands and results, including relevant positive, negative and failure-path tests. Mark unexecuted checks and distinguish planned, implemented, tested and integrated behavior.
+- **Learning and review:** provide a concise explanation of the relevant engineering concept and trade-off in the PR or affected component documentation; a reviewer should be able to understand the implementation without an agent transcript.
+
+Documentation and verification are part of completion, not optional follow-up. Follow the source hierarchy below; do not create a second status tracker, duplicate canonical records, or commit secrets, personal data or raw agent transcripts. A documentation-only change does not establish a runtime or release-gate PASS.
+
 ## Document Hierarchy
 
 | Dokument | Zweck | Rolle |
