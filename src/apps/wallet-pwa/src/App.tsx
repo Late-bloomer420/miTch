@@ -33,6 +33,7 @@ import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
 import {
   appendConsentReceiptHistory,
+  clearConsentReceiptHistory,
   loadConsentReceiptHistory,
 } from './consent-manager/receipt-store';
 import { GuidedDemoMode, type DemoStep } from './components/GuidedDemoMode';
@@ -495,7 +496,7 @@ function WalletApp() {
     const confirmed =
       typeof window !== 'undefined' && typeof window.confirm === 'function'
         ? window.confirm(
-            'Reset this wallet?\n\nThis permanently clears all stored credentials and unlinks the device passkey from AskMI. You will start over as a new device. This cannot be undone.'
+            'Reset this wallet?\n\nThis permanently clears all stored credentials, holder keys, consent receipts and this session\'s activity log, and unlinks the device passkey from AskMI. The passkey itself stays in your device\'s password manager until you remove it there. You will start over as a new device. This cannot be undone.'
           )
         : true;
     if (!confirmed) return;
@@ -504,8 +505,19 @@ function WalletApp() {
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
       await walletRef.current.resetWallet();
       await WebAuthnService.clearRegistration();
+      // #357: identity-bound UI and session state must not carry over to the next identity.
+      clearConsentReceiptHistory();
+      setConsentReceiptHistory([]);
+      setLastConsentReceipt(null);
+      setCurrentRequest(null);
+      setIncomingOID4VP(null);
+      setPrivacyConsent(null);
+      setReputationReports([]);
       setCredentials([]);
       setEvaluationResult(null);
+      setFlashAllow(false);
+      setLogs([]);
+      addLog('♻️ Wallet reset. Previous identity data cleared.', 'warning');
       setStatus('LOCKED');
       await bootstrapRef.current();
     } catch (e) {

@@ -54,7 +54,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb } from '../utils/crypto-db';
+import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deleteAllKeys as deleteAllHolderKeysDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
 import type { TrackingPoint } from './PrivacyAuditService';
@@ -2363,8 +2363,25 @@ export class WalletService {
    * The device passkey/identity meta is cleared separately at the UI layer
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
    */
+  /**
+   * Erase this wallet's identity-bound local state (#357): the encrypted wallet
+   * database, every stored holder private key, and the in-memory audit trail.
+   * Every step is attempted; if any fails, an aggregated error is thrown so the
+   * UI reports an incomplete reset instead of a false success.
+   */
   async resetWallet(): Promise<void> {
-    await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+    const failures: unknown[] = [];
+    try {
+      await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+    } catch (err) {
+      failures.push(err);
+    }
+    try {
+      await deleteAllHolderKeysDb();
+    } catch (err) {
+      failures.push(err);
+    }
+    this.auditLog = new AuditLog('user-wallet-001');
     this.storage = null;
     this.policyEngine = null;
     this.policyManifest = null;
@@ -2373,6 +2390,9 @@ export class WalletService {
     this.holderKeys.clear();
     this.initPromise = null;
     this.initialized = false;
+    if (failures.length > 0) {
+      throw new AggregateError(failures, 'Wallet reset incomplete');
+    }
   }
 
   /**

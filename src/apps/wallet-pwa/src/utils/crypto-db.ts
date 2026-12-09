@@ -118,6 +118,24 @@ export async function deletePoolKeys(poolId: string): Promise<void> {
   });
 }
 
+/**
+ * Shred every stored holder key (wallet reset, #357). Clears the object store
+ * instead of deleting the database so an open connection cannot block the reset.
+ * No-op where IndexedDB is unavailable. Rejects if the clear transaction fails,
+ * so the caller can report an incomplete reset instead of claiming success.
+ */
+export async function deleteAllKeys(): Promise<void> {
+  if (!idbAvailable()) return;
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 /** Test-only: close + drop the cached connection so a fresh `deleteDatabase` is not blocked. */
 export function __resetConnectionForTests(): void {
   openDbInstance?.close();
