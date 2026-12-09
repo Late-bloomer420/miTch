@@ -4,6 +4,7 @@ import { buildSDJWTPresentation, SCENARIO_VCT } from '@askmi/oid4vp';
 import { trustListResolver } from '@askmi/shared-crypto';
 import { ASKMI_DEMO } from '@askmi/shared-types';
 import { app, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList, TEST_STATUS_LIST_URI } from './helpers/signed-status-list';
 
 describe('OID4VP authorization ownership', () => {
   let issuer: CryptoKeyPair;
@@ -31,6 +32,7 @@ describe('OID4VP authorization ownership', () => {
       })
     );
     trustListResolver.clearCache();
+    await stubSignedStatusList(issuer, ASKMI_DEMO.issuerUri);
   });
   beforeEach(async () => {
     setIssuerKeyResolver(async () => issuer.publicKey);
@@ -54,7 +56,8 @@ describe('OID4VP authorization ownership', () => {
       claims: { age: 24 },
       vct: SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
-      revoked: false,
+      statusIdx: 0,
+      statusListUri: TEST_STATUS_LIST_URI,
     });
     return {
       vp_token: built.vpTokenString,

@@ -40,6 +40,20 @@ describe('issuer-mock /credential issues vc+sd-jwt', () => {
   });
 });
 
+describe('#293: issued credentials carry a status claim', () => {
+  it('embeds status.status_list pointing at the served status list', async () => {
+    await ready;
+    const { pub } = await holderJwk();
+    const res = await request(app)
+      .post('/credential')
+      .send({ proof: { jwk: pub }, credential_definition: { type: ['AgeCredential'] } });
+    expect(res.status).toBe(200);
+    const payload = JSON.parse(Buffer.from(res.body.credential.split('~')[0].split('.')[1], 'base64url').toString());
+    expect(payload.status?.status_list?.idx).toBe(0);
+    expect(payload.status?.status_list?.uri).toMatch(/\/status-list\/1$/);
+  });
+});
+
 describe('API-01.4: issuer identifier matches the verifier default', () => {
   it('signs with ASKMI_DEMO.issuerUri, which the bundled trust list lists', async () => {
     await ready;
