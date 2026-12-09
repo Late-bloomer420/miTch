@@ -104,6 +104,15 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onExpo
                             <span title={entry.action}>{getActionIcon(entry.action)}</span>
                             <div className="compliance-dashboard__log-copy">
                                 <div className="compliance-dashboard__log-action">{entry.action.replace(/_/g, ' ')}</div>
+                                {/* #245: a heuristic guess is signed like any entry, but it is not a detection. */}
+                                {entry.metadata?.heuristic === true && (
+                                    <div
+                                        className="compliance-dashboard__log-heuristic"
+                                        title="Heuristic guess, not an observed access"
+                                    >
+                                        {`HEURISTIC · ${typeof entry.metadata.confidence === 'number' ? `${entry.metadata.confidence}%` : '?'}`}
+                                    </div>
+                                )}
                                 <div className="compliance-dashboard__log-meta">
                                     {entry.subjectId ? `Subject: ${entry.subjectId.substring(0, 12)}...` : 'System Operation'}
                                 </div>

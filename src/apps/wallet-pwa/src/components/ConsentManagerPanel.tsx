@@ -227,10 +227,16 @@ export function ConsentManagerPanel({
             {model.identityAccesses.map((signal, index) => (
               <span
                 key={`${signal.actor_label}-${index}`}
-                className="consent-manager-panel__chip consent-manager-panel__chip--signal"
-                title={`${signal.access_type} · ${signal.linkability}`}
+                className={`consent-manager-panel__chip consent-manager-panel__chip--signal${
+                  signal.heuristic === true ? ' consent-manager-panel__chip--heuristic' : ''
+                }`}
+                title={
+                  signal.heuristic === true
+                    ? `${signal.access_type} · ${signal.linkability} · heuristic guess, confidence ${signal.confidence ?? '?'}% (not observed)`
+                    : `${signal.access_type} · ${signal.linkability}`
+                }
               >
-                {signal.actor_label}
+                {signal.heuristic === true ? `${signal.actor_label} · heuristic` : signal.actor_label}
               </span>
             ))}
           </div>

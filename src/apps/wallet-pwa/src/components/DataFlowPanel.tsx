@@ -85,6 +85,15 @@ const TransactionCard: React.FC<{
 }> = ({ txn, expanded, onToggle, onAction }) => {
   const timeStr = new Date(txn.startedAt).toLocaleString();
   const summary = useMemo(() => summarizeTransaction(txn), [txn]);
+  // #245: heuristic guesses stay distinguishable from observed identifier accesses.
+  const heuristicCount = txn.identityAccesses.filter(a => a.heuristic === true).length;
+  const observedCount = txn.identityAccessCount - heuristicCount;
+  const identityBadge =
+    heuristicCount === 0
+      ? `${txn.identityAccessCount} Identifier`
+      : heuristicCount === txn.identityAccessCount
+        ? `${txn.identityAccessCount} Identifier (Heuristik)`
+        : `${txn.identityAccessCount} Identifier (${heuristicCount} Heuristik)`;
 
   const hasErasureEndpoint = txn.events.some(e => e.action === 'VP_SENT' && e.metadata?.erasure_endpoint);
 
@@ -97,8 +106,15 @@ const TransactionCard: React.FC<{
         </div>
         <div className="dataflow-card__status">
           {txn.identityAccessCount > 0 && (
-            <span className="dataflow-card__identity" title="Identifier-Zugriffe sichtbar gemacht">
-              {txn.identityAccessCount} Identifier
+            <span
+              className="dataflow-card__identity"
+              title={
+                heuristicCount > 0
+                  ? 'Enthält vermutete Zugriffe aus einer Heuristik, nicht beobachtet'
+                  : 'Identifier-Zugriffe sichtbar gemacht'
+              }
+            >
+              {identityBadge}
             </span>
           )}
           {txn.lifecycle.fullyShredded ? (
@@ -140,9 +156,17 @@ const TransactionCard: React.FC<{
               sensitivity={txn.claimSensitivity?.[claim]}
             />
           ))}
-        {txn.identityAccessCount > 0 && (
+        {observedCount > 0 && (
           <span className="dataflow-card__tag dataflow-card__tag--identity">
             Identifier sichtbar gemacht
+          </span>
+        )}
+        {heuristicCount > 0 && (
+          <span
+            className="dataflow-card__tag dataflow-card__tag--identity dataflow-card__tag--heuristic"
+            title="Geschätzt (Heuristik), kein beobachteter Zugriff"
+          >
+            Identifier vermutet (Heuristik)
           </span>
         )}
         {txn.claimsShared.length === 0 && txn.provenClaims.length === 0 && (

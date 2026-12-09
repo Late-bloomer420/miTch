@@ -20,7 +20,11 @@ const LABEL_MAP: Record<AuditEventType, { label: string; category: DataFlowEvent
 
 export function eventLabel(
   action: AuditEventType,
-  _metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>
 ): { label: string; category: DataFlowEvent['category'] } {
+  // #245: a heuristic guess must not read as an observed detection.
+  if (action === 'IDENTITY_ACCESS_DETECTED' && metadata?.heuristic === true) {
+    return { label: 'Identifier-Zugriff vermutet (Heuristik)', category: 'identity' };
+  }
   return LABEL_MAP[action] ?? { label: action, category: 'policy' };
 }

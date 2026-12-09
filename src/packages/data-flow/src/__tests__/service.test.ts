@@ -448,6 +448,38 @@ describe('DataFlowService', () => {
     expect(result.label).toBe('Identifier-Zugriff erkannt');
     expect(result.category).toBe('identity');
   });
+
+  it('#245: labels a heuristic IDENTITY_ACCESS_DETECTED entry as a guess, not a detection', () => {
+    const result = eventLabel('IDENTITY_ACCESS_DETECTED', { heuristic: true, confidence: 85 });
+    expect(result.label).toBe('Identifier-Zugriff vermutet (Heuristik)');
+    expect(result.category).toBe('identity');
+  });
+
+  it('#245: keeps the heuristic marker and confidence on identity accesses and in the timeline', () => {
+    const entries = [
+      makeEntry({
+        action: 'IDENTITY_ACCESS_DETECTED',
+        metadata: {
+          decision_id: DEC_ID,
+          access_type: 'browser_api',
+          surface: 'navigator.userAgent',
+          actor_label: 'Windows Telemetry',
+          field_class: 'fingerprint',
+          persistence: 'cloud',
+          linkability: 'cross_context',
+          severity: 'warning',
+          blocked: false,
+          source: 'privacy_audit_service',
+          heuristic: true,
+          confidence: 85,
+        },
+      }),
+    ];
+
+    const txns = service.buildTransactions(entries);
+    expect(txns[0].identityAccesses[0]).toMatchObject({ heuristic: true, confidence: 85 });
+    expect(txns[0].events[0].label).toBe('Identifier-Zugriff vermutet (Heuristik)');
+  });
 });
 
 describe('eventLabel', () => {

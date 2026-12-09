@@ -141,6 +141,38 @@ describe('DataFlowPanel', () => {
     expect(screen.getByText('Identifier-Zugriff erkannt')).toBeInTheDocument();
   });
 
+  it('#245: labels heuristic identity accesses as guesses, not detections', () => {
+    const entries = [
+      makeEntry({
+        action: 'IDENTITY_ACCESS_DETECTED',
+        timestamp: '2026-03-15T10:00:00Z',
+        metadata: {
+          decision_id: DEC_ID,
+          access_type: 'browser_api',
+          surface: 'navigator.userAgent',
+          actor_label: 'Windows Telemetry',
+          field_class: 'fingerprint',
+          persistence: 'cloud',
+          linkability: 'cross_context',
+          severity: 'warning',
+          blocked: false,
+          source: 'privacy_audit_service',
+          heuristic: true,
+          confidence: 85,
+        },
+      }),
+    ];
+
+    render(<DataFlowPanel entries={entries} />);
+    expect(screen.getByText('1 Identifier (Heuristik)')).toBeInTheDocument();
+    expect(screen.getByText('Identifier vermutet (Heuristik)')).toBeInTheDocument();
+    expect(screen.queryByText('Identifier sichtbar gemacht')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Unbekannter Verifier'));
+    expect(screen.getByText('Identifier-Zugriff vermutet (Heuristik)')).toBeInTheDocument();
+    expect(screen.queryByText('Identifier-Zugriff erkannt')).not.toBeInTheDocument();
+  });
+
   it('shows summary points for ZKP transaction', () => {
     // buildTypicalEntries has usedZKP: true, provenClaims: ['age >= 18'],
     // fullyShredded: true → should show summary

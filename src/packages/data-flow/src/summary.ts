@@ -54,12 +54,22 @@ export function summarizeTransaction(txn: DataFlowTransaction): TransactionSumma
     points.push('Keine Rohdaten geteilt');
   }
 
-  if (txn.identityAccessCount > 0) {
-    if (txn.identityAccessCount === 1) {
-      points.push('1 Identifier-Zugriff sichtbar gemacht');
-    } else {
-      points.push(`${txn.identityAccessCount} Identifier-Zugriffe sichtbar gemacht`);
-    }
+  // #245: heuristic guesses are counted and worded separately from observed accesses.
+  const heuristicAccesses = (txn.identityAccesses ?? []).filter((a) => a.heuristic === true).length;
+  const observedAccesses = txn.identityAccessCount - heuristicAccesses;
+  if (observedAccesses > 0) {
+    points.push(
+      observedAccesses === 1
+        ? '1 Identifier-Zugriff sichtbar gemacht'
+        : `${observedAccesses} Identifier-Zugriffe sichtbar gemacht`
+    );
+  }
+  if (heuristicAccesses > 0) {
+    points.push(
+      heuristicAccesses === 1
+        ? '1 Identifier-Zugriff vermutet (Heuristik)'
+        : `${heuristicAccesses} Identifier-Zugriffe vermutet (Heuristik)`
+    );
   }
 
   // Single-use credential (Proof-Randomization U-12) — factual, no multi-show claim.

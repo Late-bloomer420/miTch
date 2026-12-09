@@ -13,6 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { ConsentManagerPanel } from '../components/ConsentManagerPanel';
 import type { StoredConsentReceiptEntry } from '../consent-manager/receipt-store';
 import type { ConsentReceipt } from '@askmi/oid4vp';
+import type { AuditLogEntry } from '@askmi/shared-types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -153,3 +154,57 @@ describe('ConsentManagerPanel — Actions', () => {
     expect(onOpenDataFlow).toHaveBeenCalledOnce();
   });
 });
+
+// ── #245: heuristic identity signals ─────────────────────────────────────────
+
+describe('ConsentManagerPanel — #245 heuristic identity signals', () => {
+  function identityEntry(extra: Record<string, unknown>, actor: string): AuditLogEntry {
+    return {
+      id: crypto.randomUUID(),
+      timestamp: '2026-03-15T10:00:00Z',
+      previousHash: '0'.repeat(64),
+      currentHash: 'a'.repeat(64),
+      action: 'IDENTITY_ACCESS_DETECTED',
+      metadata: {
+        decision_id: 'decision-abc-001',
+        access_type: 'browser_api',
+        surface: 'navigator.userAgent',
+        actor_label: actor,
+        field_class: 'fingerprint',
+        persistence: 'cloud',
+        linkability: 'cross_context',
+        severity: 'warning',
+        blocked: false,
+        source: 'privacy_audit_service',
+        ...extra,
+      },
+    };
+  }
+
+  function renderWithEntries(auditEntries: AuditLogEntry[]) {
+    return render(
+      <ConsentManagerPanel
+        request={null}
+        result={null}
+        auditEntries={auditEntries}
+        privacyConsent={null}
+        consentReceipt={null}
+        receiptHistory={[]}
+        onOpenDataFlow={vi.fn()}
+      />,
+    );
+  }
+
+  it('marks a heuristic signal as heuristic and shows its confidence', () => {
+    renderWithEntries([identityEntry({ heuristic: true, confidence: 85 }, 'Windows Telemetry')]);
+    const chip = screen.getByText('Windows Telemetry · heuristic');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('heuristic guess, confidence 85%'));
+  });
+
+  it('leaves an observed signal unmarked', () => {
+    renderWithEntries([identityEntry({}, 'Google Chrome')]);
+    const chip = screen.getByText('Google Chrome');
+    expect(chip.getAttribute('title')).not.toContain('heuristic');
+  });
+});
+
