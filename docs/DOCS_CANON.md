@@ -38,6 +38,14 @@ This file defines the authoritative document per topic area and serves as naviga
 
 For every material implementation change, update the affected canonical documentation and link it from the PR. Keep explanations proportional to risk and scope; routine fixes need no new standalone document or ADR.
 
+| Tier | Applies to (examples) | Minimum documentation |
+|---|---|---|
+| Routine | typo, dependency patch within the same major, bug fix that adds no new data flow, storage, trust boundary or failure mode | PR description and a regression test where behavior changed |
+| Material | new or changed data flow, storage, retention or deletion; new dependency or reused third-party code; changed API or error behavior | all points below, in the affected canonical document and the PR; a dated `docs/qa/` record when evidence is claimed |
+| Critical | cryptography, keys, trust decisions, authentication/authorization, unlinkability claims, exceptions to fail-closed (e.g. break-glass) | everything for Material, plus an ADR, a threat-model entry (ADR-009) and negative/failure-path tests before code lands |
+
+When in doubt, use the higher tier.
+
 - **Purpose and implementation:** explain the problem, component responsibility, relevant call/data flow, interfaces, inputs, outputs, side effects, and failure behavior. Use precise code links and explain non-obvious invariants in comments rather than restating syntax.
 - **Design rationale:** explain significant trade-offs and rejected alternatives; use the existing ADR conventions for architectural decisions. Distinguish the intended design from actual implemented behavior.
 - **Technology and provenance:** for new or changed third-party dependencies, copied/adapted code, datasets and standards, record the upstream source and version/revision, applicable license and notices, intended-use restrictions, and update/ownership strategy where relevant. Distinguish project-authored code from reuse. Do not copy or integrate material until its intended-use rights are resolved. Use existing manifests/lockfiles and license records as canonical sources rather than duplicating inventories.
