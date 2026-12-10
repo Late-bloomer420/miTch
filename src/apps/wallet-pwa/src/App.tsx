@@ -32,6 +32,7 @@ import { ConsentManagerPanel } from './components/ConsentManagerPanel';
 import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
 import { downloadJson } from './utils/download-json';
+import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
   appendConsentReceiptHistory,
   clearConsentReceiptHistory,
@@ -493,38 +494,20 @@ function WalletApp() {
   // Explicit, user-initiated reset — the only sanctioned way to wipe the wallet.
   // Clears the encrypted vault AND the device passkey/identity meta, then re-runs
   // bootstrap so the device starts fresh (first-run enrollment).
-  const handleResetWallet = async () => {
-    const confirmed =
-      typeof window !== 'undefined' && typeof window.confirm === 'function'
-        ? window.confirm(
-            'Reset this wallet?\n\nThis permanently clears all stored credentials, holder keys, consent receipts and this session\'s activity log, and unlinks the device passkey from AskMI. The passkey itself stays in your device\'s password manager until you remove it there. You will start over as a new device. This cannot be undone.'
-          )
-        : true;
-    if (!confirmed) return;
-    // #357 owner decision: the signed audit history belongs to the user. Offer a local copy before
-    // it is discarded with the identity. If the user asked for a copy and it fails, do not reset.
-    const hasAuditHistory = walletRef.current.getRecentAuditLogs(1).length > 0;
-    if (
-      hasAuditHistory &&
-      typeof window !== 'undefined' &&
-      typeof window.confirm === 'function' &&
-      window.confirm(
-        'Download your signed audit report before resetting?\n\nOK saves a copy on this device. Cancel resets without a copy.'
-      )
-    ) {
-      try {
-        const report = await walletRef.current.exportAuditReport();
-        const ts = new Date().toISOString().replace(/[:.]/g, '-');
-        downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
-        addLog('📄 Signed audit report saved before reset.', 'info');
-      } catch (e) {
-        addLog(
-          `❌ Audit export failed, reset not started: ${e instanceof Error ? e.message : String(e)}`,
-          'error'
-        );
-        return;
-      }
-    }
+  // #357 (owner review on #359): the reset is decided in ResetWalletDialog. Exporting the signed
+  // audit report never starts the reset, because a browser cannot confirm the file was saved.
+  const [resetDialog, setResetDialog] = useState<{ hasAuditHistory: boolean } | null>(null);
+  const handleResetWallet = () => {
+    setResetDialog({ hasAuditHistory: walletRef.current.getRecentAuditLogs(1).length > 0 });
+  };
+  const handleExportBeforeReset = async () => {
+    const report = await walletRef.current.exportAuditReport();
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
+    addLog('📄 Audit report download started. Reset waits for your confirmation.', 'info');
+  };
+  const performResetWallet = async () => {
+    setResetDialog(null);
     try {
       setStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
@@ -2253,6 +2236,15 @@ function WalletApp() {
           wallet={walletRef.current}
           onComplete={() => setShowProximityPreview(false)}
           onCancel={() => setShowProximityPreview(false)}
+        />
+      )}
+
+      {resetDialog && (
+        <ResetWalletDialog
+          hasAuditHistory={resetDialog.hasAuditHistory}
+          onExport={handleExportBeforeReset}
+          onReset={performResetWallet}
+          onCancel={() => setResetDialog(null)}
         />
       )}
 

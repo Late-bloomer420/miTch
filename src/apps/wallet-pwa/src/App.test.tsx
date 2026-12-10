@@ -425,13 +425,13 @@ describe('G-03 — Wallet App', () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
     webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<App />);
 
     await screen.findByText('Wallet Locked');
     expect(walletServiceMockState.initialize).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' }));
 
     await waitFor(() => {
       expect(walletServiceMockState.initialize).toHaveBeenCalledTimes(2);
@@ -479,12 +479,12 @@ describe('G-03 — Wallet App', () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
     webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true); // returning → locked screen
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     render(<App />);
 
     await screen.findByText('Wallet Locked');
-    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' }));
 
     await waitFor(() => {
       expect(walletServiceMockState.resetWallet).toHaveBeenCalledOnce();
@@ -496,15 +496,43 @@ describe('G-03 — Wallet App', () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
     webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
 
     render(<App />);
 
     await screen.findByText('Wallet Locked');
-    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     expect(walletServiceMockState.resetWallet).not.toHaveBeenCalled();
     expect(webAuthnServiceMock.clearRegistration).not.toHaveBeenCalled();
+  });
+
+  it('#357: exporting the audit report before reset never starts the reset', async () => {
+    const webAuthnServiceMock = vi.mocked(WebAuthnService);
+    webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
+    webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
+    walletServiceMockState.getRecentAuditLogs.mockReturnValue([
+      { id: 'e1', timestamp: '2026-12-10T10:00:00Z', action: 'POLICY_EVALUATED', previousHash: '0', currentHash: '1' },
+    ]);
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    render(<App />);
+
+    await screen.findByText('Wallet Locked');
+    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Export signed audit report' }));
+
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('Download started');
+    expect(walletServiceMockState.exportAuditReport).toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(walletServiceMockState.resetWallet).not.toHaveBeenCalled();
+    expect(webAuthnServiceMock.clearRegistration).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'File checked – reset now' }));
+    await waitFor(() => expect(walletServiceMockState.resetWallet).toHaveBeenCalledOnce());
   });
 
   it('renders the primary action button on the Requests page', async () => {

@@ -99,3 +99,26 @@ Owner decision 2026-12-09: before the old identity's audit trail is discarded, t
 | 17 | Export declined (OK on reset, Cancel on export) | no file; reset completes, holder keys 0, receipts 0, identity B's audit view empty | **PASS** |
 | 18 | Export fails | reset not started | **NOT TESTED** in the browser; read from source |
 | 19 | wallet-pwa suite after this change | 27 files, 313 tests passed; `tsc --noEmit` clean | PASS |
+
+## 10. Addendum 2026-12-10 — export never starts the reset (owner review on #359)
+
+**Finding (owner review of `18cc582`).** `downloadJson()` only starts the browser download and returns. The §9 flow then logged "saved" and started the reset. A download that is blocked or cancelled afterwards would have lost the audit history without the copy the user asked for. §9 case 18 had not covered this.
+
+**Change.** The two `window.confirm` dialogs are replaced by `components/ResetWalletDialog.tsx`:
+- **Export signed audit report** starts the download and only reports "Download started. The wallet cannot confirm that the file was saved…". It never deletes anything.
+- After an export: **File checked – reset now**, **Export again**, **Reset without export**, **Cancel**.
+- Only **File checked – reset now** and the explicit **Reset without export** delete. Without audit history there is no export step, only **Reset wallet** and **Cancel**.
+- The dialog text states that the export is an optional copy of the history, not a backup, and cannot restore the wallet.
+
+**Browser acceptance (2026-12-10, same runtime as §1, synthetic data, Playwright `download.cancel()` for the blocked download):**
+
+| # | Case | Result | Verdict |
+|---|---|---|---|
+| 20 | Export, download cancelled | status "Download started…"; no reset: receipts present, 5 holder keys, 12 credentials, passkey 1, no enrollment screen; "Export again" offered | **PASS** |
+| 21 | Export again, saved | file read before any reset: 8069 bytes, contains identity A's `POLICY_EVALUATED`, the liquor-store verifier and the report signature; wallet still unchanged | **PASS** |
+| 22 | "File checked – reset now" | reset runs: receipts 0, holder keys 0, credentials 12 → 7 (fresh demo seed), enrollment screen; identity B's audit export 604 bytes without A's entries, consent export empty | **PASS** |
+| 23 | Cancel | dialog closed; receipts, 5 holder keys, 12 credentials and A's audit export (8069 bytes) unchanged | **PASS** |
+| 24 | "Reset without export" | reset runs without a download: receipts 0, holder keys 0, enrollment screen | **PASS** |
+| 25 | Unit / component | `ResetWalletDialog.test.tsx` (7 cases incl. failed export → nothing deleted, export still available), App test for export-without-reset, the three existing App reset tests moved to the dialog; wallet-pwa 29 files, 331 tests passed; `tsc --noEmit` clean | **PASS** |
+
+§9 case 18 ("export fails → reset not started") is now covered by the component test; in the browser, a cancelled download (case 20) is the realistic form of it.
