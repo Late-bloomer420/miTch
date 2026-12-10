@@ -31,8 +31,11 @@ import { ConsentModal } from './components/ConsentModal';
 import { ConsentManagerPanel } from './components/ConsentManagerPanel';
 import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
+import { downloadJson } from './utils/download-json';
+import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
   appendConsentReceiptHistory,
+  clearConsentReceiptHistory,
   loadConsentReceiptHistory,
 } from './consent-manager/receipt-store';
 import { GuidedDemoMode, type DemoStep } from './components/GuidedDemoMode';
@@ -491,21 +494,38 @@ function WalletApp() {
   // Explicit, user-initiated reset — the only sanctioned way to wipe the wallet.
   // Clears the encrypted vault AND the device passkey/identity meta, then re-runs
   // bootstrap so the device starts fresh (first-run enrollment).
-  const handleResetWallet = async () => {
-    const confirmed =
-      typeof window !== 'undefined' && typeof window.confirm === 'function'
-        ? window.confirm(
-            'Reset this wallet?\n\nThis permanently clears all stored credentials and unlinks the device passkey from AskMI. You will start over as a new device. This cannot be undone.'
-          )
-        : true;
-    if (!confirmed) return;
+  // #357 (owner review on #359): the reset is decided in ResetWalletDialog. Exporting the signed
+  // audit report never starts the reset, because a browser cannot confirm the file was saved.
+  const [resetDialog, setResetDialog] = useState<{ hasAuditHistory: boolean } | null>(null);
+  const handleResetWallet = () => {
+    setResetDialog({ hasAuditHistory: walletRef.current.getRecentAuditLogs(1).length > 0 });
+  };
+  const handleExportBeforeReset = async () => {
+    const report = await walletRef.current.exportAuditReport();
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
+    addLog('📄 Audit report download started. Reset waits for your confirmation.', 'info');
+  };
+  const performResetWallet = async () => {
+    setResetDialog(null);
     try {
       setStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
       await walletRef.current.resetWallet();
       await WebAuthnService.clearRegistration();
+      // #357: identity-bound UI and session state must not carry over to the next identity.
+      clearConsentReceiptHistory();
+      setConsentReceiptHistory([]);
+      setLastConsentReceipt(null);
+      setCurrentRequest(null);
+      setIncomingOID4VP(null);
+      setPrivacyConsent(null);
+      setReputationReports([]);
       setCredentials([]);
       setEvaluationResult(null);
+      setFlashAllow(false);
+      setLogs([]);
+      addLog('♻️ Wallet reset. Previous identity data cleared.', 'warning');
       setStatus('LOCKED');
       await bootstrapRef.current();
     } catch (e) {
@@ -2216,6 +2236,15 @@ function WalletApp() {
           wallet={walletRef.current}
           onComplete={() => setShowProximityPreview(false)}
           onCancel={() => setShowProximityPreview(false)}
+        />
+      )}
+
+      {resetDialog && (
+        <ResetWalletDialog
+          hasAuditHistory={resetDialog.hasAuditHistory}
+          onExport={handleExportBeforeReset}
+          onReset={performResetWallet}
+          onCancel={() => setResetDialog(null)}
         />
       )}
 

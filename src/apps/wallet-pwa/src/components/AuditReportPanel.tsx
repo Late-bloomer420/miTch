@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { AuditLogExport, AuditLogEntry, L2AnchorReceipt } from "@askmi/shared-types";
+import { downloadJson } from "../utils/download-json";
 import { identityEvidence } from "@askmi/data-flow";
 
 interface ComplianceDashboardProps {
@@ -49,15 +50,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onExpo
             const ts = new Date().toISOString().replace(/[:.]/g, "-");
             const filename = `mitch-compliance-report-${ts}.json`;
 
-            const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            downloadJson(report, filename);
 
             setStatus(report.chainIntegrity.valid
                 ? "✅ Chain Integrity Verified"
