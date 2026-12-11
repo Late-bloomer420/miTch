@@ -11,7 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
-- docs: documentation index by kind — tutorials, how-to guides, reference, explanation, project records — with known overlaps (#363) ([#PR](https://github.com/Late-bloomer420/miTch/pull/PR))
+- docs: documentation index by kind — tutorials, how-to guides, reference, explanation, project records — with known overlaps (#363) ([#368](https://github.com/Late-bloomer420/miTch/pull/368))
 - docs: READMEs for the 24 packages and apps without one, plus a package index in `docs/reference/` (#363) ([#366](https://github.com/Late-bloomer420/miTch/pull/366))
 - docs(reference): capability catalog for the core paths — what code exists, where, and what to reuse (#363) ([#364](https://github.com/Late-bloomer420/miTch/pull/364))
 - fix(wallet-pwa): persist heuristic marker + confidence on audit-log identity events and label them as heuristic in DataFlow, Consent Manager and audit feed ([#344](https://github.com/Late-bloomer420/miTch/pull/344)) — evidence: [`HEURISTIC_AUDIT_MARKER_2026-12-01.md`](docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md)
