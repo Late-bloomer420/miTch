@@ -825,6 +825,20 @@ describe('G-03 — Wallet App', () => {
     }
   );
 
+  it('drops the evaluation error once another request starts, so it cannot go stale', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    walletServiceMockState.evaluateRequest.mockRejectedValueOnce(new Error('signing unavailable'));
+    render(<App />);
+    await openWalletPage('Requests');
+
+    fireEvent.click(document.getElementById('btn-doctor-login')!);
+    await screen.findByRole('alert');
+
+    fireEvent.click(document.getElementById('btn-liquor-store')!);
+
+    await waitFor(() => expect(screen.queryByText(/could not be evaluated/i)).toBeNull());
+  });
+
   it('frames requested, allowed and sent evidence as one disclosure trace section', async () => {
     render(<App />);
     await openWalletPage('Trace');

@@ -156,6 +156,10 @@ function WalletApp() {
 
   const [status, setStatus] = useState<WalletStatus>('LOCKED');
   const [requestError, setRequestError] = useState<string | null>(null);
+  // The notice belongs to the request that failed: drop it once any other request is under way.
+  useEffect(() => {
+    if (status !== 'IDLE') setRequestError(null);
+  }, [status]);
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
