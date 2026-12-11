@@ -65,6 +65,13 @@ console.log(report);
 
 ## 🚀 Quick Start
 
+Phase-0 audit events use numeric Unix milliseconds. Supply a valid timestamp when appending an event.
+Zero means the event occurred at the Unix epoch. Both local log exporters use JSON `null` for
+unavailable timestamps, including the first and last times of an empty log. The sequence-based
+reader also returns `timestamp: null` on its encrypted-entry placeholder after key loss.
+The compliance report wrapping this data uses `format_version: "2.0.0"`. Consumers should check
+for null before formatting a date. Older reports that used zero as a placeholder can be ambiguous.
+
 ### 1. Initialize Wallet
 
 ```typescript

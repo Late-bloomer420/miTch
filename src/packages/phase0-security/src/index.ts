@@ -13,6 +13,8 @@
 
 // ============================= LocalAuditLog =============================
 
+import { auditTimestampOrNull } from './audit-timestamp.js';
+
 export interface AuditEvent {
     type:
     | 'CREDENTIAL_ISSUED'
@@ -37,12 +39,12 @@ interface AuditEntry {
 }
 
 interface ExportedLog {
-    entries: AuditEvent[];
+    entries: (Omit<AuditEvent, 'timestamp'> & { timestamp: number | null })[];
     integrityProof: {
         rootHash: string;
         totalEntries: number;
-        firstTimestamp: number;
-        lastTimestamp: number;
+        firstTimestamp: number | null;
+        lastTimestamp: number | null;
     };
 }
 
@@ -84,8 +86,9 @@ export class LocalAuditLog {
             throw new Error('Audit-log not initialized');
         }
 
-        if (!event.timestamp) {
-            event.timestamp = Date.now();
+        const timestamp = auditTimestampOrNull(event.timestamp);
+        if (timestamp === null) {
+            throw new RangeError('Invalid audit event timestamp');
         }
 
         const eventJson = JSON.stringify(event);
@@ -104,7 +107,7 @@ export class LocalAuditLog {
 
         const entry: AuditEntry = {
             id: newHash,
-            timestamp: event.timestamp,
+            timestamp,
             type: event.type,
             encrypted_data: ciphertext,
             iv: iv,
@@ -124,7 +127,7 @@ export class LocalAuditLog {
         this.currentHash = newHash;
 
         console.info(
-            `[Audit] Logged: ${event.type} at ${new Date(event.timestamp).toISOString()} ` +
+            `[Audit] Logged: ${event.type} at ${new Date(timestamp).toISOString()} ` +
             `(hash: ${newHash.slice(0, 8)}...)`
         );
     }
@@ -202,11 +205,11 @@ export class LocalAuditLog {
 
         entries.sort((a, b) => a.timestamp - b.timestamp);
 
-        const decryptedEvents: AuditEvent[] = [];
+        const decryptedEvents: ExportedLog['entries'] = [];
         for (const entry of entries) {
             const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: entry.iv as BufferSource }, this.encryptionKey, entry.encrypted_data);
             const event = JSON.parse(new TextDecoder().decode(decrypted));
-            decryptedEvents.push(event);
+            decryptedEvents.push({ ...event, timestamp: auditTimestampOrNull(event.timestamp) });
         }
 
         return {
@@ -214,8 +217,8 @@ export class LocalAuditLog {
             integrityProof: {
                 rootHash: this.currentHash,
                 totalEntries: entries.length,
-                firstTimestamp: entries[0]?.timestamp || 0,
-                lastTimestamp: entries[entries.length - 1]?.timestamp || 0
+                firstTimestamp: decryptedEvents[0]?.timestamp ?? null,
+                lastTimestamp: decryptedEvents[decryptedEvents.length - 1]?.timestamp ?? null
             }
         };
     }
@@ -509,7 +512,7 @@ export class EIDASComplianceChecker {
                 compliance_report: report,
                 audit_log_data: auditData,
                 exported_at: new Date().toISOString(),
-                format_version: '1.0.0'
+                format_version: '2.0.0'
             },
             null,
             2

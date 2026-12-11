@@ -455,6 +455,30 @@ describe('LocalAuditLog', () => {
         expect(exported.entries).toHaveLength(0);
         expect(exported.integrityProof.rootHash).toBe('GENESIS_HASH');
         expect(exported.integrityProof.totalEntries).toBe(0);
+        expect(exported.integrityProof.firstTimestamp).toBeNull();
+        expect(exported.integrityProof.lastTimestamp).toBeNull();
+    });
+
+    it('distinguishes a genuine epoch from an unreadable encrypted event on export', async () => {
+        await log.append({ timestamp: 0, action: 'KEY_GENERATED' });
+        expect(await log.exportForUser()).toMatchObject({
+            entries: [{ timestamp: 0 }],
+            integrityProof: { firstTimestamp: 0, lastTimestamp: 0 },
+        });
+
+        const readerWithoutOriginalKey = new LocalAuditLog();
+        const report = await readerWithoutOriginalKey.exportForUser();
+        expect(JSON.parse(JSON.stringify(report))).toMatchObject({
+            entries: [{ action: '[ENCRYPTED - KEY LOST]', timestamp: null }],
+            integrityProof: { totalEntries: 1, firstTimestamp: null, lastTimestamp: null },
+        });
+        expect((await readerWithoutOriginalKey.verifyIntegrity()).valid).toBe(false);
+    });
+
+    it('rejects a non-finite timestamp before JSON encoding', async () => {
+        await expect(log.append({ timestamp: NaN, action: 'KEY_GENERATED' }))
+            .rejects.toThrow('Invalid audit event timestamp');
+        expect(await log.getAllEntries()).toEqual([]);
     });
 
     it('deleteAll clears all entries', async () => {

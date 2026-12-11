@@ -61,19 +61,18 @@ describe('LocalAuditLog', () => {
       expect(count).toBe(3);
     });
 
-    it('auto-sets timestamp if missing', async () => {
-      const event: AuditEvent = {
-        type: 'KEY_GENERATED',
-        timestamp: 0, // falsy
-        details: { info: 'auto-time' },
-      };
+    it('preserves a real Unix epoch through encryption and export', async () => {
+      await log.append({ type: 'KEY_GENERATED', timestamp: 0, details: {} });
+      expect(await log.exportForUser()).toMatchObject({
+        entries: [{ timestamp: 0 }],
+        integrityProof: { firstTimestamp: 0, lastTimestamp: 0 },
+      });
+    });
 
-      const before = Date.now();
-      await log.append(event);
-      const exported = await log.exportForUser();
-      const entry = exported.entries[0];
-
-      expect(entry.timestamp).toBeGreaterThanOrEqual(before);
+    it.each([NaN, Infinity, 1e20])('rejects invalid time %s before persisting', async timestamp => {
+      await expect(log.append({ type: 'KEY_GENERATED', timestamp, details: {} }))
+        .rejects.toThrow('Invalid audit event timestamp');
+      expect(await log.getCount()).toBe(0);
     });
 
     it('throws if not initialized', async () => {
@@ -120,6 +119,8 @@ describe('LocalAuditLog', () => {
       const exported = await log.exportForUser();
       expect(exported.entries).toHaveLength(0);
       expect(exported.integrityProof.totalEntries).toBe(0);
+      expect(exported.integrityProof.firstTimestamp).toBeNull();
+      expect(exported.integrityProof.lastTimestamp).toBeNull();
       expect(exported.integrityProof.rootHash).toBe('0'.repeat(64));
     });
 
