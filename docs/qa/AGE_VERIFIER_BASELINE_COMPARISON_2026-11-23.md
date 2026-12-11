@@ -28,7 +28,7 @@ Consequence for #284: the measurements support "narrow + partner/reuse" for age 
 | Protocol | DC API (ISO 18013-7 Annex C); OpenID4VP 1.0 + DCQL fallback | OpenID4VP 1.0, DCQL, `haip` profile, DC API | Vendor SDK | Repository OID4VP subset; 1.0/DCQL parity unproven (API-07) |
 | Hosting | RP self-hosts; hosted instance "not a production service" | RP self-hosts; "not production" | SaaS | RP self-hosts; development software |
 | Licence | Verifier UI and issuer Apache-2.0; Android app EUPL-1.2; verifier backend not checked | Apache-2.0 | Proprietary | Repository licence |
-| Revocation | "Does not support revocation"; 3-month validity, single-use batches | Status list check, default on | Vendor-side | Signed status list required in live mode (API-05c fixed 2026-11-20); revocation without a `status` claim is not checked (#293) |
+| Revocation | "Does not support revocation"; 3-month validity, single-use batches | Status list check, default on | Vendor-side | Signed status list required in live mode (API-05c fixed 2026-11-20); on the base of this record, revocation without a `status` claim was not checked (#293). Fixed later by #342: such credentials now fail closed |
 | Price to RP | No fee stated | Hosting cost only | USD 0.10–1.89 per check (§4) | Not defined |
 
 ## 3. Measurements (this container, 2026-11-23)

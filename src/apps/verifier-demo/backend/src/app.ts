@@ -2,16 +2,16 @@ import express, { type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import cors from 'cors';
 import { VerifierSDK } from '@askmi/verifier-sdk';
-import { NonceStore } from './nonce-store';
-import { FixedWindowRateLimiter } from './rate-limiter';
-import { getRequesterId } from './requester-id';
+import { NonceStore } from './nonce-store.js';
+import { FixedWindowRateLimiter } from './rate-limiter.js';
+import { getRequesterId } from './requester-id.js';
 import {
   AGE_OVER_18_EXPLORATION,
   AGE_OVER_18_EXPLORATION_DEFINITION,
   matchActiveProfile,
   type ActiveProfileId,
-} from './active-profile';
-import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks';
+} from './active-profile.js';
+import { protectedHeaderKid, selectIssuerJwk } from './issuer-jwks.js';
 import { createAskMIConnect, InMemoryAskMIConnectSessionStore } from '@askmi/connect';
 import { askmiConnectExpressRouter } from '@askmi/connect/express';
 import {
@@ -415,7 +415,9 @@ app.post('/wallet-present', requireSession, async (req, res) => {
         claims,
         vct: SCENARIO_VCT[scenarioId] ?? ASKMI_SCENARIO_VCT['liquor-store'],
         issuerDid: ASKMI_DEMO.issuerUri,
-        revoked: scenarioId === 'revoked',
+        // #293: every simulated credential carries a status claim (idx 42 for
+        // the revoked scenario); the verifier fails closed without one.
+        statusIdx: scenarioId === 'revoked' ? 42 : 0,
         statusListUri: `${ISSUER_BASE_URL}/status-list/1`,
       }
     );

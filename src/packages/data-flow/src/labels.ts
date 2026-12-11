@@ -1,5 +1,6 @@
 import type { AuditEventType } from '@askmi/shared-types';
 import type { DataFlowEvent } from './types';
+import { identityEvidence } from './identity-evidence';
 
 const LABEL_MAP: Record<AuditEventType, { label: string; category: DataFlowEvent['category'] }> = {
   KEY_CREATED: { label: 'Sitzungsschlüssel erzeugt', category: 'key' },
@@ -20,7 +21,18 @@ const LABEL_MAP: Record<AuditEventType, { label: string; category: DataFlowEvent
 
 export function eventLabel(
   action: AuditEventType,
-  _metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>
 ): { label: string; category: DataFlowEvent['category'] } {
+  // #245: a heuristic guess must not read as an observed detection; an entry without
+  // any marker (recorded before #245) is shown as unverified, not as detected.
+  if (action === 'IDENTITY_ACCESS_DETECTED') {
+    const evidence = identityEvidence(metadata);
+    if (evidence === 'heuristic') {
+      return { label: 'Identifier-Zugriff vermutet (Heuristik)', category: 'identity' };
+    }
+    if (evidence === 'unverified') {
+      return { label: 'Identifier-Zugriff, Herkunft nicht verifiziert', category: 'identity' };
+    }
+  }
   return LABEL_MAP[action] ?? { label: action, category: 'policy' };
 }

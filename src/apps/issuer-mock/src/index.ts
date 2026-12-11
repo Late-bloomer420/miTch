@@ -10,7 +10,7 @@ import { buildMdocDocument, MDL_DOCTYPE, MDL_NAMESPACE, MDL_ELEMENTS } from '@as
 import type { ValidityInfo } from '@askmi/mdoc';
 import { ASKMI_DEMO, newCorrelationId } from '@askmi/shared-types';
 import type { CredentialResponse } from '@askmi/shared-types';
-import { assertValidBatch, issueAgeCredentialBatch } from './batch';
+import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
 
 export const app: Express = express();
 const allowedOrigins = new Set([
@@ -124,12 +124,12 @@ app.get('/status-list/1', async (req, res) => {
 
     const statusList = {
         '@context': ['https://www.w3.org/2018/credentials/v1'],
-        id: `http://localhost:${PORT}/status-list/1`,
+        id: `${ISSUER_BASE_URL}/status-list/1`,
         type: ['VerifiableCredential', 'StatusList2021Credential'],
         issuer: ISSUER_DID,
         issuanceDate: new Date().toISOString(),
         credentialSubject: {
-            id: `http://localhost:${PORT}/status-list/1#list`,
+            id: `${ISSUER_BASE_URL}/status-list/1#list`,
             type: 'StatusList2021',
             statusPurpose: 'revocation',
             encodedList: Buffer.from(bitstring).toString('base64'),
@@ -270,6 +270,11 @@ app.post('/credential', async (req, res) => {
                 vct: 'https://askmi.demo/vct/age-credential',
                 iat: Math.floor(Date.now() / 1000),
                 cnf,
+                // #293: every issued credential carries a status claim so the
+                // active verifier path can revocation-check it (fail closed).
+                status: {
+                    status_list: { idx: 0, uri: `${ISSUER_BASE_URL}/status-list/1` },
+                },
                 _sd,
             },
             issuerKeys.privateKey,
@@ -318,6 +323,12 @@ app.post('/credential/batch', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3005;
+
+// #293: base URL under which verifiers reach this issuer (status list). Must be the issuer's
+// public origin when issuer and verifier run on separate hosts/containers; a `localhost` URI
+// embedded in a credential resolves to the verifier itself there and every check fails closed.
+// Same variable and default as verifier-demo's ISSUER_BASE_URL.
+const ISSUER_BASE_URL = (process.env.ISSUER_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
 // Start server only when running directly (not during Vitest test execution).
 // Tests import `app` + `ready` directly and use supertest — no port binding needed.

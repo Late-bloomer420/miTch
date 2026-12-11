@@ -44,7 +44,7 @@ No public buyer evidence exists for either use case. G1 (11 Oct 2026) is open wi
 | Type | Statement | Source |
 |---|---|---|
 | Fact | The active verifier path returns `{ eligible }` to the application, but the verifier itself receives the numeric age. Profile C (`age_over_18`, a flat SD-JWT) fixes this, but it is non-official and no official wallet issues it. | `docs/tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md` §2, §6a |
-| Fact | Live mode now requires a signed status list (API-05c, fixed 2026-11-20). Without a `status` claim, revocation is still not checked (#293). | `docs/qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`, #293 |
+| Fact | Live mode requires a signed status list (API-05c, fixed 2026-11-20). A credential without a `status` claim is now rejected when revocation is checked (#342, which landed after this brief was written; it implements #293's fail-closed criterion). | `docs/qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`, `docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md` |
 | Fact | miTch's active verifier cannot verify the official EU proof of age (`eu.europa.ec.av.1` is mdoc, carried over the DC API or OpenID4VP 1.0 with DCQL). The official reference verifier can, but it is not production software. | `docs/qa/AGE_VERIFIER_BASELINE_COMPARISON_2026-11-23.md` |
 | Fact | The Commission's age verification solution was "feature ready" on 15 Apr 2026. Member States are asked to roll out age verification by the end of 2026. The Commission will publish lists of trusted proof-of-age providers. | [EC policy page](https://digital-strategy.ec.europa.eu/en/policies/eu-age-verification) |
 | Fact | Regulated RPs must accept EUDI wallets by 24 Dec 2027. Austria had published no wallet launch date as of 5 Oct 2026. | `docs/05-business/CARRIER_AND_REVENUE_MODEL_PROPOSAL_2026-11-03.md` |
@@ -92,7 +92,7 @@ Evidence that would disconfirm the offer:
 | Advantage | One metric beats the #326 baseline | First baseline in `docs/qa/AGE_VERIFIER_BASELINE_COMPARISON_2026-11-23.md`; no advantage measured |
 | Wallet | Guests can use an Austrian EUDI wallet with a PID | No launch date as of 5 Oct 2026 |
 | Technical | #288, #276 and #292 merged | Verify on `master` |
-| Technical | Revocation is checked even without a `status` claim (#293); signed status lists are done (API-05c) | Open |
+| Technical | Signed status lists (API-05c) and fail-closed on a missing `status` claim (#342 for #293) | Done on `master`; re-verify on the pilot profile |
 | Technical | Interop record against an official reference wallet | Not done |
 | Legal | Counsel has confirmed the Austrian guest-register fields and retention | Not done |
 
