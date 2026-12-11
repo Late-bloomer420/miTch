@@ -181,9 +181,9 @@ capabilities:
     code:
       - { path: src/packages/oid4vp-verifier/src/response-verifier.ts, symbol: verifyAuthorizationResponse }
       - { path: src/packages/oid4vp-verifier/src/request-builder.ts, symbol: buildAuthorizationRequest }
-    used_by: [src/packages/evidence/src/manifest.ts]
+    used_by: []   # the evidence manifest names the package in a string; it does not import it
     tests: [src/packages/oid4vp-verifier/src/__tests__/response-verifier.crypto.test.ts]
-    open: ["#363: which verifier path is canonical; evidence claim covers the unused one"]
+    open: ["#363: which verifier path is canonical", "#369: evidence claim SECURE1-F14 covers this unused package"]
 
   - id: verifier-predicate-check
     title: Verify a wallet-signed predicate result (legacy)
