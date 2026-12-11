@@ -119,8 +119,9 @@ export function VisibilityPanel({ permanent = false }: { permanent?: boolean }) 
           />
           <SignalList title="Cannot be seen from a browser" signals={UNKNOWN_SIGNALS} />
           <p>
-            AskMI can&apos;t fix what websites see about your browser. It changes what you have to
-            hand over when a site asks who you are: a proof instead of your data.
+            AskMI can&apos;t change what websites see about your browser. What it can do is help you
+            answer a site that asks who you are: where the site only needs a fact about you, with a
+            proof instead of your data.
           </p>
         </div>
       )}

@@ -29,6 +29,14 @@ describe('VisibilityPanel', () => {
     expect(screen.queryByText('Time zone')).toBeNull();
   });
 
+  it('does not claim that AskMI always replaces your data with a proof', async () => {
+    render(<VisibilityPanel />);
+    fireEvent.click(screen.getByRole('button', { name: TOGGLE }));
+    await screen.findByText('Time zone');
+    expect(screen.getByText(/where the site only needs a fact about you/i)).toBeInTheDocument();
+    expect(screen.queryByText(/it changes what you have to hand over/i)).toBeNull();
+  });
+
   it('keeps the full user-agent string behind a toggle', async () => {
     render(<VisibilityPanel />);
     fireEvent.click(screen.getByRole('button', { name: TOGGLE }));

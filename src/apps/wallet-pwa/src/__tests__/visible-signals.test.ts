@@ -36,6 +36,11 @@ const byId = async (e: SignalEnv) =>
   Object.fromEntries((await collectVisibleSignals(e)).map((s) => [s.id, s]));
 
 describe('collectVisibleSignals', () => {
+  it('never prints "undefined" when the screen reports only some of its values', async () => {
+    const s = await byId({ ...env(), screen: { width: 1920, availWidth: 1920 } });
+    expect(s.screen.value).not.toContain('undefined');
+  });
+
   it('reads the observed values from the environment it is given', async () => {
     const s = await byId(env());
     expect(s.browser.value).toContain('TestAgent/1.0');

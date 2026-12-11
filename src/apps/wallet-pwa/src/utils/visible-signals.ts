@@ -54,6 +54,9 @@ const NOT_EXPOSED = 'not exposed by this browser';
 const parts = (...items: (string | false | undefined)[]): string =>
   items.filter(Boolean).join(' · ') || NOT_EXPOSED;
 
+const size = (w?: number, h?: number): string | undefined =>
+  w === undefined || h === undefined ? undefined : `${w}×${h}`;
+
 const has = <T>(v: T | undefined | null, format: (v: T) => string): string | undefined =>
   v === undefined || v === null ? undefined : format(v);
 
@@ -119,8 +122,8 @@ export async function collectVisibleSignals(env: SignalEnv): Promise<ObservedSig
       'screen',
       'Screen',
       parts(
-        has(screen.width, (w) => `${w}×${screen.height}`),
-        has(screen.availWidth, (w) => `usable ${w}×${screen.availHeight}`),
+        size(screen.width, screen.height),
+        has(size(screen.availWidth, screen.availHeight), (s) => `usable ${s}`),
         has(env.devicePixelRatio, (r) => `pixel ratio ${r}`),
         has(screen.colorDepth, (d) => `${d}-bit colour`)
       ),
