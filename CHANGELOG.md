@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs(adr): ADR-013 — `age_over_18` ZK first (Longfellow feasibility gate), #171 single-use fix on the SD-JWT fallback path, BBS evaluated separately (#171) ([#360](https://github.com/Late-bloomer420/miTch/pull/360))
 - fix(wallet-pwa): persist heuristic marker + confidence on audit-log identity events and label them as heuristic in DataFlow, Consent Manager and audit feed ([#344](https://github.com/Late-bloomer420/miTch/pull/344)) — evidence: [`HEURISTIC_AUDIT_MARKER_2026-12-01.md`](docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md)
 - docs: define engineering documentation and explainability standard (Definition of Done, tiers) ([#355](https://github.com/Late-bloomer420/miTch/pull/355))
 - fix(deps): raise glob override to >=14.0.6 <15 — clear moderate GHSA-qxr8-q827-836c ([#343](https://github.com/Late-bloomer420/miTch/pull/343))
