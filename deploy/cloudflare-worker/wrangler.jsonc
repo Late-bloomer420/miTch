@@ -1,0 +1,29 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/",
+  "name": "askmi-live-api",
+  "main": "dist/worker.js",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "PUBLIC_BASE_URL": "https://askmi-live-api.askmi.workers.dev",
+    "WALLET_BASE_URL": "https://late-bloomer420.github.io/miTch/wallet/"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SESSIONS",
+      "id": "ebda78f060064f34a46e76b5cdac4464"
+    }
+  ]
+}
