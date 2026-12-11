@@ -11,6 +11,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md); Stage 0 remediation of API-01..05 in [qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md) |
 | API & protocol v2 architecture and 4-stage plan | [tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md](tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) |
 | Slim age-verifier template: scope, open-PR mapping, profile decision (planning, not evidence) | [tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md](tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md) |
+| What code exists, where it lives, what to reuse (reference layer; facts, not evidence) | [reference/capabilities.yaml](reference/capabilities.yaml), rules in [reference/README.md](reference/README.md), #363 |
 | Task state | [BACKLOG.md](BACKLOG.md), linked implementation issues #170–#173 and planning owners #175–#177 |
 | Operating snapshot | [../STATE.md](../STATE.md) |
 | Change history (what merged on master since 2026-10-14) | [../CHANGELOG.md](../CHANGELOG.md); one line per merged PR with links to the PR and its QA record. It holds no test results or status claims; earlier history: [SESSION_HISTORY.md](SESSION_HISTORY.md) |
@@ -33,6 +34,27 @@ Distinguish reproduced defects, integration gaps, externally unvalidated assuran
 This file defines the authoritative document per topic area and serves as navigation entry point.
 
 ---
+
+## Engineering documentation and explainability (Definition of Done)
+
+For every material implementation change, update the affected canonical documentation and link it from the PR. Keep explanations proportional to risk and scope; routine fixes need no new standalone document or ADR.
+
+| Tier | Applies to (examples) | Minimum documentation |
+|---|---|---|
+| Routine | typo, dependency patch within the same major, bug fix that adds no new data flow, storage, trust boundary or failure mode | PR description and a regression test where behavior changed |
+| Material | new or changed data flow, storage, retention or deletion; new dependency or reused third-party code; changed API or error behavior | all points below, in the affected canonical document and the PR; a dated `docs/qa/` record when evidence is claimed |
+| Critical | cryptography, keys, trust decisions, authentication/authorization, unlinkability claims, exceptions to fail-closed (e.g. break-glass) | everything for Material, plus an ADR, a threat-model entry (ADR-009) and negative/failure-path tests before code lands |
+
+When in doubt, use the higher tier.
+
+- **Purpose and implementation:** explain the problem, component responsibility, relevant call/data flow, interfaces, inputs, outputs, side effects, and failure behavior. Use precise code links and explain non-obvious invariants in comments rather than restating syntax.
+- **Design rationale:** explain significant trade-offs and rejected alternatives; use the existing ADR conventions for architectural decisions. Distinguish the intended design from actual implemented behavior.
+- **Technology and provenance:** for new or changed third-party dependencies, copied/adapted code, datasets and standards, record the upstream source and version/revision, applicable license and notices, intended-use restrictions, and update/ownership strategy where relevant. Distinguish project-authored code from reuse. Do not copy or integrate material until its intended-use rights are resolved. Use existing manifests/lockfiles and license records as canonical sources rather than duplicating inventories.
+- **Security and privacy:** identify affected trust boundaries, data categories, storage/retention/deletion, authorization and fail-closed behavior, assumptions, and residual risks. Preserve justified audit retention and integrity; do not make unsupported privacy, security or compliance claims.
+- **Verification:** link dated QA evidence, exact source revision, runtime/profile, executed commands and results, including relevant positive, negative and failure-path tests. Mark unexecuted checks and distinguish planned, implemented, tested and integrated behavior.
+- **Learning and review:** provide a concise explanation of the relevant engineering concept and trade-off in the PR or affected component documentation; a reviewer should be able to understand the implementation without an agent transcript.
+
+Documentation and verification are part of completion, not optional follow-up. Follow the source hierarchy below; do not create a second status tracker, duplicate canonical records, or commit secrets, personal data or raw agent transcripts. A documentation-only change does not establish a runtime or release-gate PASS.
 
 ## Document Hierarchy
 

@@ -443,10 +443,51 @@ describe('DataFlowService', () => {
     expect(txns[0].events[2].label).toBe('Schlüssel vernichtet');
     expect(txns[0].events[2].category).toBe('key');
   });
-  it('returns correct label for IDENTITY_ACCESS_DETECTED', () => {
-    const result = eventLabel('IDENTITY_ACCESS_DETECTED');
+  it('returns correct label for an explicitly non-heuristic IDENTITY_ACCESS_DETECTED entry', () => {
+    const result = eventLabel('IDENTITY_ACCESS_DETECTED', { heuristic: false });
     expect(result.label).toBe('Identifier-Zugriff erkannt');
     expect(result.category).toBe('identity');
+  });
+
+  it('#344: labels an IDENTITY_ACCESS_DETECTED entry without marker (pre-#245) as unverified', () => {
+    for (const metadata of [undefined, {}, { source: 'privacy_audit_service' }]) {
+      const result = eventLabel('IDENTITY_ACCESS_DETECTED', metadata);
+      expect(result.label).toBe('Identifier-Zugriff, Herkunft nicht verifiziert');
+      expect(result.label).not.toContain('erkannt');
+      expect(result.category).toBe('identity');
+    }
+  });
+
+  it('#245: labels a heuristic IDENTITY_ACCESS_DETECTED entry as a guess, not a detection', () => {
+    const result = eventLabel('IDENTITY_ACCESS_DETECTED', { heuristic: true, confidence: 85 });
+    expect(result.label).toBe('Identifier-Zugriff vermutet (Heuristik)');
+    expect(result.category).toBe('identity');
+  });
+
+  it('#245: keeps the heuristic marker and confidence on identity accesses and in the timeline', () => {
+    const entries = [
+      makeEntry({
+        action: 'IDENTITY_ACCESS_DETECTED',
+        metadata: {
+          decision_id: DEC_ID,
+          access_type: 'browser_api',
+          surface: 'navigator.userAgent',
+          actor_label: 'Windows Telemetry',
+          field_class: 'fingerprint',
+          persistence: 'cloud',
+          linkability: 'cross_context',
+          severity: 'warning',
+          blocked: false,
+          source: 'privacy_audit_service',
+          heuristic: true,
+          confidence: 85,
+        },
+      }),
+    ];
+
+    const txns = service.buildTransactions(entries);
+    expect(txns[0].identityAccesses[0]).toMatchObject({ heuristic: true, confidence: 85 });
+    expect(txns[0].events[0].label).toBe('Identifier-Zugriff vermutet (Heuristik)');
   });
 });
 

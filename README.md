@@ -185,6 +185,8 @@ pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 
 | Document | Link |
 |---|---|
+| **Documentation index** (tutorials, how-to, reference, explanation, project records) | [docs/README.md](docs/README.md) |
+| What code exists and what to reuse | [docs/reference/](docs/reference/README.md) |
 | Architecture | [docs/presentation/ARCHITECTURE.md](docs/presentation/ARCHITECTURE.md) |
 | Demo Script | [docs/presentation/DEMO_SCRIPT.md](docs/presentation/DEMO_SCRIPT.md) |
 | Specs (114) | [docs/specs/](docs/specs/) |
