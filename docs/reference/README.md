@@ -41,8 +41,9 @@ conformance. For that, follow the `evidence` and `decisions` links.
 2. **When you add, move or rename a capability**, update its entry in the same PR and set `verified_at` to the
    commit you checked.
 3. The catalog does not decide which of two implementations survives. That is its own decision, linked under `open`.
-4. A CI check that every listed path and symbol still exists is step 2 of #363. Until it lands, the PR that
-   changes the catalog shows the check output.
+4. CI runs `pnpm guard:capabilities` (`scripts/check-capability-catalog.mjs`). It fails when a listed file is gone,
+   a `symbol` is no longer defined in its file, a `used_by` file no longer references the capability, or an entry
+   breaks the schema above. Run it locally before pushing a catalog change. It checks code locations, not behaviour.
 
 The first pass covers the core paths only (issuance, presentation, verification, keys and storage, revocation,
 policy, audit, consent, test helpers). Package READMEs are step 3 of #363.
