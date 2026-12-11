@@ -43,13 +43,25 @@ export function definesSymbol(source, symbol) {
   return declaration.test(source) || method.test(source);
 }
 
-/** True when `source` mentions one of the symbols, or imports one of the defining modules. */
+const MODULE_SPECIFIER =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gm;
+
+/** Module specifiers that `source` imports or requires (static, dynamic or side-effect imports). */
+export function importedSpecifiers(source) {
+  return [...source.matchAll(MODULE_SPECIFIER)].map((m) => m[1]);
+}
+
+/**
+ * True when `source` mentions one of the symbols as a whole word, or imports one of the defining
+ * modules by path (an import specifier whose last segment, without extension, is the file's name).
+ * A substring of the file name elsewhere in the source does not count.
+ */
 export function referencesCapability(source, symbols, codePaths) {
   if (symbols.some((sym) => new RegExp(`\\b${escapeRegExp(sym)}\\b`).test(source))) return true;
-  return codePaths.some((p) => {
-    const base = path.basename(p).replace(/\.[^.]+$/, '');
-    return source.includes(base);
-  });
+  const bases = new Set(codePaths.map((p) => path.basename(p).replace(/\.[^.]+$/, '')));
+  return importedSpecifiers(source).some((spec) =>
+    bases.has(path.posix.basename(spec).replace(/\.[cm]?[jt]sx?$/, ''))
+  );
 }
 
 /**

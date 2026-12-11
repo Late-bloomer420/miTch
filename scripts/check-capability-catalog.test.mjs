@@ -39,6 +39,11 @@ test('referencesCapability matches symbols or the defining module name', () => {
   assert.ok(referencesCapability(FILES['src/app.ts'], ['issue'], ['src/lib.ts']));
   assert.ok(referencesCapability("import x from './lib'", [], ['src/lib.ts']));
   assert.ok(!referencesCapability(FILES['src/other.ts'], ['issue'], ['src/lib.ts']));
+  // A substring of the file name is not a reference (Codex review on #365):
+  assert.ok(!referencesCapability('verifyData(x);', ['verifyPredicateResult'], ['src/verify.ts']));
+  assert.ok(referencesCapability("import { a } from './verify.js';", [], ['src/verify.ts']));
+  assert.ok(referencesCapability("const m = await import('../lib');", [], ['src/lib.ts']));
+  assert.ok(!referencesCapability("const label = 'lib';", [], ['src/lib.ts']));
 });
 
 test('a consistent catalog passes', async () => {
