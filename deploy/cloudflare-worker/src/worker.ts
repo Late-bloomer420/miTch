@@ -1,0 +1,643 @@
+import {
+  createAskMIConnect,
+  type AskMIConnectErrorCode,
+  type AskMIConnectSession,
+} from '@askmi/connect';
+import { verifySdJwtPresentationWebCrypto } from './webcrypto-sdjwt';
+import {
+  buildDidDocument,
+  buildJwksResponse,
+  buildStatusListCredential,
+  getOrCreateIssuerKeys,
+  isStatusIndexRevoked,
+  issueDemoSdJwtCredential,
+  type DemoCredentialProfile,
+} from './issuer';
+import {
+  KVAskMIConnectSessionStore,
+  type KVLike,
+  type WorkerFailureClass,
+  type WorkerOutcome,
+} from './kv-store';
+
+export interface WorkerEnv {
+  SESSIONS: KVLike;
+  PUBLIC_BASE_URL?: string;
+  WALLET_BASE_URL?: string;
+  CORS_ALLOWED_ORIGINS?: string;
+}
+
+const DEFAULT_PUBLIC_BASE_URL = 'https://askmi-live-api.askmi.workers.dev';
+const DEFAULT_WALLET_BASE_URL = 'https://late-bloomer420.github.io/miTch/wallet/';
+const MAX_JSON_BODY_BYTES = 64 * 1024;
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://late-bloomer420.github.io',
+  'https://askmi-live-api.askmi.workers.dev',
+  'http://localhost:4173',
+  'http://localhost:5174',
+  'http://localhost:5175',
+  'https://localhost:5174',
+  'http://127.0.0.1:4173',
+  'http://127.0.0.1:5174',
+  'http://127.0.0.1:5175',
+];
+
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) end--;
+  return url.slice(0, end);
+}
+
+function didWebFromBaseUrl(baseUrl: string): string {
+  const parsed = new URL(baseUrl);
+  const encodedHost = parsed.port ? `${parsed.hostname}%3A${parsed.port}` : parsed.hostname;
+  return `did:web:${encodedHost}`;
+}
+
+function allowedOriginsSet(env: WorkerEnv): Set<string> {
+  const set = new Set(DEFAULT_ALLOWED_ORIGINS);
+  if (env.CORS_ALLOWED_ORIGINS) {
+    for (const entry of env.CORS_ALLOWED_ORIGINS.split(',')) {
+      const trimmed = entry.trim();
+      if (trimmed) set.add(trimmed);
+    }
+  }
+  return set;
+}
+
+function corsHeadersFor(origin: string | null, allowed: Set<string>): Record<string, string> {
+  const base: Record<string, string> = {
+    Vary: 'Origin',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (origin && allowed.has(origin)) {
+    base['Access-Control-Allow-Origin'] = origin;
+    base['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    base['Access-Control-Allow-Headers'] = 'Content-Type, X-Correlation-Id, X-AskMI-Session-Id';
+    base['Access-Control-Max-Age'] = '600';
+  }
+  return base;
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  corsHeaders: Record<string, string>,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders,
+      ...extraHeaders,
+    },
+  });
+}
+
+async function readBoundedJson(request: Request): Promise<
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength && Number(contentLength) > MAX_JSON_BODY_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'Request body exceeds 64 KB limit.',
+    };
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, data: {} };
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_JSON_BODY_BYTES) {
+      await reader.cancel();
+      return {
+        ok: false,
+        status: 413,
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body exceeds 64 KB limit.',
+      };
+    }
+    chunks.push(value);
+  }
+  if (total === 0) return { ok: true, data: {} };
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(merged)) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_JSON',
+        message: 'Request body must be a JSON object.',
+      };
+    }
+    return { ok: true, data: parsed as Record<string, unknown> };
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_JSON',
+      message: 'Malformed JSON body.',
+    };
+  }
+}
+
+function httpStatusFor(code: AskMIConnectErrorCode | 'USER_CANCELLED'): number {
+  switch (code) {
+    case 'UNKNOWN_POLICY':
+    case 'MALFORMED_PRESENTATION':
+    case 'SIMULATED_ROUTE_REJECTED':
+      return 400;
+    case 'WRONG_AUDIENCE':
+    case 'WRONG_NONCE':
+    case 'UNTRUSTED_ISSUER':
+    case 'SIGNATURE_INVALID':
+    case 'INSUFFICIENT_CLAIMS':
+    case 'POLICY_DENIED':
+    case 'USER_CANCELLED':
+      return 403;
+    case 'UNKNOWN_SESSION':
+      return 404;
+    case 'SESSION_TERMINAL':
+    case 'REPLAY_DETECTED':
+      return 409;
+    case 'SESSION_EXPIRED':
+      return 410;
+    case 'ISSUER_RESOLUTION_FAILED':
+      return 503;
+    case 'INTERNAL_ERROR':
+      return 500;
+  }
+}
+
+function outcomeFor(
+  session: AskMIConnectSession,
+  failureClass?: WorkerFailureClass
+): WorkerOutcome | undefined {
+  if (session.status === 'verified') {
+    return session.result?.eligible === true ? 'CONFIRMED' : 'UNVERIFIABLE';
+  }
+  if (session.status === 'expired') return 'UNVERIFIABLE';
+  if (session.status === 'failed') {
+    return failureClass ?? 'UNVERIFIABLE';
+  }
+  return undefined;
+}
+
+function sessionResponseBody(
+  session: AskMIConnectSession,
+  failureClass?: WorkerFailureClass
+): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    sessionId: session.sessionId,
+    status: session.status,
+    expiresAt: session.expiresAt,
+    policy: { id: session.policyId, version: session.policyVersion },
+  };
+  const outcome = outcomeFor(session, failureClass);
+  if (outcome !== undefined) base.outcome = outcome;
+  if (session.status === 'verified') {
+    base.result = session.result;
+    base.verification = session.verification;
+    base.provenance = session.provenance;
+  } else if (session.status === 'failed') {
+    const category = failureClass ?? 'UNVERIFIABLE';
+    base.failureClass = category;
+    base.error = {
+      code: category === 'CANCELLED' ? 'USER_CANCELLED' : (session.errorCode ?? 'INTERNAL_ERROR'),
+      category,
+    };
+  }
+  return base;
+}
+
+function logEvent(fields: {
+  event: string;
+  method: string;
+  path: string;
+  status: number;
+  outcome?: string;
+  errorCode?: string;
+}): void {
+  // VeriCred Audit §4 positive-list structured JSON logging — zero PII / tokens.
+  console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
+}
+
+export async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const origin = request.headers.get('Origin');
+  const allowedOrigins = allowedOriginsSet(env);
+  const corsHeaders = corsHeadersFor(origin, allowedOrigins);
+
+  // Fail-closed CORS check for cross-origin browser requests
+  if (origin && !allowedOrigins.has(origin)) {
+    logEvent({ event: 'cors_denied', method: request.method, path, status: 403 });
+    return jsonResponse(
+      { ok: false, error: 'CORS_ORIGIN_DENIED' },
+      403,
+      { Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' }
+    );
+  }
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
+  const baseUrl = trimTrailingSlashes(env.PUBLIC_BASE_URL || DEFAULT_PUBLIC_BASE_URL);
+  const walletBaseUrl = env.WALLET_BASE_URL || DEFAULT_WALLET_BASE_URL;
+  const issuerDid = didWebFromBaseUrl(baseUrl);
+  const verifierDid = `${issuerDid}:verifier`;
+
+  // ── Public Metadata & Health Endpoints ──────────────────────────────────────
+  if (request.method === 'GET' && (path === '/' || path === '/health')) {
+    await getOrCreateIssuerKeys(env.SESSIONS);
+    const body = {
+      status: 'ok',
+      service: 'askmi-live-api',
+      runtime: 'cloudflare-workers',
+      mode: 'live-crypto-mock-issuer',
+      notice:
+        'Real ECDSA P-256 SD-JWT + Key-Binding JWT verification on Cloudflare Edge using a demo mock issuer (not a national eID).',
+      issuerDid,
+      verifierDid,
+      endpoints: {
+        jwks: `${baseUrl}/.well-known/jwks.json`,
+        didDocument: `${baseUrl}/.well-known/did.json`,
+        statusList: `${baseUrl}/status-list/1`,
+        issueCredential: `${baseUrl}/credential`,
+        connectSessions: `${baseUrl}/askmi/connect/sessions`,
+      },
+    };
+    return jsonResponse(body, 200, corsHeaders, { 'Cache-Control': 'no-store' });
+  }
+
+  if (request.method === 'GET' && path === '/.well-known/openid-credential-issuer') {
+    return jsonResponse(
+      {
+        credential_issuer: baseUrl,
+        credential_endpoint: `${baseUrl}/credential`,
+        jwks_uri: `${baseUrl}/.well-known/jwks.json`,
+        credentials_supported: [
+          {
+            id: 'AgeCredential',
+            format: 'vc+sd-jwt',
+            vct: 'https://askmi.demo/vct/age-credential',
+            cryptographic_binding_methods_supported: ['jwk'],
+            credential_signing_alg_values_supported: ['ES256'],
+          },
+        ],
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  if (request.method === 'GET' && path === '/.well-known/jwks.json') {
+    const jwks = await buildJwksResponse(env.SESSIONS);
+    return jsonResponse(jwks, 200, corsHeaders, { 'Cache-Control': 'public, max-age=300' });
+  }
+
+  if (request.method === 'GET' && path === '/.well-known/did.json') {
+    const didDoc = await buildDidDocument(issuerDid, env.SESSIONS);
+    return jsonResponse(didDoc, 200, corsHeaders, { 'Cache-Control': 'public, max-age=300' });
+  }
+
+  if (request.method === 'GET' && path === '/status-list/1') {
+    return jsonResponse(buildStatusListCredential(baseUrl, issuerDid), 200, corsHeaders, {
+      'Cache-Control': 'public, max-age=60',
+    });
+  }
+
+  if (request.method === 'GET' && path === '/v1/eudi-lotl.json') {
+    return jsonResponse(
+      {
+        version: '1.0',
+        issuedAt: new Date().toISOString(),
+        issuers: [
+          {
+            did: issuerDid,
+            name: 'AskMI Live Cloudflare Edge Issuer (Self-Asserted / Demo-Signed)',
+            status: 'ACTIVE',
+            trustLevel: 'HIGH',
+            jwksUri: `${baseUrl}/.well-known/jwks.json`,
+            credentialTypes: ['AgeCredential', 'https://askmi.demo/vct/age-credential'],
+          },
+        ],
+      },
+      200,
+      corsHeaders,
+      { 'Cache-Control': 'public, max-age=300' }
+    );
+  }
+
+  // ── Real ECDSA P-256 SD-JWT VC Issuance (Demo Mock Issuer) ─────────────────
+  if (request.method === 'POST' && path === '/credential') {
+    const parsed = await readBoundedJson(request);
+    if (!parsed.ok) {
+      return jsonResponse(
+        { error: parsed.code, message: parsed.message },
+        parsed.status,
+        corsHeaders
+      );
+    }
+
+    const proof = parsed.data.proof as { jwk?: JsonWebKey } | undefined;
+    const holderJwk = proof?.jwk;
+    if (!holderJwk || holderJwk.kty !== 'EC' || holderJwk.crv !== 'P-256' || !holderJwk.x || !holderJwk.y) {
+      logEvent({ event: 'issue_rejected', method: 'POST', path, status: 400, errorCode: 'holder_proof_required' });
+      return jsonResponse(
+        { error: 'holder_proof_required', message: 'A valid ECDSA P-256 public JWK in proof.jwk is required.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    const rawProfile = parsed.data.profile;
+    const profile: DemoCredentialProfile =
+      rawProfile === 'minor' || rawProfile === 'revoked' ? rawProfile : 'adult';
+    const dateOfBirth =
+      typeof parsed.data.dateOfBirth === 'string' ? parsed.data.dateOfBirth : undefined;
+
+    try {
+      const issued = await issueDemoSdJwtCredential({
+        kv: env.SESSIONS,
+        baseUrl,
+        issuerDid,
+        holderJwk,
+        profile,
+        dateOfBirth,
+      });
+      logEvent({ event: 'credential_issued', method: 'POST', path, status: 200, outcome: profile });
+      return jsonResponse(issued, 200, corsHeaders, { 'Cache-Control': 'no-store' });
+    } catch {
+      logEvent({ event: 'issue_failed', method: 'POST', path, status: 400, errorCode: 'invalid_holder_jwk' });
+      return jsonResponse(
+        { error: 'invalid_holder_jwk', message: 'Could not bind credential to supplied holder JWK.' },
+        400,
+        corsHeaders
+      );
+    }
+  }
+
+  // ── Real @askmi/connect Verifier Routes ─────────────────────────────────────
+  if (path.startsWith('/askmi/connect/sessions')) {
+    const store = new KVAskMIConnectSessionStore(env.SESSIONS);
+    const connect = createAskMIConnect({
+      verifierDid,
+      audienceBaseUrl: baseUrl,
+      walletBaseUrl,
+      store,
+      issuerKeyResolver: async (iss: string) => {
+        // Strict trust-gated lookup: only our live Cloudflare mock issuer DID is trusted.
+        if (iss !== issuerDid) return null;
+        const { publicKey } = await getOrCreateIssuerKeys(env.SESSIONS);
+        return publicKey;
+      },
+      presentationValidator: async (opts) => {
+        const reqObj = opts.authorizationRequest ?? opts.request;
+        return verifySdJwtPresentationWebCrypto({
+          vpTokenString: opts.vpTokenString,
+          issuerPublicKey: opts.issuerPublicKey,
+          expectedAud: reqObj.client_id,
+          expectedNonce: reqObj.nonce,
+          expectedStatusListUri: `${baseUrl}/status-list/1`,
+          isStatusRevoked: isStatusIndexRevoked,
+        });
+      },
+    });
+
+    const noStore = { 'Cache-Control': 'no-store' };
+
+    // POST /askmi/connect/sessions
+    if (request.method === 'POST' && path === '/askmi/connect/sessions') {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) {
+        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+      }
+      const policyId = parsed.data.policyId;
+      const returnUrl = typeof parsed.data.returnUrl === 'string' ? parsed.data.returnUrl : undefined;
+      const result = await connect.createSession({
+        policyId: policyId as never,
+        ...(returnUrl !== undefined ? { returnUrl } : {}),
+      });
+      if (!result.ok) {
+        logEvent({ event: 'connect_create_rejected', method: 'POST', path, status: 400, errorCode: 'UNKNOWN_POLICY' });
+        return jsonResponse(
+          { error: { code: 'UNKNOWN_POLICY', message: 'policyId is not registered.' } },
+          400,
+          corsHeaders,
+          noStore
+        );
+      }
+      logEvent({ event: 'connect_session_created', method: 'POST', path, status: 201 });
+      return jsonResponse(
+        { ...sessionResponseBody(result.session), handoff: result.handoff },
+        201,
+        corsHeaders,
+        noStore
+      );
+    }
+
+    const sessionMatch = /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel))?$/.exec(path);
+    if (!sessionMatch) {
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }, 404, corsHeaders, noStore);
+    }
+
+    const sessionId = decodeURIComponent(sessionMatch[1]);
+    const subroute = sessionMatch[2];
+
+    // GET /askmi/connect/sessions/:sessionId
+    if (request.method === 'GET' && !subroute) {
+      const result = await connect.getSession(sessionId);
+      if (!result.ok) {
+        return jsonResponse(
+          {
+            sessionId,
+            status: 'failed',
+            error: { code: 'UNKNOWN_SESSION', message: 'Session not found.' },
+          },
+          404,
+          corsHeaders,
+          noStore
+        );
+      }
+      const failureClass =
+        result.session.status === 'failed' ? await store.getFailureClass(sessionId) : undefined;
+      return jsonResponse(sessionResponseBody(result.session, failureClass), 200, corsHeaders, noStore);
+    }
+
+    // GET /askmi/connect/sessions/:sessionId/request
+    if (request.method === 'GET' && subroute === 'request') {
+      const result = await connect.getSession(sessionId);
+      if (!result.ok) {
+        return jsonResponse({ error: { code: 'UNKNOWN_SESSION' } }, 404, corsHeaders, noStore);
+      }
+      const session = result.session;
+      if (session.status === 'expired') {
+        return jsonResponse({ error: { code: 'SESSION_EXPIRED' } }, 410, corsHeaders, noStore);
+      }
+      if (session.status !== 'pending' && session.status !== 'wallet_opened') {
+        return jsonResponse({ error: { code: 'SESSION_TERMINAL' } }, 409, corsHeaders, noStore);
+      }
+      if (!session.authorizationRequest) {
+        await connect.failSession(session.sessionId);
+        return jsonResponse({ error: { code: 'SESSION_TERMINAL' } }, 409, corsHeaders, noStore);
+      }
+      return jsonResponse({ authRequest: session.authorizationRequest }, 200, corsHeaders, noStore);
+    }
+
+    // POST /askmi/connect/sessions/:sessionId/opened
+    if (request.method === 'POST' && subroute === 'opened') {
+      const result = await connect.markWalletOpened(sessionId);
+      if (result.ok) {
+        return new Response(null, { status: 204, headers: { ...corsHeaders, ...noStore } });
+      }
+      const status = httpStatusFor(result.code ?? 'INTERNAL_ERROR');
+      return jsonResponse(
+        {
+          sessionId,
+          status: 'failed',
+          error: { code: result.code, message: 'Session cannot transition to wallet_opened.' },
+        },
+        status,
+        corsHeaders,
+        noStore
+      );
+    }
+
+    // POST /askmi/connect/sessions/:sessionId/presentation
+    if (request.method === 'POST' && subroute === 'presentation') {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) {
+        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+      }
+      const result = await connect.completeSession({
+        sessionId,
+        body: parsed.data,
+      });
+      if (result.ok) {
+        const body = sessionResponseBody(result.session);
+        logEvent({
+          event: 'connect_verified',
+          method: 'POST',
+          path: '/askmi/connect/sessions/:id/presentation',
+          status: 200,
+          outcome: String(body.outcome ?? 'CONFIRMED'),
+        });
+        return jsonResponse(body, 200, corsHeaders, noStore);
+      }
+      const status = httpStatusFor(result.code);
+      const failureClass: WorkerFailureClass =
+        result.code === 'POLICY_DENIED' && /not eligible/i.test(result.message)
+          ? 'NOT_ELIGIBLE'
+          : 'UNVERIFIABLE';
+      if (result.code !== 'REPLAY_DETECTED' && result.code !== 'SESSION_TERMINAL') {
+        await store.recordFailureClass(sessionId, failureClass);
+      }
+      logEvent({
+        event: 'connect_failed',
+        method: 'POST',
+        path: '/askmi/connect/sessions/:id/presentation',
+        status,
+        outcome: failureClass,
+        errorCode: result.code,
+      });
+      return jsonResponse(
+        {
+          sessionId,
+          status: 'failed',
+          outcome: failureClass,
+          failureClass,
+          error: { code: result.code, category: failureClass, message: result.message },
+        },
+        status,
+        corsHeaders,
+        noStore
+      );
+    }
+
+    // POST /askmi/connect/sessions/:sessionId/cancel
+    if (request.method === 'POST' && subroute === 'cancel') {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) {
+        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+      }
+      const body = parsed.data;
+      if (body.state !== undefined && body.state !== sessionId) {
+        return jsonResponse(
+          {
+            sessionId,
+            status: 'failed',
+            error: { code: 'WRONG_NONCE', message: 'Cancellation state does not match session.' },
+          },
+          403,
+          corsHeaders,
+          noStore
+        );
+      }
+      const result = await store.cancelSession(sessionId, body.nonce);
+      if (result.ok) {
+        logEvent({
+          event: 'connect_cancelled',
+          method: 'POST',
+          path: '/askmi/connect/sessions/:id/cancel',
+          status: 200,
+          outcome: 'CANCELLED',
+        });
+        return jsonResponse(sessionResponseBody(result.session, 'CANCELLED'), 200, corsHeaders, noStore);
+      }
+      const status = httpStatusFor(result.code);
+      return jsonResponse(
+        {
+          sessionId,
+          status: 'failed',
+          error: { code: result.code, message: result.message },
+        },
+        status,
+        corsHeaders,
+        noStore
+      );
+    }
+  }
+
+  return jsonResponse({ error: 'NOT_FOUND', path }, 404, corsHeaders);
+}
+
+export default {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    try {
+      return await handleWorkerRequest(request, env);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          event: 'unhandled_worker_error',
+          error: err instanceof Error ? err.message : 'unknown',
+        })
+      );
+      return new Response(
+        JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' } }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        }
+      );
+    }
+  },
+};
