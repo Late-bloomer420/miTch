@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs: READMEs for the 24 packages and apps without one, plus a package index in `docs/reference/` (#363) ([#366](https://github.com/Late-bloomer420/miTch/pull/366))
 - docs(agents): reuse-before-you-build rule pointing at the capability catalog; correct package count and oid4vci/oid4vp-verifier descriptions in CLAUDE.md and AGENTS.md (#363) ([#367](https://github.com/Late-bloomer420/miTch/pull/367))
 - ci: capability catalog drift check (`pnpm guard:capabilities`) (#363) ([#365](https://github.com/Late-bloomer420/miTch/pull/365))
 - docs(reference): capability catalog for the core paths — what code exists, where, and what to reuse (#363) ([#364](https://github.com/Late-bloomer420/miTch/pull/364))
