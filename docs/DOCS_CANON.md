@@ -88,6 +88,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
 
 - **Audit-log L2 anchor honest status (SECURE-1 F-05/F-06 mitigation, tasks L2A-01..04):** [qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md](qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md); supplements the unchanged SECURE-1 records. Real anchoring remains open (#294, #295, #296).
+- **Post-merge re-check of the anchor honest status and strict SD-JWT disclosure validation at `4696bce`, with open items and known failing tests (#377):** [qa/ANCHOR_AND_DISCLOSURE_POST_MERGE_2026-12-11.md](qa/ANCHOR_AND_DISCLOSURE_POST_MERGE_2026-12-11.md); scoped re-verification, not a closure of F-05 / F-06.
 
 - **Spec status index (all 112 specs classified):** `docs/specs/SPECS_STATUS_INDEX.md`
 - **Master Backlog (offene Arbeit + ADR-Sektion):** `docs/BACKLOG.md`
