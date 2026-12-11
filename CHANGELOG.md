@@ -11,7 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
-- docs(reference): capability catalog for the core paths — what code exists, where, and what to reuse (#363) ([#PR](https://github.com/Late-bloomer420/miTch/pull/PR))
+- docs(reference): capability catalog for the core paths — what code exists, where, and what to reuse (#363) ([#364](https://github.com/Late-bloomer420/miTch/pull/364))
 - fix(wallet-pwa): persist heuristic marker + confidence on audit-log identity events and label them as heuristic in DataFlow, Consent Manager and audit feed ([#344](https://github.com/Late-bloomer420/miTch/pull/344)) — evidence: [`HEURISTIC_AUDIT_MARKER_2026-12-01.md`](docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md)
 - docs: define engineering documentation and explainability standard (Definition of Done, tiers) ([#355](https://github.com/Late-bloomer420/miTch/pull/355))
 - fix(deps): raise glob override to >=14.0.6 <15 — clear moderate GHSA-qxr8-q827-836c ([#343](https://github.com/Late-bloomer420/miTch/pull/343))
