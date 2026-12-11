@@ -808,6 +808,23 @@ describe('G-03 — Wallet App', () => {
     expect(document.getElementById(buttonId)).toHaveAttribute('aria-current', 'true');
   });
 
+  it.each(['btn-doctor-login', 'btn-ehds-er', 'btn-pharmacy'])(
+    'tells the user when %s cannot be evaluated, instead of failing silently',
+    async (buttonId) => {
+      await bootstrapFetchMocks('PROMPT');
+      walletServiceMockState.evaluateRequest.mockRejectedValue(new Error('signing unavailable'));
+      render(<App />);
+      await openWalletPage('Requests');
+
+      fireEvent.click(document.getElementById(buttonId)!);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/could not be evaluated/i);
+      expect(alert).toHaveTextContent(/nothing was shared/i);
+      expect(screen.queryByText(/consent/i, { selector: '[role="dialog"] *' })).toBeNull();
+    }
+  );
+
   it('frames requested, allowed and sent evidence as one disclosure trace section', async () => {
     render(<App />);
     await openWalletPage('Trace');
