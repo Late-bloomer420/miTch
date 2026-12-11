@@ -57,6 +57,9 @@ importers:
       eslint:
         specifier: ^9.21.0
         version: 9.39.3
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       playwright:
         specifier: ^1.58.0
         version: 1.58.2
