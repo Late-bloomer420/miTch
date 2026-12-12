@@ -48,26 +48,51 @@ interface ExportedLog {
     };
 }
 
+const GENESIS_HASH = '0'.repeat(64);
+
+/** Find the one chain that reaches every stored record, irrespective of event time. */
+function chainTip(entries: AuditEntry[]): string | null {
+    const successors = new Map<string, string>();
+    for (const entry of entries) {
+        if (entry.id !== entry.hash || entry.hash === GENESIS_HASH || successors.has(entry.prev_hash)) {
+            return null;
+        }
+        successors.set(entry.prev_hash, entry.hash);
+    }
+
+    let tip = GENESIS_HASH;
+    for (let i = 0; i < entries.length; i++) {
+        const next = successors.get(tip);
+        if (next === undefined) return null;
+        tip = next;
+    }
+    return tip;
+}
+
 export class LocalAuditLog {
     private db: IDBDatabase | null = null;
     private encryptionKey: CryptoKey | null = null;
-    private currentHash: string = '0'.repeat(64); // Genesis hash
+    private currentHash: string = GENESIS_HASH;
     private readonly DB_NAME = 'askmi-audit-log';
     private readonly STORE_NAME = 'audit_events';
     private readonly DB_VERSION = 1;
 
     async initialize(): Promise<void> {
-        this.db = await this.openDatabase();
-
-        this.encryptionKey = await crypto.subtle.generateKey(
-            { name: 'AES-GCM', length: 256 },
-            false, // NON-EXTRACTABLE
-            ['encrypt', 'decrypt']
-        );
-
-        const latestEntry = await this.getLatestEntry();
-        if (latestEntry) {
-            this.currentHash = latestEntry.hash;
+        if (this.db && this.encryptionKey) return;
+        const db = await this.openDatabase();
+        try {
+            const tip = chainTip(await this.readEntries(db));
+            if (tip === null) throw new Error('Invalid audit hash chain');
+            this.encryptionKey = await crypto.subtle.generateKey(
+                { name: 'AES-GCM', length: 256 },
+                false, // NON-EXTRACTABLE
+                ['encrypt', 'decrypt']
+            );
+            this.db = db;
+            this.currentHash = tip;
+        } catch (error) {
+            db.close();
+            throw error;
         }
 
         console.info('[Audit] Initialized. Current hash:', this.currentHash.slice(0, 16) + '...');
@@ -137,52 +162,22 @@ export class LocalAuditLog {
             throw new Error('Audit-log not initialized');
         }
 
-        const tx = this.db.transaction(this.STORE_NAME, 'readonly');
-        const store = tx.objectStore(this.STORE_NAME);
-
-        const entries = await new Promise<AuditEntry[]>((resolve, reject) => {
-            const request = store.getAll();
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-
-        entries.sort((a, b) => a.timestamp - b.timestamp);
-
-        let prevHash = '0'.repeat(64);
-        let tamperedCount = 0;
+        const entries = await this.readEntries(this.db);
+        if (chainTip(entries) === null) return false;
 
         for (const entry of entries) {
             const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: entry.iv as BufferSource }, this.encryptionKey, entry.encrypted_data);
             const eventJson = new TextDecoder().decode(decrypted);
 
-            const dataToHash = eventJson + prevHash;
+            // The timestamp used to order exports is stored alongside the encrypted event.
+            if (auditTimestampOrNull(JSON.parse(eventJson).timestamp) !== auditTimestampOrNull(entry.timestamp)) {
+                return false;
+            }
+            const dataToHash = eventJson + entry.prev_hash;
             const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataToHash));
             const computedHash = this.bufferToHex(hashBuffer);
 
-            if (computedHash !== entry.hash) {
-                console.error(
-                    `[Audit] INTEGRITY VIOLATION at ${new Date(entry.timestamp).toISOString()}:\n` +
-                    `Expected: ${entry.hash}\n` +
-                    `Computed: ${computedHash}`
-                );
-                tamperedCount++;
-            }
-
-            if (entry.prev_hash !== prevHash) {
-                console.error(
-                    `[Audit] CHAIN BREAK at ${new Date(entry.timestamp).toISOString()}:\n` +
-                    `Expected prev_hash: ${prevHash}\n` +
-                    `Actual prev_hash: ${entry.prev_hash}`
-                );
-                tamperedCount++;
-            }
-
-            prevHash = entry.hash;
-        }
-
-        if (tamperedCount > 0) {
-            console.error(`[Audit] Integrity check FAILED: ${tamperedCount} violations detected`);
-            return false;
+            if (computedHash !== entry.hash) return false;
         }
 
         console.info(`[Audit] Integrity verified ✓ (${entries.length} entries, chain intact)`);
@@ -194,14 +189,7 @@ export class LocalAuditLog {
             throw new Error('Audit-log not initialized');
         }
 
-        const tx = this.db.transaction(this.STORE_NAME, 'readonly');
-        const store = tx.objectStore(this.STORE_NAME);
-
-        const entries = await new Promise<AuditEntry[]>((resolve, reject) => {
-            const request = store.getAll();
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
+        const entries = await this.readEntries(this.db);
 
         entries.sort((a, b) => a.timestamp - b.timestamp);
 
@@ -237,7 +225,7 @@ export class LocalAuditLog {
             request.onerror = () => reject(request.error);
         });
 
-        this.currentHash = '0'.repeat(64);
+        this.currentHash = GENESIS_HASH;
 
         console.warn('[Audit] ALL ENTRIES DELETED by user (GDPR Art. 17)');
     }
@@ -276,19 +264,10 @@ export class LocalAuditLog {
         });
     }
 
-    private async getLatestEntry(): Promise<AuditEntry | null> {
-        if (!this.db) return null;
-
-        const tx = this.db.transaction(this.STORE_NAME, 'readonly');
-        const store = tx.objectStore(this.STORE_NAME);
-        const index = store.index('timestamp');
-
+    private readEntries(db: IDBDatabase): Promise<AuditEntry[]> {
         return new Promise((resolve, reject) => {
-            const request = index.openCursor(null, 'prev');
-            request.onsuccess = () => {
-                const cursor = request.result;
-                resolve(cursor ? cursor.value : null);
-            };
+            const request = db.transaction(this.STORE_NAME).objectStore(this.STORE_NAME).getAll();
+            request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
     }

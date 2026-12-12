@@ -72,6 +72,12 @@ reader also returns `timestamp: null` on its encrypted-entry placeholder after k
 The compliance report wrapping this data uses `format_version: "2.0.0"`. Consumers should check
 for null before formatting a date. Older reports that used zero as a placeholder can be ambiguous.
 
+The package-entry log lists events by time in its export. It verifies append order through
+predecessor hashes, so a later write can carry an earlier event time. Reopening the database
+reads the stored records to locate the chain tip and creates a new session key. Locating the
+tip does not recover the decryption key for older sessions. The sequence-based log verifies
+the original decrypted fields before mapping an unavailable timestamp to null for display.
+
 ### 1. Initialize Wallet
 
 ```typescript
