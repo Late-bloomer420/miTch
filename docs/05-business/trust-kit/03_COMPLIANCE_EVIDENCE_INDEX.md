@@ -15,7 +15,7 @@ Status legend: ✅ evidence present & current · 🟡 partial / in progress · �
 | P0 closure (security + fail-closed proof) | [`docs/ops/EVIDENCE_PACK_P0.md`](../../ops/EVIDENCE_PACK_P0.md) | P0 evidence |
 | EUDI / eIDAS 2.0 CIR coverage | [`docs/compliance/EUDI_CIR_MATRIX.md`](../../compliance/EUDI_CIR_MATRIX.md) | Per-requirement status |
 | CIR 2024/2981 certification analysis | [`docs/compliance/CIR_2024_2981_Certification_Analysis.md`](../../compliance/CIR_2024_2981_Certification_Analysis.md) | Certification gap analysis |
-| GDPR crypto-shredding rationale | [`docs/04-legal/MEMO_GDPR_SHREDDING.md`](../../04-legal/MEMO_GDPR_SHREDDING.md) | Art. 17 / erasure basis |
+| GDPR crypto-shredding rationale | [`docs/04-legal/MEMO_GDPR_SHREDDING.md`](../../04-legal/MEMO_GDPR_SHREDDING.md) | Internal engineering draft (not legal advice; review = BACKLOG DP-05) |
 | Certification & trust readiness | [`docs/04-legal/certification_readiness_mapping.md`](../../04-legal/certification_readiness_mapping.md) | Kantara / eIDAS / GDPR posture |
 | Pilot execution record | [`docs/pilot/PILOT_DRY_RUN_01.md`](../../pilot/PILOT_DRY_RUN_01.md) | Pilot evidence |
 | Capability negotiation / fail-closed | [`docs/protocol/CAP_NEGOTIATION_V1.md`](../../protocol/CAP_NEGOTIATION_V1.md) | Downgrade & deny contract |
@@ -30,7 +30,7 @@ Status legend: ✅ evidence present & current · 🟡 partial / in progress · �
 | Selective disclosure (SD-JWT `_sd`) | `shared-crypto/sd-jwt-vc.ts`, CIR 2977-7, 2982-11 | ✅ |
 | Key binding / holder binding | `createKeyBindingJWT`, CIR 2977-5/6 | ✅ |
 | Replay protection (nonce, DPoP `jti`) | `nonce-store.ts`, `dpop.ts`, CIR 2979-7/12 | ✅ |
-| Crypto-shredding / right to erasure | `WalletService.requestDataErasure`, `MEMO_GDPR_SHREDDING.md`, CIR 2982-16 | ✅ |
+| Crypto-shredding / right to erasure | `WalletService.requestDataErasure`, `MEMO_GDPR_SHREDDING.md` (unreviewed draft), CIR 2982-16 | 🟡 legal basis pending DP-05 |
 | Auditable decisions (DecisionCapsule) | `shared-types/src/audit.ts`, `audit-log/src/index.ts` | ✅ |
 | Requested / allowed / withheld visibility | `data-flow` package, `DataFlowPanel.tsx` | ✅ |
 | Pairwise / unlinkable subject | `computePairwiseSub()`, `pairwise-did.ts`, CIR 2982-4/10 | ✅ |

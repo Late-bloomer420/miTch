@@ -1,56 +1,74 @@
-# CONFIDENTIAL LEGAL MEMORANDUM
+# INTERNAL ENGINEERING DRAFT — Crypto-Shredding and GDPR Art. 17
 
-> **Honest-scope note (2026-10-27, issue #235):** this memorandum's provenance and authorship are **unverified within this repository**; it is treated as an internal engineering analysis of the crypto-shredding design, not as legal advice from accredited external counsel. Crypto-shredding as an Art. 17 GDPR erasure mechanism remains an engineering position until reviewed by qualified external counsel (`docs/MATURITY_AND_LIMITATIONS.md`).
+> **Status (2026-12-09): internal engineering draft, not legal advice, not a legal opinion.**
+> No external counsel has reviewed or signed this document. An earlier version carried an attorney
+> name, title and "Approved and Signed" block whose authorship could not be verified in this
+> repository (see honest-scope note of 2026-10-27, issue #235). That attribution and signature were
+> removed so this file cannot be mistaken for a signed opinion. Independent review is tracked as
+> **DP-05** in [`docs/BACKLOG.md`](../BACKLOG.md). Until then, the erasure effect described here is an
+> **assumption**, not an established legal position (`docs/MATURITY_AND_LIMITATIONS.md`).
 
-**TO:** miTch Founding Team
-**FROM:** Dr. Jur. S. Weber, Tech & Privacy Law Counsel
-**DATE:** 2026-01-26
-**SUBJECT:** Validity of "Cryptographic Erasure" (Crypto-Shredding) under GDPR Art. 17
+**Audience:** AskMI/miTch team (internal)
+**Original draft date:** 2026-01-26
+**Subject:** Can crypto-shredding of a per-session key serve as erasure under GDPR Art. 17?
 
 ---
 
-## 1. Executive Summary
+## 1. Summary
 
-This memorandum evaluates the legal standing of the "Crypto-Shredding" mechanism employed by the miTch Smart Wallet as a method for fulfilling the "Right to Erasure" (Art. 17 GDPR).
+This draft describes the engineering argument that destroying the per-session decryption key
+(`K_trans`), while retaining the encrypted audit artifacts, may satisfy the "right to erasure"
+(Art. 17 GDPR), provided the key has sufficient entropy and is destroyed irreversibly.
 
-**Conclusion**: Based on the current guidance from the European Data Protection Board (EDPB) and the technological neutrality principle of the GDPR, the destruction of the decryption key (`K_trans`) while retaining the encrypted audit artifacts constitutes valid erasure, provided that the key is compromised of sufficient entropy and destroyed irreversibly.
+**This is a hypothesis to be tested by qualified counsel and, where relevant, a DPO.** It must not be
+presented externally as a legal conclusion.
 
-## 2. Technical Fact Pattern
+## 2. Technical Fact Pattern (design intent)
 
-The miTch architecture implements a "Forget-Me-Not" protocol characterized by:
+The design intends a "Forget-Me-Not" protocol characterized by:
 1.  **Ephemeral Key Generation**: A unique symmetric key `K_trans` (AES-256) is generated for each presentation session.
-2.  **Encryption of PII**: All personal data generated during the session is encrypted with `K_trans` before being written to the immutable audit log.
-3.  **Irreversible Destruction**: Upon session completion, `K_trans` is overwritten in memory (`SecureBuffer.shred()`) and the pointer is nullified.
-4.  **Residual Data**: The encrypted ciphertext remains in the log but is mathematically indistinguishable from random noise without the key.
+2.  **Encryption of PII**: Personal data generated during the session is encrypted with `K_trans` before being written to the audit log.
+3.  **Destruction**: Upon session completion, `K_trans` is overwritten in memory (`SecureBuffer.shred()`) and the pointer is nullified.
+4.  **Residual Data**: The encrypted ciphertext remains in the log; without the key it cannot be read by reasonable means.
 
-## 3. Legal Analysis
+Implementation caveats that bear directly on the legal argument: browser JavaScript cannot guarantee
+secret erasure (runtime copies, GC), `secure-memory` lists runtime copies/timeout cancellation as open,
+and `audit-log` durable storage has open findings (`CLAUDE.md`, `docs/MATURITY_AND_LIMITATIONS.md`).
+A legal review must assess the implemented path, not only this design description.
 
-### 3.1. Definition of "Erasure" under GDPR
-The GDPR does not mandate physical destruction (e.g., degaussing). Recital 26 states that data which has been rendered anonymous is no longer personal data. The Article 29 Working Party (now EDPB) has recognized that "putting data beyond use" can adhere to Art. 17 compliance.
+## 3. Engineering Argument (unreviewed)
 
-### 3.2. Crypto-Shredding as "State of the Art" (Art. 32)
-Encryption is explicitly mentioned in Art. 32(1)(a) as an appropriate technical measure. When the decryption key is destroyed:
-*   **Irretrievability**: The data cannot be restored to a readable format by the controller or any third party using reasonable means (Brute-force of AES-256 is computationally infeasible).
-*   **Data Minimization (Art. 5(1)(c))**: This method allows for verifiable compliance (the log exists) without retaining the liability (the PII is gone).
+### 3.1. Erasure and anonymisation
+The GDPR does not prescribe a physical deletion method. Recital 26 states that anonymous data is no
+longer personal data. The argument is that ciphertext whose key no longer exists anywhere is, in
+effect, beyond use. **Open question for counsel:** whether retained ciphertext is "anonymous" under
+Recital 26 or remains encrypted (pseudonymised) personal data, and whether that suffices for Art. 17.
 
-### 3.3. Precedent and Regulatory Guidance
-*   **EDPB Guidelines 04/2020**: Acknowledges that split-key encryption and key destruction can effectively anonymize data.
-*   **Austrian DSB**: Has ruled in favor of deletion concepts where re-identification is technically impossible for the controller.
+### 3.2. Encryption as a technical measure (Art. 32)
+Encryption is named in Art. 32(1)(a) as an appropriate technical measure. That establishes encryption
+as a security measure; it does **not** by itself establish that key destruction equals erasure.
 
-## 4. Risk Assessment & Recommendations
+### 3.3. Sources — corrected
+*   **EDPB Guidelines 04/2020** — cited in the original draft as supporting key destruction as
+    anonymisation. **This citation is incorrect:** Guidelines 04/2020 concern location data and
+    contact-tracing tools in the context of the COVID-19 outbreak. Do not cite them for this point.
+    (Also recorded in BACKLOG DP-05.)
+*   **Austrian DSB** — the original draft claimed the DSB "has ruled in favor of deletion concepts where
+    re-identification is technically impossible". **No decision was cited and none has been verified.**
+    Counsel should identify whether any DSB decision on anonymisation as a means of deletion applies,
+    and whether it extends to key destruction.
+*   Sources still to be researched by counsel: EDPB/WP29 guidance on anonymisation techniques, national
+    DPA guidance on encryption-based deletion, and any CJEU case law on the identifiability test.
 
-While the approach is sound, the following risks must be mitigated:
-*   **Quantum Threat**: Future quantum computers might break current encryption. *Mitigation: Use quantum-resistant algorithms or ensure data retention policies do not exceed the cryptographic horizon.*
-*   **Key Leakage**: If `K_trans` is logged or leaked before destruction, the erasure is void. *Mitigation: Strong memory protection (enclaves) and code audits.*
+## 4. Risks to the Argument
 
-## 5. Formal Legal Opinion
+*   **Quantum / cryptographic horizon**: if the cipher is later broken, retained ciphertext becomes
+    readable again. Mitigation: retention shorter than the cryptographic horizon; PQC roadmap.
+*   **Key leakage before destruction**: if `K_trans` is logged, copied or leaked, erasure is void.
+    Mitigation: memory protection (perspectively TEE), code audits, tests that the key is never logged.
+*   **Implementation gap**: see caveats in §2.
 
-It is my professional opinion that the miTch "Crypto-Shredding" architecture, as described, meets the requirements of Art. 17 GDPR. It represents a robust "Privacy by Design" implementation that reduces the data controller's liability surface to near-zero.
+## 5. Status
 
-**Approved and Signed:**
-
-*(Signed)*
-
-**Dr. Jur. Stefan Weber**
-Certified Specialist in IT Law and Data Protection
-Vienna, Austria
+No formal legal opinion exists. Required before any external claim that crypto-shredding fulfils
+Art. 17: independent review by qualified counsel (BACKLOG DP-05).
