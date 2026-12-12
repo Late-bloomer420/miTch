@@ -137,6 +137,13 @@ function mapTrackingPointToIdentityMetadata(
     severity: mapRiskLevel(tracker.riskLevel),
     blocked: false as const,
     source: 'privacy_audit_service' as const,
+    // #245: a heuristic guess must stay distinguishable from an observed
+    // access in the tamper-evident log — persist the marker, not just the guess.
+    // #344: non-heuristic methods write an explicit `false`, so entries without any
+    // marker (recorded before #245) stay distinguishable and are shown as unverified.
+    ...(tracker.detection.method === 'HEURISTIC'
+      ? { heuristic: true as const, confidence: tracker.detection.confidence }
+      : { heuristic: false as const }),
   };
 
   switch (tracker.layer) {
@@ -1732,7 +1739,8 @@ export class WalletService {
    * Returns the storage id of the newly stored credential.
    */
   async fetchAndStoreSdJwtVc(
-    issuerEndpoint = 'http://localhost:3005/credential'
+    issuerEndpoint = `${CONFIG.ISSUER_ENDPOINT}/credential`,
+    opts: { singleUse?: boolean; dateOfBirth?: string; profile?: 'adult' | 'minor' | 'revoked' } = {}
   ): Promise<string> {
     // Generate an extractable holder key pair so the private JWK can be serialised
     // and durably stored (unlike the non-extractable batch-binding keys).
@@ -1744,20 +1752,24 @@ export class WalletService {
     const publicJwk = await crypto.subtle.exportKey('jwk', holderKeyPair.publicKey);
     const privateJwk = await crypto.subtle.exportKey('jwk', holderKeyPair.privateKey);
 
+    const requestBody: Record<string, unknown> = {
+      proof: { jwk: publicJwk },
+      credential_definition: { type: ['VerifiableCredential', 'AgeCredential'] },
+    };
+    if (opts.dateOfBirth) requestBody.dateOfBirth = opts.dateOfBirth;
+    if (opts.profile) requestBody.profile = opts.profile;
+
     const res = await fetch(issuerEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        proof: { jwk: publicJwk },
-        credential_definition: { type: ['VerifiableCredential', 'AgeCredential'] },
-      }),
+      body: JSON.stringify(requestBody),
     });
     if (!res.ok) throw new Error(`Issuer returned ${res.status}`);
     const data = (await res.json()) as { credential?: string; error?: string };
     if (!data.credential) throw new Error(data.error ?? 'No credential in response');
 
     const id = `vc-sdjwt-${Date.now()}`;
-    await this.addSdJwtVc(id, data.credential, privateJwk, { singleUse: true });
+    await this.addSdJwtVc(id, data.credential, privateJwk, { singleUse: opts.singleUse ?? true });
     return id;
   }
 
@@ -1776,12 +1788,21 @@ export class WalletService {
   ): Promise<void> {
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
+    let resolvedIssuer = 'did:web:localhost%3A3005';
+    try {
+      const seg = sdJwtVc.split('~')[0]?.split('.')[1] ?? '';
+      const norm = seg.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = JSON.parse(atob(norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '='))) as { iss?: unknown };
+      if (typeof decoded.iss === 'string' && decoded.iss) resolvedIssuer = decoded.iss;
+    } catch {
+      // fallback to default local issuer DID
+    }
     const meta: StoredCredentialMetadata = {
       id,
-      issuer: 'did:web:localhost%3A3005',
+      issuer: resolvedIssuer,
       type: ['VerifiableCredential', 'AgeCredential'],
       issuedAt: new Date().toISOString(),
-      claims: ['dateOfBirth', 'isOver18'],
+      claims: ['age', 'dateOfBirth', 'isOver18'],
       format: 'sd-jwt-vc',
       ...(opts.singleUse ? { singleUse: true } : {}),
       ...(opts.poolId ? { poolId: opts.poolId } : {}),
