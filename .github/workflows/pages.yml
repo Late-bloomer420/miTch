@@ -25,12 +25,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 10.34.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm build
+
+      - name: Build hosted Wallet PWA for /miTch/wallet/
+        env:
+          VITE_BASE_PATH: /miTch/wallet/
+          VITE_ISSUER_URL: https://askmi-live-api.askmi.workers.dev
+          VITE_TSL_URL: https://askmi-live-api.askmi.workers.dev/v1/eudi-lotl.json
+          VITE_VERIFIER_URL: https://askmi-live-api.askmi.workers.dev/askmi/connect/sessions
+        run: pnpm --filter @askmi/wallet-pwa build
+
       - name: Prepare Pages artifact
         run: |
-          mkdir -p _site
-          # Pages source now lives in the neutral top-level site/ dir (extracted
-          # from poc-hardened so the deploy no longer depends on that package).
+          mkdir -p _site/vendor _site/wallet
           cp site/index.html _site/index.html
+          cp site/vendor/qrcode.min.js _site/vendor/qrcode.min.js
+          cp -r src/apps/wallet-pwa/dist/* _site/wallet/
           # Simple 404 redirect to index for SPA-like behaviour
           cp _site/index.html _site/404.html
 

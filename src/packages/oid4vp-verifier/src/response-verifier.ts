@@ -64,11 +64,16 @@ export interface VerificationResult {
     errors: string[];
     signaturesVerified: boolean; // NEW — never let a caller be misled about whether crypto ran
     /**
-     * What a successful result actually establishes (#347). Authorization
-     * decisions should require `'cryptographic'`, not just `valid`.
-     * - `cryptographic`: valid, and issuer signatures + KB-JWTs were verified
-     * - `structural`: valid, but only submission/shape checks ran (no crypto)
-     * - `none`: not valid
+     * Verification performed on the presentation (#347).
+     * - `cryptographic` requires a valid result, verified issuer signatures,
+     *   holder key binding to the audience and nonce, and a successful replay check.
+     * - `structural` covers submission shape with the replay check enabled.
+     * - `none` covers invalid responses and test runs that skip replay checking.
+     *
+     * Before granting access, require cryptographic assurance and independently
+     * check the requested claim paths and values in the authenticated claims of
+     * the credential mapped to each descriptor. This verifier checks submission
+     * structure and leaves claim policy to the caller.
      */
     assurance: VerificationAssurance;
     /** False when the verifier-side nonce replay check was skipped. */
@@ -312,7 +317,7 @@ export async function verifyAuthorizationResponse(
     }
 
     const valid = errors.length === 0;
-    const assurance: VerificationAssurance = !valid
+    const assurance: VerificationAssurance = !valid || !nonceReplayChecked
         ? 'none'
         : signaturesVerified
           ? 'cryptographic'

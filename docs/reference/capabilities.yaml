@@ -1,0 +1,314 @@
+# AskMI capability catalog — what code we have, where it lives, what to reuse.
+#
+# Read docs/reference/README.md for the field meanings and the update rule.
+# Facts only: every path and symbol below was checked against `verified_at`.
+# This file does not certify security or completeness; evidence lives in docs/qa/.
+
+verified_at: b2e5c61   # master, 2026-12-11
+scope: core paths (first pass, #363) — not yet every package
+
+capabilities:
+
+  # ── Issuance ────────────────────────────────────────────────────────────
+  - id: sdjwt-vc-issue
+    title: Issue a holder-bound SD-JWT VC with selective disclosure
+    area: issuance
+    status: active
+    does: >-
+      Builds salted disclosures per claim (`createSDJWTDisclosures`) and signs the
+      issuer JWT with `_sd` digests and a `cnf` holder key (`issueSDJWTVC`,
+      `buildCNFClaim`). The holder can later reveal claims one by one.
+    code:
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: createSDJWTDisclosures }
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: issueSDJWTVC }
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: buildCNFClaim }
+    used_by:
+      - src/apps/issuer-mock/src/index.ts          # POST /credential
+      - src/packages/eid-issuer-connector/src/index.ts
+    tests:
+      - src/packages/shared-crypto/test/sd-jwt-vc.test.ts
+      - src/packages/shared-crypto/test/sd-jwt-vc-api03.test.ts
+    decisions: [docs/compliance/ADR/ADR-001.md]
+    history: ["#137", "#287", "#288"]
+
+  - id: age-batch-issue
+    title: Batch-issue age credentials, one holder key per member
+    area: issuance
+    status: divergent
+    does: >-
+      issuer-mock POST /credential/batch. Signs each member as a plain VC-JWT with
+      `signVC`; `credentialSubject` carries `dateOfBirth` and `isOver18`, so claims
+      cannot be disclosed selectively. Does not use sdjwt-vc-issue.
+    code:
+      - { path: src/apps/issuer-mock/src/batch.ts, symbol: issueAgeCredentialBatch }
+      - { path: src/apps/issuer-mock/src/batch.ts, symbol: assertValidBatch }
+    used_by: [src/apps/issuer-mock/src/index.ts]
+    tests: [src/apps/issuer-mock/src/batch.test.ts]
+    decisions: [docs/tasks/SPRINT_PROOF_RANDOMIZATION.md]
+    use_instead: sdjwt-vc-issue
+    open: ["#171", "#360 (ADR-013: batch path to reuse sdjwt-vc-issue)"]
+
+  - id: vc-jwt-sign
+    title: Sign / verify a plain VC-JWT
+    area: issuance
+    status: active
+    does: Signs a whole VC payload as one JWT (`signVC`) and verifies it (`verifyVC`). No selective disclosure.
+    code:
+      - { path: src/packages/shared-crypto/src/signing.ts, symbol: signVC }
+      - { path: src/packages/shared-crypto/src/signing.ts, symbol: verifyVC }
+    used_by: [src/apps/issuer-mock/src/batch.ts]   # verifyVC: no production caller found
+    tests: [src/packages/shared-crypto/test/signing.test.ts]
+
+  - id: mock-issuer-package
+    title: Mock government issuer (package)
+    area: issuance
+    status: unused
+    does: >-
+      `MockGovernmentIssuer` signs age credentials with `jose` (ES256) and carries
+      `dateOfBirth`. Not imported by any app; used by demo-liquor-store and
+      integration-tests. Separate from the issuer-mock app.
+    code:
+      - { path: src/packages/mock-issuer/src/index.ts, symbol: MockGovernmentIssuer }
+    used_by:
+      - src/packages/demo-liquor-store/src/demo.ts
+      - src/packages/integration-tests/src/full-flow.test.ts
+    tests: [src/packages/mock-issuer/src/__tests__/issuer.test.ts]
+    use_instead: sdjwt-vc-issue
+    open: ["#363: decide whether to keep both mock issuers"]
+
+  # ── Wallet: holding and presenting ──────────────────────────────────────
+  - id: wallet-sdjwt-present
+    title: Present a stored SD-JWT VC (selective disclosure + KB-JWT)
+    area: presentation
+    status: active
+    does: >-
+      Wallet validates the stored credential, discloses only the authorized claims
+      and appends a key-binding JWT (`buildSdJwtPresentation`).
+    code:
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: presentStoredSdJwtVc }
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: buildSdJwtPresentation }
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: createKeyBindingJWT }
+    used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
+    tests:
+      - src/apps/wallet-pwa/src/__tests__/authorized-disclosure.test.ts
+      - src/apps/wallet-pwa/src/__tests__/WalletService.test.ts
+    decisions: [docs/compliance/ADR/ADR-001.md, docs/compliance/ADR/ADR-003.md]
+    open: ["#171: no single-use handling on this path"]
+
+  - id: wallet-predicate-present
+    title: Legacy presentation — wallet-filtered claims + wallet-signed predicate
+    area: presentation
+    status: active
+    does: >-
+      Wallet evaluates the request locally, filters claims and signs a predicate
+      result itself. The verifier receives no issuer-signed credential on this path.
+    code:
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: generatePresentation }
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: evaluateRequest }
+    used_by: [src/apps/wallet-pwa/src/App.tsx]
+    tests: [src/apps/wallet-pwa/src/__tests__/WalletService.test.ts]
+    counterpart: verifier-predicate-check
+
+  - id: wallet-batch-pool
+    title: Batch credential pool (select oldest unused member)
+    area: presentation
+    status: active
+    does: >-
+      Fetches a batch with fresh holder keys (`fetchCredentialBatch`) and selects
+      pool members for presentation. Own boundary: unlinkability through non-reuse,
+      not cryptographic multi-show unlinkability.
+    code:
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: fetchCredentialBatch }
+      - { path: src/apps/wallet-pwa/src/utils/credential-pool.ts, symbol: selectPoolMembersForPresentation }
+      - { path: src/apps/wallet-pwa/src/utils/credential-pool.ts, symbol: markMemberUsed }
+    used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
+    tests: [src/apps/wallet-pwa/src/__tests__/credential-pool.test.ts]
+    decisions: [docs/tasks/SPRINT_PROOF_RANDOMIZATION.md]
+    open: ["#171", "#360"]
+
+  - id: wallet-service-pwa
+    title: Wallet orchestration (the wallet the PWA runs)
+    area: presentation
+    status: active
+    does: Central wallet class of the PWA — storage, keys, policy, presentation, audit, reset.
+    code:
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: WalletService }
+    used_by: [src/apps/wallet-pwa/src/App.tsx]
+    tests: [src/apps/wallet-pwa/src/__tests__/WalletService.test.ts]
+    decisions: [docs/03-architecture/mvp/ADR-013_WalletService_Monolith_Decomposition_Strategy.md]
+
+  - id: wallet-service-core
+    title: WalletService in the wallet-core package
+    area: presentation
+    status: unused
+    does: >-
+      A second `WalletService` class. wallet-pwa depends on wallet-core but imports
+      only `ReputationSensor` from it, not this class.
+    code:
+      - { path: src/packages/wallet-core/src/WalletService.ts, symbol: WalletService }
+    used_by: []
+    use_instead: wallet-service-pwa
+    open: ["#363: decide whether wallet-core's WalletService is kept"]
+
+  # ── Verification ────────────────────────────────────────────────────────
+  - id: verifier-sdjwt-active
+    title: Verify an SD-JWT presentation (route the verifier-demo backend uses)
+    area: verification
+    status: active
+    does: >-
+      verifier-demo backend POST /oid4vp-present builds requests and validates
+      SD-JWT presentations with `@askmi/oid4vp` demo-flow functions, plus
+      `validateKeyBindingJWT` and the status/trust-list resolvers from shared-crypto.
+    code:
+      - { path: src/packages/oid4vp/src/demo-flow.ts, symbol: validateSDJWTPresentation }
+      - { path: src/packages/oid4vp/src/demo-flow.ts, symbol: buildSDJWTPresentation }
+      - { path: src/packages/shared-crypto/src/sd-jwt-vc.ts, symbol: validateKeyBindingJWT }
+    used_by: [src/apps/verifier-demo/backend/src/app.ts]
+    tests:
+      - src/apps/verifier-demo/backend/src/__tests__/oid4vp-present.test.ts
+      - src/apps/verifier-demo/backend/src/__tests__/kbjwt-present.test.ts
+      - src/packages/oid4vp/src/__tests__/e2e-flow.test.ts
+    decisions: [docs/compliance/ADR/ADR-003.md]
+
+  - id: verifier-oid4vp-package
+    title: OID4VP verifier package (response verifier)
+    area: verification
+    status: unused
+    does: >-
+      `verifyAuthorizationResponse` verifies SD-JWT VC + KB-JWT. No app imports
+      `@askmi/oid4vp-verifier`; the evidence manifest claim SECURE1-F14 points at
+      this package's tests, not at verifier-sdjwt-active.
+    code:
+      - { path: src/packages/oid4vp-verifier/src/response-verifier.ts, symbol: verifyAuthorizationResponse }
+      - { path: src/packages/oid4vp-verifier/src/request-builder.ts, symbol: buildAuthorizationRequest }
+    used_by: []   # the evidence manifest names the package in a string; it does not import it
+    tests: [src/packages/oid4vp-verifier/src/__tests__/response-verifier.crypto.test.ts]
+    open: ["#363: which verifier path is canonical", "#369: evidence claim SECURE1-F14 covers this unused package"]
+
+  - id: verifier-predicate-check
+    title: Verify a wallet-signed predicate result (legacy)
+    area: verification
+    status: active
+    does: verifier-demo backend POST /present checks the wallet-signed predicate result from wallet-predicate-present.
+    code:
+      - { path: src/packages/predicates/src/verify.ts, symbol: verifyPredicateResult }
+    used_by: [src/apps/verifier-demo/backend/src/app.ts]
+    counterpart: wallet-predicate-present
+
+  - id: revocation-status
+    title: Status-list revocation check
+    area: verification
+    status: active
+    does: >-
+      `statusResolver` (shared-crypto) wraps `StatusListRevocationChecker` and is
+      used by the verifier-demo backend. Fail-closed behaviour on missing status: see evidence.
+    code:
+      - { path: src/packages/shared-crypto/src/status-resolver.ts, symbol: statusResolver }
+      - { path: src/packages/shared-crypto/src/status-resolver.ts, symbol: SDJWTStatusResolver }
+      - { path: src/packages/revocation-statuslist/src/index.ts, symbol: StatusListRevocationChecker }
+    used_by: [src/apps/verifier-demo/backend/src/app.ts]
+    tests:
+      - src/packages/revocation-statuslist/src/__tests__/checker.test.ts
+      - src/packages/integration-tests/src/fail-closed-golden.test.ts
+    evidence: [docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md]
+
+  # ── Keys and storage ────────────────────────────────────────────────────
+  - id: wallet-holder-keys
+    title: Holder key store (IndexedDB `mitch_holder_keys_v1`)
+    area: keys-storage
+    status: active
+    does: Stores non-extractable holder private keys per credential and per batch pool.
+    code:
+      - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: putKey }
+      - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: getKey }
+      - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: deletePoolKeys }
+    used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
+    tests: [src/apps/wallet-pwa/src/__tests__/crypto-db.test.ts]
+    open: ["#357 / #359: not cleared on wallet reset until #359 merges"]
+
+  - id: secure-storage
+    title: Encrypted credential storage (AES-256-GCM over IndexedDB)
+    area: keys-storage
+    status: active
+    code:
+      - { path: src/packages/secure-storage/src/index.ts, symbol: SecureStorage }
+    used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
+    tests:
+      - src/packages/secure-storage/test/storage.test.ts
+      - src/packages/secure-storage/test/isolation.test.ts
+
+  # ── Policy ──────────────────────────────────────────────────────────────
+  - id: policy-engine
+    title: Policy evaluation (ALLOW / DENY / PROMPT)
+    area: policy
+    status: active
+    code:
+      - { path: src/packages/policy-engine/src/engine.ts, symbol: PolicyEngine }
+    used_by:
+      - src/apps/wallet-pwa/src/services/WalletService.ts
+      - src/packages/mcp-server/src/tools/evaluate-disclosure.ts
+    tests: [src/packages/policy-engine/test/engine.test.ts]
+
+  - id: policy-engine-poc
+    title: PolicyEngine in poc-hardened
+    area: policy
+    status: prototype
+    does: A second `PolicyEngine` class used only inside the poc-hardened package.
+    code:
+      - { path: src/packages/poc-hardened/src/policy/PolicyEngine.ts, symbol: PolicyEngine }
+    used_by: [src/packages/poc-hardened/src/interface/ExternalInterface.ts]
+    use_instead: policy-engine
+
+  # ── Audit, transparency, consent ────────────────────────────────────────
+  - id: audit-log
+    title: Tamper-evident audit log (hash chain + signatures)
+    area: audit
+    status: active
+    does: The wallet keeps an in-memory `AuditLog`; durable storage/sink enforcement has open findings (see CLAUDE.md).
+    code:
+      - { path: src/packages/audit-log/src/index.ts, symbol: AuditLog }
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: exportAuditReport }
+    used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
+    tests: [src/packages/audit-log/test/adversarial_audit.test.ts]
+
+  - id: identity-evidence
+    title: Classify identity-access audit entries (heuristic / marked / unverified)
+    area: audit
+    status: active
+    code:
+      - { path: src/packages/data-flow/src/identity-evidence.ts, symbol: identityEvidence }
+      - { path: src/packages/data-flow/src/identity-evidence.ts, symbol: countIdentityEvidence }
+    used_by:
+      - src/apps/wallet-pwa/src/components/AuditReportPanel.tsx
+      - src/apps/wallet-pwa/src/components/ConsentManagerPanel.tsx
+      - src/packages/data-flow/src/labels.ts
+    tests: [src/packages/data-flow/src/__tests__/identity-evidence.test.ts]
+    evidence: [docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md]
+    history: ["#344"]
+
+  - id: consent-receipts
+    title: Consent receipt history (sessionStorage)
+    area: audit
+    status: active
+    code:
+      - { path: src/apps/wallet-pwa/src/consent-manager/receipt-store.ts, symbol: appendConsentReceiptHistory }
+      - { path: src/apps/wallet-pwa/src/consent-manager/receipt-store.ts, symbol: buildConsentReceiptExport }
+    used_by: [src/apps/wallet-pwa/src/App.tsx]
+    tests: [src/apps/wallet-pwa/src/consent-manager/__tests__/receipt-store.test.ts]
+    open: ["#357 / #359: not cleared on wallet reset until #359 merges"]
+
+  # ── Test helpers ────────────────────────────────────────────────────────
+  - id: fake-passkey
+    title: Simulated passkey / WebAuthn authenticator for tests
+    area: test-helpers
+    status: test-helper
+    does: >-
+      Two helpers build the same P-256 WebAuthn assertions; a third inline copy in
+      wallet-pwa `proof-token.test.ts` is removed by #358.
+    code:
+      - { path: src/packages/shared-crypto/test/helpers/fake-authenticator.ts }
+      - { path: src/apps/wallet-pwa/src/__tests__/helpers/fake-passkey.ts, symbol: fakePasskey }
+    used_by:
+      - src/packages/shared-crypto/test/webauthn-assertion.test.ts
+      - src/apps/wallet-pwa/src/__tests__/WalletService.test.ts
+    open: ["#358"]

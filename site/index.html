@@ -13,58 +13,116 @@
   <meta property="og:title" content="AskMI — The Forgetting Layer">
   <meta property="og:description" content="Privacy Middleware — Reference Demo. Interactive Demo.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://late-bloomer420.github.io/AskMI/">
+  <meta property="og:url" content="https://late-bloomer420.github.io/miTch/">
   <meta property="og:image" content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630' fill='%230a0e17'%3E%3Crect width='1200' height='630' rx='0'/%3E%3Ctext x='600' y='260' text-anchor='middle' font-family='system-ui' font-size='72' font-weight='800' fill='%236366f1'%3E🔒 AskMI%3C/text%3E%3Ctext x='600' y='340' text-anchor='middle' font-family='system-ui' font-size='36' fill='%238892a8'%3EThe Forgetting Layer%3C/text%3E%3Ctext x='600' y='420' text-anchor='middle' font-family='system-ui' font-size='22' fill='%236366f1'%3EPrivacy Middleware — Reference Demo%3C/text%3E%3C/svg%3E">
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="AskMI — The Forgetting Layer">
   <meta name="twitter:description" content="Privacy Middleware — Reference Demo. Interactive Demo.">
   <meta name="twitter:image" content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630' fill='%230a0e17'%3E%3Crect width='1200' height='630' rx='0'/%3E%3Ctext x='600' y='260' text-anchor='middle' font-family='system-ui' font-size='72' font-weight='800' fill='%236366f1'%3E🔒 AskMI%3C/text%3E%3Ctext x='600' y='340' text-anchor='middle' font-family='system-ui' font-size='36' fill='%238892a8'%3EThe Forgetting Layer%3C/text%3E%3Ctext x='600' y='420' text-anchor='middle' font-family='system-ui' font-size='22' fill='%236366f1'%3EPrivacy Middleware — Reference Demo%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="vendor/qrcode.min.js"></script>
   <style>
     :root {
-      --bg: #0a0e17;
+      --bg: #0b0e14;
       --surface: #131a2b;
       --surface2: #1a2340;
       --border: #2a3555;
-      --text: #e2e8f0;
+      --text: #e1e2eb;
       --text-dim: #94a3b8;
-      --accent: #6366f1;
-      --accent-glow: rgba(99, 102, 241, 0.3);
-      --green: #22c55e;
-      --green-dim: rgba(34, 197, 94, 0.15);
+      --accent: #56e5a9;
+      --accent-glow: rgba(86, 229, 169, 0.25);
+      --accent-soft: rgba(86, 229, 169, 0.12);
+      --accent-border: rgba(86, 229, 169, 0.32);
+      --glass-bg: rgba(11, 14, 20, 0.94);
+      --panel-bg: rgba(19, 26, 43, 0.92);
+      --status-bg: rgba(19, 26, 43, 0.97);
+      --btn-primary-bg: linear-gradient(135deg, #0d6e52, #10b981);
+      --btn-primary-shadow: 0 4px 18px rgba(16, 185, 129, 0.35);
+      --hero-gradient: linear-gradient(135deg, #56e5a9, #4cd7f6, #a7f3d0);
+      --subtle-line: rgba(255, 255, 255, 0.08);
+      --green: #30c88f;
+      --green-dim: rgba(48, 200, 143, 0.15);
       --red: #ef4444;
       --red-dim: rgba(239, 68, 68, 0.15);
-      --yellow: #eab308;
-      --yellow-dim: rgba(234, 179, 8, 0.15);
-      --blue: #3b82f6;
-      --blue-dim: rgba(59, 130, 246, 0.15);
-      --orange: #f97316;
-      --orange-dim: rgba(249, 115, 22, 0.15);
+      --yellow: #ffc174;
+      --yellow-dim: rgba(255, 193, 116, 0.15);
+      --blue: #4cd7f6;
+      --blue-dim: rgba(76, 215, 246, 0.15);
+      --orange: #f59e0b;
+      --orange-dim: rgba(245, 158, 11, 0.15);
       --radius: 14px;
-      --font: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
       --mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
       --section-gap: 1rem;
     }
 
     body.light-mode {
-      --bg: #f8fafc;
+      --bg: #f8f9ff;
       --surface: #ffffff;
-      --surface2: #f1f5f9;
+      --surface2: #eff4ff;
       --border: #e2e8f0;
-      --text: #1e293b;
-      --text-dim: #64748b;
-      --accent: #4f46e5;
-      --accent-glow: rgba(79, 70, 229, 0.15);
-      --green: #16a34a;
-      --green-dim: rgba(22, 163, 74, 0.1);
-      --red: #dc2626;
-      --red-dim: rgba(220, 38, 38, 0.1);
-      --yellow: #ca8a04;
-      --yellow-dim: rgba(202, 138, 4, 0.1);
-      --blue: #2563eb;
-      --blue-dim: rgba(37, 99, 235, 0.1);
-      --orange: #ea580c;
-      --orange-dim: rgba(234, 88, 12, 0.1);
+      --text: #0b1c30;
+      --text-dim: #565e74;
+      --accent: #0d6e52;
+      --accent-glow: rgba(13, 110, 82, 0.16);
+      --accent-soft: rgba(13, 110, 82, 0.09);
+      --accent-border: rgba(13, 110, 82, 0.28);
+      --glass-bg: rgba(248, 249, 255, 0.95);
+      --panel-bg: #ffffff;
+      --status-bg: rgba(255, 255, 255, 0.96);
+      --btn-primary-bg: linear-gradient(135deg, #0d6e52, #00543d);
+      --btn-primary-shadow: 0 4px 16px rgba(13, 110, 82, 0.26);
+      --hero-gradient: linear-gradient(135deg, #0b1c30, #0d6e52);
+      --subtle-line: rgba(11, 28, 48, 0.09);
+      --green: #00543d;
+      --green-dim: #ecfdf5;
+      --red: #ba1a1a;
+      --red-dim: #fef2f2;
+      --yellow: #944f00;
+      --yellow-dim: #fffbeb;
+      --blue: #0d6e52;
+      --blue-dim: #ecfdf5;
+      --orange: #944f00;
+      --orange-dim: #fffbeb;
+    }
+
+    h1, h2, h3, .vsec-title {
+      font-family: var(--font-display);
+    }
+
+    .vericred-4state-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0.75rem 0;
+    }
+
+    .vericred-4state-btn {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .vericred-4state-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .vericred-4state-box {
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      border: 1.5px solid var(--border);
     }
 
     * {
@@ -83,8 +141,38 @@
       font-family: var(--font);
       min-height: 100vh;
       min-height: 100dvh;
+      overflow-x: clip;
       padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
       -webkit-text-size-adjust: 100%;
+    }
+
+    #repository-evidence-notice {
+      position: relative;
+      z-index: 2;
+      padding: 0.95rem 1.4rem;
+      margin: 1rem auto;
+      max-width: 1200px;
+      border: 1px solid #f59e0b;
+      border-radius: 12px;
+      background: #171b2c;
+      color: #f8fafc;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+
+    #repository-evidence-notice a {
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    body.light-mode #repository-evidence-notice {
+      background: #fffbeb;
+      color: #78350f;
+      border-color: #f59e0b;
+    }
+
+    body.light-mode #repository-evidence-notice a {
+      color: #0d6e52;
     }
 
     /* ── Header ── */
@@ -92,7 +180,7 @@
       text-align: center;
       padding: 3rem 1.5rem 2rem;
       border-bottom: 1px solid var(--border);
-      background: linear-gradient(180deg, rgba(99, 102, 241, 0.12) 0%, rgba(99, 102, 241, 0.03) 60%, transparent 100%);
+      background: linear-gradient(180deg, var(--accent-soft) 0%, transparent 100%);
       position: relative;
     }
 
@@ -109,7 +197,7 @@
     .header h1 {
       font-size: clamp(1.8rem, 5vw, 3rem);
       font-weight: 800;
-      background: linear-gradient(135deg, #6366f1, #a78bfa, #60a5fa);
+      background: var(--hero-gradient);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -159,7 +247,7 @@
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(10, 14, 23, 0.94);
+      background: var(--glass-bg);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--border);
@@ -190,9 +278,9 @@
 
     .flow-step.active {
       border-color: var(--accent);
-      color: var(--text);
-      background: rgba(99, 102, 241, 0.12);
-      box-shadow: 0 0 16px var(--accent-glow);
+      color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 14px var(--accent-glow);
       transform: scale(1.06);
     }
 
@@ -233,7 +321,8 @@
     /* ── Grid / Carousel (All Devices) ── */
     .grid {
       padding: 0;
-      max-width: 100vw;
+      width: 100%;
+      max-width: 100%;
       overflow-x: hidden;
       position: relative;
     }
@@ -469,7 +558,7 @@
 
     /* ── Panel ── */
     .panel {
-      background: rgba(19, 26, 43, 0.85);
+      background: var(--panel-bg);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid var(--border);
@@ -477,10 +566,14 @@
       overflow: hidden;
     }
 
+    body.light-mode .panel {
+      box-shadow: 0 2px 10px rgba(11, 28, 48, 0.05);
+    }
+
     @media (min-width: 769px) {
       .panel:not(.full):hover {
         transform: translateY(-3px);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05);
+        box-shadow: 0 12px 32px rgba(11, 28, 48, 0.14), 0 0 0 1px var(--border);
       }
     }
 
@@ -572,9 +665,9 @@
     }
 
     .btn-primary {
-      background: linear-gradient(135deg, #6366f1, #7c3aed);
+      background: var(--btn-primary-bg);
       color: white;
-      box-shadow: 0 4px 18px rgba(99, 102, 241, 0.45);
+      box-shadow: var(--btn-primary-shadow);
     }
 
     .btn-danger {
@@ -861,7 +954,7 @@
     .status-bar {
       padding: 0.65rem 1.2rem;
       padding-bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px));
-      background: rgba(19, 26, 43, 0.97);
+      background: var(--status-bg);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
@@ -886,7 +979,7 @@
     }
 
     .status-badge {
-      background: linear-gradient(135deg, var(--accent), #7c3aed);
+      background: var(--btn-primary-bg);
       color: white;
       padding: 0.22rem 0.7rem;
       border-radius: 999px;
@@ -983,15 +1076,34 @@
     }
 
     /* TCO Styles */
+    .tco-comparison {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin: 0.7rem 0;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    @media (max-width: 700px) {
+      .tco-comparison {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+    }
     .tco-row {
       display: flex;
       justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
       padding: 0.4rem 0;
       font-size: 0.9rem;
     }
     .tco-row span:last-child {
       font-family: var(--mono);
-      font-weight: 500;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .tab-content.active {
@@ -1004,7 +1116,7 @@
       gap: 0.6rem;
       align-items: flex-start;
       padding: 0.55rem 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid var(--subtle-line);
       font-size: 0.82rem;
     }
 
@@ -1064,7 +1176,7 @@
     .engine-step.active {
       opacity: 1;
       border-left-color: var(--accent);
-      background: rgba(99, 102, 241, 0.1);
+      background: var(--accent-soft);
     }
 
     .engine-step.pass {
@@ -1082,11 +1194,17 @@
     /* ── Credential ID Card ── */
     #issuer-result .rb {
       background: linear-gradient(135deg, #1a2d50 0%, #1a2340 50%, #2a1a55 100%);
-      border: 1px solid rgba(99, 102, 241, 0.5);
+      border: 1px solid var(--accent-border);
       border-radius: 16px;
       padding: 1.2rem 1.4rem;
       position: relative;
       overflow: hidden;
+    }
+
+    body.light-mode #issuer-result .rb {
+      background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #eff4ff 100%);
+      border: 1px solid var(--accent-border);
+      color: var(--text);
     }
 
     #issuer-result .rb::before {
@@ -1101,6 +1219,11 @@
 
     #issuer-result .k {
       color: #93c5fd;
+    }
+
+    body.light-mode #issuer-result .k {
+      color: var(--accent);
+      font-weight: 600;
     }
 
     /* ── Cost Big Numbers ── */
@@ -1277,8 +1400,8 @@
       letter-spacing: 0.18em;
       text-transform: uppercase;
       color: var(--accent);
-      background: rgba(99,102,241,0.1);
-      border: 1px solid rgba(99,102,241,0.3);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
       border-radius: 999px;
       padding: 0.3rem 1rem;
       margin-bottom: 1.2rem;
@@ -1346,14 +1469,14 @@
     .problem-nothing {
       font-size: 2.5rem;
       font-weight: 800;
-      color: rgba(255,255,255,0.08);
+      color: var(--border);
       text-align: center;
       padding: 1.5rem 0 0.5rem;
       letter-spacing: 0.05em;
     }
     .blind-banner {
-      background: linear-gradient(135deg, rgba(99,102,241,0.12), rgba(167,139,250,0.08));
-      border: 1px solid rgba(99,102,241,0.3);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
       border-radius: var(--radius);
       padding: 1.2rem 1.5rem;
       text-align: center;
@@ -1519,11 +1642,11 @@
     .uc-tabs {
       display:flex; gap:0; margin-bottom:2rem;
       position:sticky; top:0; z-index:25;
-      background:rgba(10,14,23,0.96);
+      background:var(--glass-bg);
       backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
       border:1px solid var(--border); border-radius:var(--radius);
       overflow:hidden;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+      box-shadow: 0 4px 20px rgba(11,28,48,0.08);
     }
     .uc-tab {
       flex:1; padding:0.85rem 0.6rem; cursor:pointer;
@@ -1536,11 +1659,10 @@
     }
     .uc-tab + .uc-tab { border-left:1px solid var(--border); }
     .uc-tab.active {
-      color:#fff; background:rgba(99,102,241,0.15);
+      color:var(--accent); background:var(--accent-soft);
       border-bottom-color:var(--accent);
-      text-shadow:0 0 12px var(--accent-glow);
     }
-    .uc-tab:hover:not(.active) { color:var(--text); background:rgba(255,255,255,0.03); }
+    .uc-tab:hover:not(.active) { color:var(--text); background:var(--surface2); }
     .uc-pane { display:none; animation: ucPaneFadeIn 0.35s ease; }
     .uc-pane.is-active { display:block; }
     @keyframes ucPaneFadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
@@ -1564,7 +1686,7 @@
       border:2px solid var(--border); color:var(--text-dim); background:var(--surface);
       transition:all 0.3s;
     }
-    .uc-snav-dot.active { border-color:var(--accent); color:var(--accent); background:rgba(99,102,241,0.15); box-shadow:0 0 10px var(--accent-glow); }
+    .uc-snav-dot.active { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); box-shadow:0 0 10px var(--accent-glow); }
     .uc-snav-dot.done { border-color:var(--green); color:var(--green); background:var(--green-dim); }
     .uc-snav-label { font-size:0.7rem; color:var(--text-dim); margin-left:0.35rem; white-space:nowrap; }
     .uc-snav-line { flex:1; height:2px; background:var(--border); min-width:16px; transition:background 0.3s; }
@@ -1574,7 +1696,7 @@
     @keyframes ucFadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
     .uc-nav-row { display:flex; justify-content:space-between; align-items:center; padding:0.85rem 1.4rem; border-top:1px solid var(--border); background:var(--surface2); }
     .uc-step-count { font-size:0.75rem; color:var(--text-dim); font-weight:600; }
-    .uc-label-chip { display:inline-flex; align-items:center; padding:0.25rem 0.65rem; border-radius:999px; font-size:0.72rem; font-weight:700; letter-spacing:0.05em; background:rgba(99,102,241,0.15); color:var(--accent); margin-bottom:0.6rem; }
+    .uc-label-chip { display:inline-flex; align-items:center; padding:0.25rem 0.65rem; border-radius:999px; font-size:0.72rem; font-weight:700; letter-spacing:0.05em; background:var(--accent-soft); color:var(--accent); margin-bottom:0.6rem; }
     .uc-panel-title { font-weight:700; font-size:clamp(1rem, 2.5vw, 1.15rem); margin-bottom:1rem; }
     .uc-sub-hdr { font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-dim); margin:1rem 0 0.5rem; }
     .risk-row { display:flex; align-items:center; gap:0.6rem; padding:0.55rem 0.85rem; background:var(--surface2); border-radius:8px; margin-bottom:0.35rem; border:1px solid var(--border); }
@@ -1635,16 +1757,212 @@
     .ok-row { display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.75rem; background:rgba(34,197,94,0.07); border:1px solid rgba(34,197,94,0.2); border-radius:8px; margin-bottom:0.32rem; }
     .ok-row .or-field { flex:1; font-size:0.83rem; font-weight:600; }
     .ok-row .or-status { font-size:0.67rem; font-weight:700; color:var(--green); background:var(--green-dim); padding:0.17rem 0.48rem; border-radius:999px; flex-shrink:0; }
+
+    /* ── Live Cloudflare Edge Cryptography Card ── */
+    .live-edge-wrap {
+      max-width: 1100px;
+      margin: 2rem auto 0;
+      padding: 0 1.5rem;
+    }
+    .live-edge-card {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--accent-border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: 0 8px 28px rgba(13, 110, 82, 0.08);
+    }
+    .live-edge-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .live-edge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.28rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--green-dim);
+      color: var(--green);
+      border: 1px solid var(--accent-border);
+    }
+    .live-edge-pill.offline {
+      background: var(--yellow-dim);
+      color: var(--yellow);
+      border-color: var(--border);
+    }
+    .live-edge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+    .live-edge-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin: 1rem 0;
+    }
+    .live-edge-btn {
+      padding: 0.6rem 1rem;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .live-edge-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .live-edge-btn.primary {
+      background: var(--btn-primary-bg);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: var(--btn-primary-shadow);
+    }
+    .live-edge-btn:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    .live-edge-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.6rem;
+      margin-top: 0.9rem;
+    }
+    .live-step {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 0.8rem;
+      font-size: 0.76rem;
+      line-height: 1.45;
+    }
+    .live-step.done {
+      border-color: var(--green);
+      background: var(--green-dim);
+    }
+    .live-step.fail {
+      border-color: var(--red);
+      background: var(--red-dim);
+    }
+    .live-step.warn {
+      border-color: var(--yellow);
+      background: var(--yellow-dim);
+    }
+    .live-edge-verdict {
+      margin-top: 1rem;
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      border: 1.5px solid var(--border);
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+    .live-edge-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      margin-top: 0.8rem;
+      font-size: 0.74rem;
+      color: var(--text-dim);
+    }
+    .live-edge-links a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .live-edge-links a:hover {
+      text-decoration: underline;
+    }
+    .live-qr-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 1.25rem;
+      align-items: center;
+      margin-top: 1rem;
+      padding: 1rem;
+      border-radius: 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+    @media (max-width: 680px) {
+      .live-qr-grid {
+        grid-template-columns: 1fr;
+        text-align: center;
+      }
+    }
+    .live-qr-box {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 204px;
+      height: 204px;
+      margin: 0 auto;
+    }
+    .live-qr-box svg {
+      width: 180px;
+      height: 180px;
+      display: block;
+    }
+    .live-limits-box {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+    .live-limits-box ul {
+      margin: 0.4rem 0 0 1.15rem;
+    }
+    .live-dob-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+    .live-dob-row input[type="date"] {
+      padding: 0.4rem 0.65rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
   </style>
 </head>
 
 <body>
-  <aside id="repository-evidence-notice" role="note" style="position:relative;z-index:2;padding:1rem 1.5rem;margin:1rem;border:1px solid #f59e0b;border-radius:12px;background:#171b2c;color:#f8fafc;font-size:.9rem;line-height:1.5">
+  <aside id="repository-evidence-notice" role="note">
     <strong>Synthetic reference demo — not production or certification evidence.</strong>
     UI proofs and policy scenarios illustrate intended behavior. The real SD-JWT path currently shares numeric age;
     request binding, eligibility/scope, single-use and audit/evidence findings remain open.
     The goals remain prevention of fingerprinting and cross-service tracking, control of every disclosure, and a complete, inspectable transaction history. ZK derivation, end-to-end unlinkability and all-runtime erasure are not established; these gaps do not retire the goals.
-    <a href="https://github.com/Late-bloomer420/miTch/blob/master/docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md" style="color:#93c5fd">Current GitHub evidence and open findings</a>.
+    <a href="https://github.com/Late-bloomer420/miTch/blob/master/docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md">Current GitHub evidence and open findings</a>.
   </aside>
 
   <!--
@@ -1654,9 +1972,21 @@
   -->
 
   <div class="header">
-    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Dark/Light Mode" id="theme-toggle">🌓</button>
-    <h1>🔒 AskMI — The Forgetting Layer</h1>
-    <div class="tagline">Privacy Middleware — Reference Demo</div>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Light/Dark Mode" id="theme-toggle">🌙</button>
+    <div style="display:inline-flex;align-items:center;gap:12px;justify-content:center;margin-bottom:0.4rem">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="40" height="40" fill="none" aria-hidden="true">
+        <rect width="120" height="120" rx="28" fill="#0D6E52"/>
+        <path d="M36 82L54.5 38C56.4 33.5 63.6 33.5 65.5 38L84 82" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M44 66H76" stroke="#A7F3D0" stroke-width="7" stroke-linecap="round"/>
+        <circle cx="60" cy="48" r="4.5" fill="#A7F3D0"/>
+      </svg>
+      <h1 style="margin:0">AskMI — The Forgetting Layer</h1>
+    </div>
+    <div class="tagline">Prove what’s asked. Forget the rest. · Interactive Browser Reference Demo</div>
+    <div style="margin-top:0.55rem;font-size:0.8rem;color:var(--text-dim)">
+      Run real ECDSA P-256 SD-JWT proofs right below against our live Cloudflare Edge API, or run the full local Wallet PWA stack via
+      <a href="https://github.com/Late-bloomer420/miTch" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:600">GitHub (<code>pnpm demo</code>) ↗</a>
+    </div>
     <div
       style="margin-top:0.4rem;font-size:0.85rem;color:var(--text-dim);max-width:700px;margin-left:auto;margin-right:auto">
       AskMI is <strong style="color:var(--text)">not</strong> a replacement for national ID systems — it's the <strong
@@ -1686,6 +2016,68 @@
       <span class="gdpr-badge">CIR component mapping</span>
     </div>
   </div>
+
+  <!-- ══ LIVE CLOUDFLARE EDGE CRYPTOGRAPHIC PROOF ════════════════════════ -->
+  <section class="live-edge-wrap" id="live-crypto-proof" aria-label="Live Cloudflare Edge Cryptographic Proof">
+    <div class="live-edge-card">
+      <div class="live-edge-hdr">
+        <div>
+          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Real Backend (No Simulation)</span>
+          <h2 style="font-size:1.35rem;margin:0;color:var(--text)">Live SD-JWT + Key-Binding Proof on Cloudflare Edge</h2>
+        </div>
+        <div class="live-edge-pill" id="live-edge-status">
+          <span class="live-edge-dot"></span>
+          <span>Checking Cloudflare Edge…</span>
+        </div>
+      </div>
+
+      <p style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
+        Your browser generates a fresh <strong>ECDSA P-256 holder keypair</strong> locally in <code>window.crypto.subtle</code>, requests a real ES256-signed <code>vc+sd-jwt</code> from our live Cloudflare Worker (<code>askmi-live-api.askmi.workers.dev</code>), selectively discloses only <code>age</code> (withholding <code>dateOfBirth</code> &amp; <code>isOver18</code>), signs a real <code>kb+jwt</code> bound to the verifier’s fresh <code>nonce</code>, and verifies it live via <code>@askmi/connect</code>.
+      </p>
+
+      <div class="live-edge-actions">
+        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Start Cross-Device QR Check (Real Wallet PWA)</button>
+        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 Open Hosted Wallet PWA ↗</a>
+      </div>
+
+      <div id="live-qr-panel" style="display:none"></div>
+
+      <div class="live-dob-row">
+        <label for="live-dob-input" style="font-weight:700;color:var(--text)">Direct Browser Proof — Birth date:</label>
+        <input type="date" id="live-dob-input" value="1998-06-15" aria-label="Birth date for real SD-JWT issuance">
+        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('custom')">✅ Run Live Proof (Your Birth Date)</button>
+        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test Under 18 (16)</button>
+        <button type="button" class="live-edge-btn" id="live-btn-revoked" onclick="runLiveCryptoProof('revoked')">⚠️ Test Revoked (#42)</button>
+        <button type="button" class="live-edge-btn" id="live-btn-cancel" onclick="runLiveCryptoProof('cancel')">✕ Test Decline</button>
+      </div>
+
+      <div class="live-edge-steps" id="live-edge-steps" style="display:none"></div>
+      <div id="live-edge-verdict"></div>
+
+      <details id="live-edge-raw-wrap" style="display:none;margin-top:0.8rem">
+        <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Inspect real SD-JWT VC, Key-Binding JWT &amp; Cloudflare Verifier JSON</summary>
+        <pre class="rb" id="live-edge-raw" style="margin-top:0.5rem;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all"></pre>
+      </details>
+
+      <div class="live-edge-links">
+        <span>Live API: <a href="https://askmi-live-api.askmi.workers.dev/health" target="_blank" rel="noopener noreferrer"><code>/health</code> ↗</a></span>
+        <span>Issuer JWKS: <a href="https://askmi-live-api.askmi.workers.dev/.well-known/jwks.json" target="_blank" rel="noopener noreferrer"><code>/.well-known/jwks.json</code> ↗</a></span>
+        <span>DID Document: <a href="https://askmi-live-api.askmi.workers.dev/.well-known/did.json" target="_blank" rel="noopener noreferrer"><code>/.well-known/did.json</code> ↗</a></span>
+        <span>StatusList2021: <a href="https://askmi-live-api.askmi.workers.dev/status-list/1" target="_blank" rel="noopener noreferrer"><code>/status-list/1</code> ↗</a></span>
+        <span>Trust List: <a href="https://askmi-live-api.askmi.workers.dev/v1/eudi-lotl.json" target="_blank" rel="noopener noreferrer"><code>/v1/eudi-lotl.json</code> ↗</a></span>
+      </div>
+
+      <div class="live-limits-box">
+        <strong style="color:var(--text)">Known Limitations (Honest Live Status):</strong>
+        <ul>
+          <li><strong>Issuer Trust:</strong> Signed live with real ECDSA P-256 keys by our Cloudflare Edge self-asserted issuer (<code>did:web:askmi-live-api.askmi.workers.dev</code>) — <em>not</em> a government eID (ID Austria / EUDI PID) yet.</li>
+          <li><strong>Claim Granularity:</strong> Active <code>age-liquor-store-v1</code> Connect profile currently discloses numeric <code>age</code> to the verifier (omitted from the checkout outcome), not yet a zero-knowledge <code>age_over_18</code> boolean predicate.</li>
+          <li><strong>Edge Session Storage:</strong> Sessions are stored in Cloudflare KV (eventually consistent across global edge PoPs); closed pilot/production upgrades to per-session SQLite Durable Objects.</li>
+          <li><strong>Device &amp; Network Boundary:</strong> Selective disclosure prevents excess payload claims, but does not erase browser/JS runtime copies or hide network/IP metadata. Sections below remain illustrative scenarios.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
 
   <!-- ══ SECTION A: THE PROBLEM ══════════════════════════════════════════ -->
   <div class="vsec-divider">
@@ -1786,7 +2178,7 @@
     <div class="vsec">
       <div class="vsec-label">Live Demo</div>
       <h2 class="vsec-title">Verifier asks. AskMI filters. You decide.</h2>
-      <p class="vsec-body">Four concrete scenarios — same mechanics. Click through each step and see exactly what is shared, what is blocked, and why.</p>
+      <p class="vsec-body">Five concrete scenarios — same mechanics. Click through each step and see exactly what is shared, what is blocked, and why.</p>
 
       <div class="uc-tabs">
         <button class="uc-tab active" data-uc="adtech" onclick="switchUC('adtech')">🎯 Ad-Tech</button>
@@ -2431,6 +2823,16 @@
       <div class="pb">
         <div class="placeholder" id="verifier-ph"><span class="emoji">🏪</span>Waiting for presentation...</div>
         <div id="verifier-result"></div>
+        <div style="margin-top:1rem;padding-top:0.8rem;border-top:1px solid var(--border)">
+          <div class="dim" style="font-size:0.75rem;font-weight:600">Inspect all 4 VeriCred verifier states (Audit §4):</div>
+          <div class="vericred-4state-bar">
+            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('confirmed')">✅ Bestätigt (18+)</button>
+            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('not_eligible')">⛔ Nicht erfüllt (&lt;18)</button>
+            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('unverifiable')">⚠️ Nicht prüfbar</button>
+            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('cancelled')">✕ Abgebrochen</button>
+          </div>
+          <div id="vericred-state-preview"></div>
+        </div>
       </div>
     </div>
 
@@ -2499,126 +2901,6 @@
       </div>
     </div>
 
-    <!-- ENTERPRISE PERSPECTIVE -->
-    <div class="vsec-divider">
-      <div class="vsec">
-        <div class="vsec-label" style="color:var(--orange)">Why Your CTO Should Care</div>
-        <h2 class="vsec-title">🏢 Enterprise Perspective</h2>
-        
-        <div style="background:var(--surface2);border-left:4px solid var(--accent);padding:1.5rem;border-radius:0 8px 8px 0;margin-bottom:3rem;font-size:1.1rem;font-style:italic">
-          "The cheapest data to protect is the data you never store."<br>
-          <span class="dim" style="font-size:0.85rem;font-style:normal;margin-top:0.5rem;display:inline-block">— Zero Data Architecture Principle</span>
-        </div>
-
-        <!-- 1. TCO Calculator -->
-        <h3 style="margin-bottom:1rem">1. Total Cost of Ownership (Annual)</h3>
-        <div class="panel full" style="margin-bottom:3rem; overflow:visible;">
-          <div class="pb">
-            <div style="margin-bottom:2rem">
-              <label for="tco-users" style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:1rem">
-                <span>Active Users per Year</span>
-                <span id="tco-users-val" style="color:var(--accent);font-family:var(--mono);font-size:1.1rem">100.000</span>
-              </label>
-              <input type="range" id="tco-users" min="10000" max="10000000" step="10000" value="100000" style="width:100%;accent-color:var(--accent)">
-            </div>
-            
-            <div class="comparison" style="grid-template-columns:1fr 1fr; gap:2rem">
-              <div class="cc doesnt" style="background:var(--red-dim)">
-                <h4 style="color:var(--red);border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:0.5rem;margin-bottom:1rem">Traditional Identity Stack</h4>
-                <div class="tco-row"><span>User Onboarding (ID Scan)</span><span id="tco-trad-ob">€ 150.000</span></div>
-                <div class="tco-row"><span>PII Database (RDS+KMS+Backups)</span><span id="tco-trad-db">€ 36.000</span></div>
-                <div class="tco-row"><span>GDPR Compliance Mgmt</span><span id="tco-trad-gdpr">€ 24.000</span></div>
-                <div class="tco-row"><span>Data Breach Reserve (Pro-rata)</span><span id="tco-trad-breach">€ 89.000</span></div>
-                <div class="tco-row"><span>Löschpflicht Art. 17 (2%)</span><span id="tco-trad-del">€ 30.000</span></div>
-                <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;font-weight:700;font-size:1.2rem">
-                  <span>Known-cost subtotal/year</span>
-                  <span id="tco-trad-total" style="color:var(--red);font-family:var(--mono)">€ 329.000</span>
-                </div>
-              </div>
-              
-              <div class="cc sees" style="background:var(--green-dim)">
-                <h4 style="color:var(--green);border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:0.5rem;margin-bottom:1rem">AskMI Stack</h4>
-                <div class="tco-row"><span>eID Authentication</span><span id="tco-AskMI-auth">€ 15.000</span></div>
-                <div class="tco-row"><span>Credential Signing (HSM)</span><span id="tco-AskMI-sign">€ 1.000</span></div>
-                <div class="tco-row"><span>StatusList CDN</span><span id="tco-AskMI-cdn">€ 30</span></div>
-                <div class="tco-row"><span>PII Database</span><span class="dim">Unknown</span></div>
-                <div class="tco-row"><span>Löschanfragen / Breach Risk</span><span class="dim">Unknown</span></div>
-                <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;font-weight:700;font-size:1.2rem">
-                  <span>Known-cost subtotal/year</span>
-                  <span id="tco-AskMI-total" style="color:var(--green);font-family:var(--mono)">€ 16.030</span>
-                </div>
-              </div>
-            </div>
-            
-            <div style="text-align:center;margin-top:2rem">
-              <div style="font-size:0.9rem;color:var(--text-dim);margin-bottom:0.5rem">TOTAL AND ANNUAL SAVINGS</div>
-              <div id="tco-savings" style="font-size:2.5rem;font-weight:800;color:var(--green);font-family:var(--mono);line-height:1">Unknown — deployment storage and risk costs are not estimated.</div>
-            </div>
-            
-            <div style="margin-top:2rem;font-size:0.7rem;color:var(--text-dim);display:flex;flex-wrap:wrap;gap:1rem;justify-content:center">
-              <span>📎 IBM Cost of Data Breach 2024</span>
-              <span>📎 AWS Pricing Pricing</span>
-              <span>📎 A-Trust Pricing</span>
-              <span>📎 DLA Piper GDPR Survey</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. Breach Scenario -->
-        <h3 style="margin-bottom:1rem">2. Datenpanne im Vergleich (Data Breach)</h3>
-        <p class="vsec-body">Was passiert, wenn der Worst-Case eintritt?</p>
-        <div class="comparison" style="margin-bottom:3rem" id="breach-trigger">
-          <!-- Traditional Breach -->
-          <div class="cc" style="background:var(--red-dim);border:1px solid var(--red);padding:1.5rem">
-            <h4 style="color:var(--red);margin-bottom:1.5rem;border-bottom:1px solid rgba(255,0,0,0.2);padding-bottom:0.5rem">Traditional IT</h4>
-            <div id="breach-trad-steps">
-               <!-- Animated via JS -->
-            </div>
-          </div>
-          <!-- AskMI Breach -->
-          <div class="cc" style="background:var(--green-dim);border:1px solid var(--green);padding:1.5rem">
-            <h4 style="color:var(--green);margin-bottom:1.5rem;border-bottom:1px solid rgba(0,255,0,0.2);padding-bottom:0.5rem">AskMI Architecture</h4>
-            <div id="breach-AskMI-steps">
-               <!-- Animated via JS -->
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. Article 17 Deletion -->
-        <h3 style="margin-bottom:1rem">3. Art. 17 DSGVO — Recht auf Löschung</h3>
-        <div class="panel full">
-          <div class="pb" style="padding:0">
-            <div class="art17-grid">
-              <div class="a17-hdr" style="border-bottom:1px solid var(--border)"></div>
-              <div class="a17-hdr" style="border-bottom:1px solid var(--border);color:var(--red);font-weight:700">Traditional</div>
-              <div class="a17-hdr" style="border-bottom:1px solid var(--border);color:var(--green);font-weight:700">AskMI</div>
-              
-              <div class="a17-row"><span class="dim">PII gespeichert in</span></div>
-              <div class="a17-row">8-14 DB-Tabellen, Backups, Logs, CDN-Cache</div>
-              <div class="a17-row" style="color:var(--green)">Wallet storage and recipient data flows; deployment-dependent</div>
-              
-              <div class="a17-row"><span class="dim">Löschaufwand pro Anfrage</span></div>
-              <div class="a17-row">~€ 15 (manuell/semi-automatisch)</div>
-              <div class="a17-row" style="color:var(--green)">Unknown — depends on retained data and operations</div>
-              
-              <div class="a17-row"><span class="dim">Zeitaufwand</span></div>
-              <div class="a17-row">3-30 Tage</div>
-              <div class="a17-row" style="color:var(--green)">Depends on storage, backups and recipient policy</div>
-              
-              <div class="a17-row"><span class="dim">Risiko unvollst. Löschung</span></div>
-              <div class="a17-row" style="color:var(--red)">Hoch (Backup-Fragmente, Logs)</div>
-              <div class="a17-row" style="color:var(--green)">Residual copy/retention risk requires verification</div>
-              
-              <div class="a17-row" style="border-bottom:none"><span class="dim">Audit-Nachweis</span></div>
-              <div class="a17-row" style="border-bottom:none">Manueller Report</div>
-              <div class="a17-row" style="border-bottom:none;color:var(--green)">Cleanup record; no proof that every copy was erased</div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-
     <!-- AUDIT LOG -->
     <div class="panel full" id="p-audit">
       <div class="ph"><span class="icon">📋</span> Audit & Compliance <span class="tag tag-green"
@@ -2648,6 +2930,126 @@
     </div>
   </div>
 
+  <!-- ENTERPRISE PERSPECTIVE (top-level full-width section, cleanly outside #grid-main) -->
+  <div class="vsec-divider" id="enterprise-perspective">
+    <div class="vsec">
+      <div class="vsec-label" style="color:var(--orange)">Why Your CTO Should Care</div>
+      <h2 class="vsec-title">🏢 Enterprise Perspective</h2>
+
+      <div style="background:var(--surface2);border-left:4px solid var(--accent);padding:1.5rem;border-radius:0 8px 8px 0;margin-bottom:3rem;font-size:1.1rem;font-style:italic;text-align:left">
+        "The cheapest data to protect is the data you never store."<br>
+        <span class="dim" style="font-size:0.85rem;font-style:normal;margin-top:0.5rem;display:inline-block">— Zero Data Architecture Principle</span>
+      </div>
+
+      <!-- 1. TCO Calculator -->
+      <h3 style="margin-bottom:1rem">1. Total Cost of Ownership (Annual)</h3>
+      <div class="panel full" style="margin-bottom:3rem; overflow:visible; text-align:left;">
+        <div class="pb">
+          <div style="margin-bottom:2rem">
+            <label for="tco-users" style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:1rem;color:var(--text)">
+              <span>Active Users per Year</span>
+              <span id="tco-users-val" style="color:var(--accent);font-family:var(--mono);font-size:1.1rem">100.000</span>
+            </label>
+            <input type="range" id="tco-users" min="10000" max="10000000" step="10000" value="100000" style="width:100%;accent-color:var(--accent)">
+          </div>
+
+          <div class="tco-comparison">
+            <div class="cc doesnt" style="background:var(--red-dim)">
+              <h4 style="color:var(--red);border-bottom:1px solid var(--border);padding-bottom:0.5rem;margin-bottom:1rem">Traditional Identity Stack</h4>
+              <div class="tco-row"><span>User Onboarding (ID Scan)</span><span id="tco-trad-ob">€ 150.000</span></div>
+              <div class="tco-row"><span>PII Database (RDS+KMS+Backups)</span><span id="tco-trad-db">€ 36.000</span></div>
+              <div class="tco-row"><span>GDPR Compliance Mgmt</span><span id="tco-trad-gdpr">€ 24.000</span></div>
+              <div class="tco-row"><span>Data Breach Reserve (Pro-rata)</span><span id="tco-trad-breach">€ 89.000</span></div>
+              <div class="tco-row"><span>Löschpflicht Art. 17 (2%)</span><span id="tco-trad-del">€ 30.000</span></div>
+              <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:0.75rem;font-weight:700;font-size:1.1rem">
+                <span>Known-cost subtotal/year</span>
+                <span id="tco-trad-total" style="color:var(--red);font-family:var(--mono);white-space:nowrap">€ 329.000</span>
+              </div>
+            </div>
+
+            <div class="cc sees" style="background:var(--green-dim)">
+              <h4 style="color:var(--green);border-bottom:1px solid var(--border);padding-bottom:0.5rem;margin-bottom:1rem">AskMI Stack</h4>
+              <div class="tco-row"><span>eID Authentication</span><span id="tco-AskMI-auth">€ 15.000</span></div>
+              <div class="tco-row"><span>Credential Signing (HSM)</span><span id="tco-AskMI-sign">€ 1.000</span></div>
+              <div class="tco-row"><span>StatusList CDN</span><span id="tco-AskMI-cdn">€ 30</span></div>
+              <div class="tco-row"><span>PII Database</span><span class="dim">Unknown</span></div>
+              <div class="tco-row"><span>Löschanfragen / Breach Risk</span><span class="dim">Unknown</span></div>
+              <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:0.75rem;font-weight:700;font-size:1.1rem">
+                <span>Known-cost subtotal/year</span>
+                <span id="tco-AskMI-total" style="color:var(--green);font-family:var(--mono);white-space:nowrap">€ 16.030</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="text-align:center;margin-top:2rem">
+            <div style="font-size:0.9rem;color:var(--text-dim);margin-bottom:0.5rem">TOTAL AND ANNUAL SAVINGS</div>
+            <div id="tco-savings" style="font-size:clamp(1.1rem, 2.4vw, 1.55rem);font-weight:800;color:var(--green);font-family:var(--mono);line-height:1.35">Unknown — deployment storage and risk costs are not estimated.</div>
+          </div>
+
+          <div style="margin-top:2rem;font-size:0.7rem;color:var(--text-dim);display:flex;flex-wrap:wrap;gap:1rem;justify-content:center">
+            <span>📎 IBM Cost of Data Breach 2024</span>
+            <span>📎 AWS Pricing</span>
+            <span>📎 A-Trust Pricing</span>
+            <span>📎 DLA Piper GDPR Survey</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Breach Scenario -->
+      <h3 style="margin-bottom:1rem">2. Datenpanne im Vergleich (Data Breach)</h3>
+      <p class="vsec-body">Was passiert, wenn der Worst-Case eintritt?</p>
+      <div class="tco-comparison" style="margin-bottom:3rem;text-align:left;border:none" id="breach-trigger">
+        <!-- Traditional Breach -->
+        <div class="cc" style="background:var(--red-dim);border:1px solid var(--red);border-radius:10px;padding:1.5rem">
+          <h4 style="color:var(--red);margin-bottom:1.5rem;border-bottom:1px solid rgba(255,0,0,0.2);padding-bottom:0.5rem">Traditional IT</h4>
+          <div id="breach-trad-steps">
+             <!-- Animated via JS -->
+          </div>
+        </div>
+        <!-- AskMI Breach -->
+        <div class="cc" style="background:var(--green-dim);border:1px solid var(--green);border-radius:10px;padding:1.5rem">
+          <h4 style="color:var(--green);margin-bottom:1.5rem;border-bottom:1px solid rgba(13,110,82,0.25);padding-bottom:0.5rem">AskMI Architecture</h4>
+          <div id="breach-AskMI-steps">
+             <!-- Animated via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Article 17 Deletion -->
+      <h3 style="margin-bottom:1rem">3. Art. 17 DSGVO — Recht auf Löschung</h3>
+      <div class="panel full" style="text-align:left">
+        <div class="pb" style="padding:0">
+          <div class="art17-grid">
+            <div class="a17-hdr" style="border-bottom:1px solid var(--border)"></div>
+            <div class="a17-hdr" style="border-bottom:1px solid var(--border);color:var(--red);font-weight:700">Traditional</div>
+            <div class="a17-hdr" style="border-bottom:1px solid var(--border);color:var(--green);font-weight:700">AskMI</div>
+
+            <div class="a17-row"><span class="dim">PII gespeichert in</span></div>
+            <div class="a17-row">8-14 DB-Tabellen, Backups, Logs, CDN-Cache</div>
+            <div class="a17-row" style="color:var(--green)">Wallet storage and recipient data flows; deployment-dependent</div>
+
+            <div class="a17-row"><span class="dim">Löschaufwand pro Anfrage</span></div>
+            <div class="a17-row">~€ 15 (manuell/semi-automatisch)</div>
+            <div class="a17-row" style="color:var(--green)">Unknown — depends on retained data and operations</div>
+
+            <div class="a17-row"><span class="dim">Zeitaufwand</span></div>
+            <div class="a17-row">3-30 Tage</div>
+            <div class="a17-row" style="color:var(--green)">Depends on storage, backups and recipient policy</div>
+
+            <div class="a17-row"><span class="dim">Risiko unvollst. Löschung</span></div>
+            <div class="a17-row" style="color:var(--red)">Hoch (Backup-Fragmente, Logs)</div>
+            <div class="a17-row" style="color:var(--green)">Residual copy/retention risk requires verification</div>
+
+            <div class="a17-row" style="border-bottom:none"><span class="dim">Audit-Nachweis</span></div>
+            <div class="a17-row" style="border-bottom:none">Manueller Report</div>
+            <div class="a17-row" style="border-bottom:none;color:var(--green)">Cleanup record; no proof that every copy was erased</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
   <!-- ══ SECTION B: DAILY REVIEW ═════════════════════════════════════════ -->
   <div class="vsec-divider">
     <div class="vsec">
@@ -2658,7 +3060,7 @@
       <div class="review-day-header">
         <span>📅 Monday, 9 March 2026 — 4 interactions</span>
         <span style="display:flex;gap:0.4rem;align-items:center">
-          <span class="shared-pill pill-green">3 clean</span>
+          <span class="shared-pill pill-green">2 clean</span>
           <span class="shared-pill pill-yellow">1 watch</span>
           <span class="shared-pill pill-red">1 danger</span>
         </span>
@@ -2722,17 +3124,18 @@
               <strong>🔴 Danger detected:</strong> An unverified service requested your full name, address, and national ID number without a declared legal basis. This request was blocked.<br><br>
               <strong>What you can do:</strong>
               <div class="escalation-links">
-                <button class="esc-btn">📋 File GDPR complaint with DSB Austria</button>
-                <button class="esc-btn">⚖️ Find a data protection lawyer</button>
-                <button class="esc-btn">📦 Export your evidence</button>
+                <button type="button" class="esc-btn" onclick="handleEscalationAction('dsb')">📋 File GDPR complaint with DSB Austria</button>
+                <button type="button" class="esc-btn" onclick="handleEscalationAction('lawyer')">⚖️ Find a data protection lawyer</button>
+                <button type="button" class="esc-btn" onclick="handleEscalationAction('export')">📦 Export your evidence (JSON)</button>
               </div>
+              <div id="escalation-feedback" style="margin-top:0.6rem;font-size:0.78rem;color:var(--accent)"></div>
             </div>
           </div>
           <div class="review-time">18:22</div>
         </div>
 
       </div>
-      <p style="font-size:0.78rem;color:var(--text-dim);text-align:center;margin-top:1rem">This is a concept preview. The daily review is on the roadmap — see below.</p>
+      <p style="font-size:0.78rem;color:var(--text-dim);text-align:center;margin-top:1rem">Concept preview illustrating the target user-inspectable daily privacy ledger (active local audit log is live in Wallet PWA).</p>
     </div>
   </div>
 
@@ -2922,7 +3325,7 @@
     </div>
     
     <div style="margin: 2rem 0;">
-      <a href="https://github.com/Late-bloomer420/AskMI" target="_blank" class="btn btn-ghost" style="min-height: 40px; padding: 0.5rem 1.5rem;">
+      <a href="https://github.com/Late-bloomer420/miTch" target="_blank" class="btn btn-ghost" style="min-height: 40px; padding: 0.5rem 1.5rem;">
         <span style="font-size: 1.2rem; margin-right: 0.5rem;">🐙</span> View on GitHub
       </a>
     </div>
@@ -3183,8 +3586,8 @@
   </div>
 
   <div class="status-bar">
-    <div class="status-bar-text">AskMI — Privacy Middleware · SD-JWT + Crypto-Shredding · <strong
-        style="color:var(--text)">No Server Required</strong></div>
+    <div class="status-bar-text">AskMI — Privacy Middleware · Live Cloudflare Edge SD-JWT + <strong
+        style="color:var(--text)">Interactive Scenarios Below</strong></div>
     <span class="status-badge" id="status-text">Ready</span>
     <div class="progress-track">
       <div class="progress-fill" id="progress-fill"></div>
@@ -4234,6 +4637,14 @@
       // Confetti burst
       launchConfetti();
 
+      STATE.consents.push({
+        verifier: STATE.verifierName,
+        timestamp: new Date().toISOString(),
+        action: disclosed.length === allClaims.length ? 'approved' : 'partial',
+        claims: allClaims.map(name => ({ name, disclosed: disclosed.includes(name) }))
+      });
+      renderConsents();
+
       addAudit('disclosure_released', {
         claims: disclosed,
         verifier: STATE.verifierName,
@@ -4686,19 +5097,76 @@
     // Initialize all use cases at step 0
     window.addEventListener('load', () => {
       Object.keys(ucState).forEach(id => ucGoTo(id, 0));
-      initCarousel();
     });
+
+    function previewVerifierState(stateKey) {
+      const box = document.getElementById('vericred-state-preview');
+      if (!box) return;
+      const states = {
+        confirmed: {
+          bg: 'var(--green-dim)',
+          border: 'var(--green)',
+          title: '✅ Bestätigt — Altersgrenze bestätigt (18+)',
+          desc: 'Valid, bound proof verified (`true`). Only this state allows automatic release.'
+        },
+        not_eligible: {
+          bg: 'var(--red-dim)',
+          border: 'var(--red)',
+          title: '⛔ Nicht erfüllt — Altersgrenze nicht erfüllt (<18)',
+          desc: 'Same valid verification path, but signed eligibility is `false`. Release denied — distinct from technical errors.'
+        },
+        unverifiable: {
+          bg: 'var(--yellow-dim)',
+          border: 'var(--yellow)',
+          title: '⚠️ Nicht prüfbar — Nachweis konnte nicht geprüft werden',
+          desc: 'Expired, revoked, untrusted issuer, or missing eligibility. Never treated as "under 18" and never auto-approved.'
+        },
+        cancelled: {
+          bg: 'var(--surface2)',
+          border: 'var(--border)',
+          title: '✕ Abgebrochen — Vorgang abgebrochen',
+          desc: 'User did not release a proof; no age verdict is recorded.'
+        }
+      };
+      const s = states[stateKey];
+      if (!s) return;
+      box.innerHTML = `<div class="vericred-4state-box fi" style="background:${s.bg};border-color:${s.border}"><strong>${s.title}</strong><div style="margin-top:4px;color:var(--text-dim)">${s.desc}</div></div>`;
+    }
+
+    function handleEscalationAction(kind) {
+      const el = document.getElementById('escalation-feedback');
+      if (kind === 'export') {
+        const bundle = {
+          exportedAt: new Date().toISOString(),
+          kind: 'askmi-synthetic-evidence-preview',
+          note: 'Synthetic demo bundle — real wallet audit exports are signed locally inside wallet-pwa.',
+          auditEntries: STATE.auditChain,
+          consentReceipts: STATE.consents
+        };
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'askmi-demo-evidence.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        if (el) el.textContent = '✓ Downloaded synthetic evidence bundle (askmi-demo-evidence.json).';
+      } else if (kind === 'dsb') {
+        if (el) el.textContent = 'ℹ Concept workflow: would pre-fill a GDPR Art. 77 complaint draft with the blocked verifier request metadata (no external submission in demo).';
+      } else if (kind === 'lawyer') {
+        if (el) el.textContent = 'ℹ Concept workflow: would package the signed local audit receipt for independent legal review.';
+      }
+    }
 
     function toggleTheme() {
       const isLight = document.body.classList.toggle('light-mode');
       localStorage.setItem('askmi_theme', isLight ? 'light' : 'dark');
       const btn = document.getElementById('theme-toggle');
-      if (btn) btn.textContent = isLight ? '🌙' : '🌓';
-      addAudit('theme_changed', { theme: isLight ? 'light' : 'dark' }, 'blue');
+      if (btn) btn.textContent = isLight ? '🌙' : '☀️';
     }
 
-    // Init theme
-    if (localStorage.getItem('askmi_theme') === 'light') {
+    // Init theme — Sovereign Trust Light-Emerald is default unless user explicitly chose dark
+    if (localStorage.getItem('askmi_theme') !== 'dark') {
       document.body.classList.add('light-mode');
       const btn = document.getElementById('theme-toggle');
       if (btn) btn.textContent = '🌙';
@@ -4971,7 +5439,7 @@
             obs.unobserve(e.target);
           }
         });
-      }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+      }, { threshold: 0.01, rootMargin: '120px 0px 120px 0px' });
       document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
     }
 
@@ -5099,7 +5567,540 @@
     initEnterpriseReveal();
 
 
+    // ─── Live Cloudflare Edge Cryptographic Proof (Real WebCrypto ES256) ───
+    const LIVE_API_BASE = 'https://askmi-live-api.askmi.workers.dev';
+
+    function liveB64UrlBytes(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function liveB64UrlJson(obj) {
+      return liveB64UrlBytes(new TextEncoder().encode(JSON.stringify(obj)));
+    }
+
+    function liveDecodeDisclosure(seg) {
+      const norm = seg.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '=');
+      return JSON.parse(atob(padded));
+    }
+
+    async function liveSignKbJwt(aud, nonce, sdJwtWithDisclosures, privateKey) {
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(sdJwtWithDisclosures)
+      );
+      const sdHash = liveB64UrlBytes(new Uint8Array(digest));
+      const hdr = liveB64UrlJson({ alg: 'ES256', typ: 'kb+jwt' });
+      const pay = liveB64UrlJson({
+        aud,
+        nonce,
+        iat: Math.floor(Date.now() / 1000),
+        sd_hash: sdHash,
+      });
+      const input = hdr + '.' + pay;
+      const sigBuf = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        privateKey,
+        new TextEncoder().encode(input)
+      );
+      return input + '.' + liveB64UrlBytes(new Uint8Array(sigBuf));
+    }
+
+    function renderLiveStatusPill(pill, isOnline, labelText) {
+      pill.className = isOnline ? 'live-edge-pill' : 'live-edge-pill offline';
+      const dot = document.createElement('span');
+      dot.className = 'live-edge-dot';
+      const label = document.createElement('span');
+      label.textContent = labelText;
+      pill.replaceChildren(dot, label);
+    }
+
+    function renderLiveVerdict(container, opts) {
+      if (!container) return;
+      const box = document.createElement('div');
+      box.className = 'live-edge-verdict fi';
+      if (opts.bg) box.style.background = opts.bg;
+      if (opts.border) box.style.borderColor = opts.border;
+      const strong = document.createElement('strong');
+      strong.textContent = opts.title;
+      box.appendChild(strong);
+      if (opts.detail) {
+        const sub = document.createElement('div');
+        sub.style.marginTop = '4px';
+        sub.style.color = 'var(--text-dim)';
+        sub.textContent = opts.detail;
+        box.appendChild(sub);
+      }
+      container.replaceChildren(box);
+    }
+
+    async function checkLiveCloudflareHealth() {
+      const pill = document.getElementById('live-edge-status');
+      if (!pill) return;
+      try {
+        const res = await fetch(LIVE_API_BASE + '/health', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        renderLiveStatusPill(pill, true, 'Cloudflare Edge Live · ' + (data.issuerDid || 'ES256 ready'));
+      } catch (_err) {
+        renderLiveStatusPill(pill, false, 'Cloudflare Edge unreachable from this browser');
+      }
+    }
+
+    function renderLiveSteps(steps) {
+      const el = document.getElementById('live-edge-steps');
+      if (!el) return;
+      el.style.display = 'grid';
+      const frag = document.createDocumentFragment();
+      for (const s of steps) {
+        const card = document.createElement('div');
+        card.className = 'live-step' + (s.cls ? ' ' + s.cls : '');
+        const title = document.createElement('strong');
+        title.textContent = String(s.title || '');
+        const detail = document.createElement('div');
+        detail.style.color = 'var(--text-dim)';
+        detail.style.marginTop = '2px';
+        detail.textContent = String(s.detail || '');
+        card.appendChild(title);
+        card.appendChild(detail);
+        frag.appendChild(card);
+      }
+      el.replaceChildren(frag);
+    }
+
+    // ─── Cross-Device Real Wallet QR Session (Cloudflare Edge + /wallet/) ───
+    let liveQrPollTimer = null;
+
+    function stopLiveQrPolling() {
+      if (liveQrPollTimer) {
+        clearInterval(liveQrPollTimer);
+        liveQrPollTimer = null;
+      }
+    }
+
+    function buildQrElement(text) {
+      if (typeof qrcode !== 'function') {
+        const fallback = document.createElement('div');
+        fallback.style.fontSize = '12px';
+        fallback.style.color = '#565e74';
+        fallback.textContent = 'QR encoder unavailable';
+        return fallback;
+      }
+      const qr = qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      const img = document.createElement('img');
+      img.src = qr.createDataURL(6, 0);
+      img.alt = 'Real OID4VP Connect QR Code';
+      img.style.width = '180px';
+      img.style.height = '180px';
+      img.style.display = 'block';
+      img.style.imageRendering = 'pixelated';
+      return img;
+    }
+
+    function sanitizeWalletHandoffUrl(rawUrl) {
+      try {
+        const parsed = new URL(String(rawUrl));
+        if (parsed.protocol !== 'https:' || parsed.origin !== 'https://late-bloomer420.github.io') {
+          return null;
+        }
+        return parsed.toString().replace(/\/wallet\?/, '/wallet/?');
+      } catch (_e) {
+        return null;
+      }
+    }
+
+    function cancelLiveQrSession() {
+      stopLiveQrPolling();
+      const panel = document.getElementById('live-qr-panel');
+      renderLiveVerdict(panel, {
+        bg: 'var(--surface2)',
+        border: 'var(--border)',
+        title: '✕ Abgebrochen — Cross-device check cancelled locally',
+        detail: 'Polling stopped. Start a new QR session anytime.',
+      });
+    }
+
+    async function startLiveWalletQrSession() {
+      stopLiveQrPolling();
+      const panel = document.getElementById('live-qr-panel');
+      const btn = document.getElementById('live-btn-qr');
+      if (!panel) return;
+      if (btn) btn.disabled = true;
+      panel.style.display = 'block';
+      renderLiveVerdict(panel, {
+        bg: 'var(--surface2)',
+        border: 'var(--border)',
+        title: '⏳ Creating real @askmi/connect session on Cloudflare Edge…',
+      });
+
+      try {
+        const res = await fetch(LIVE_API_BASE + '/askmi/connect/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+        });
+        const created = await res.json();
+        if (!res.ok || !created.sessionId || !created.handoff || !created.handoff.url) {
+          throw new Error('Could not create live session (HTTP ' + res.status + ')');
+        }
+
+        const handoffUrl = sanitizeWalletHandoffUrl(created.handoff.url);
+        if (!handoffUrl) {
+          throw new Error('Unexpected wallet handoff origin returned by server.');
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'live-qr-grid fi';
+
+        const qrBox = document.createElement('div');
+        qrBox.className = 'live-qr-box';
+        qrBox.setAttribute('aria-label', 'Real OID4VP Connect QR Code');
+        qrBox.appendChild(buildQrElement(handoffUrl));
+        grid.appendChild(qrBox);
+
+        const infoCol = document.createElement('div');
+        const heading = document.createElement('div');
+        heading.style.fontWeight = '700';
+        heading.style.fontSize = '0.95rem';
+        heading.style.color = 'var(--text)';
+        heading.style.marginBottom = '4px';
+        heading.textContent = 'Scan with Smartphone or Open Hosted Wallet PWA';
+        infoCol.appendChild(heading);
+
+        const metaRow = document.createElement('div');
+        metaRow.style.fontSize = '0.8rem';
+        metaRow.style.color = 'var(--text-dim)';
+        metaRow.style.marginBottom = '8px';
+        metaRow.appendChild(document.createTextNode('Session: '));
+        const sidCode = document.createElement('code');
+        sidCode.textContent = String(created.sessionId);
+        metaRow.appendChild(sidCode);
+        metaRow.appendChild(document.createTextNode(' · Live status: '));
+        const statusStrong = document.createElement('strong');
+        statusStrong.id = 'live-qr-status';
+        statusStrong.style.color = 'var(--accent)';
+        statusStrong.textContent = 'Waiting for Wallet…';
+        metaRow.appendChild(statusStrong);
+        infoCol.appendChild(metaRow);
+
+        const actionRow = document.createElement('div');
+        actionRow.style.display = 'flex';
+        actionRow.style.flexWrap = 'wrap';
+        actionRow.style.gap = '8px';
+        actionRow.style.marginBottom = '8px';
+
+        const openLink = document.createElement('a');
+        openLink.href = handoffUrl;
+        openLink.target = '_blank';
+        openLink.rel = 'noopener noreferrer';
+        openLink.className = 'live-edge-btn primary';
+        openLink.style.textDecoration = 'none';
+        openLink.textContent = '🔐 Open in Wallet PWA ↗';
+        actionRow.appendChild(openLink);
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'live-edge-btn';
+        cancelBtn.textContent = '✕ Cancel Session';
+        cancelBtn.addEventListener('click', cancelLiveQrSession);
+        actionRow.appendChild(cancelBtn);
+        infoCol.appendChild(actionRow);
+
+        const hint = document.createElement('div');
+        hint.style.fontSize = '0.74rem';
+        hint.style.color = 'var(--text-dim)';
+        hint.textContent =
+          'Real cross-device flow: scan QR on your phone → issue a real ES256 credential with your birth date → approve or decline → this page updates live from Cloudflare Edge.';
+        infoCol.appendChild(hint);
+
+        grid.appendChild(infoCol);
+        panel.replaceChildren(grid);
+
+        const sid = String(created.sessionId);
+        liveQrPollTimer = setInterval(async () => {
+          try {
+            const pollRes = await fetch(LIVE_API_BASE + '/askmi/connect/sessions/' + encodeURIComponent(sid), { cache: 'no-store' });
+            if (pollRes.status === 404 || pollRes.status === 410) {
+              stopLiveQrPolling();
+              renderLiveVerdict(panel, {
+                bg: 'var(--yellow-dim)',
+                border: 'var(--yellow)',
+                title: '⚠️ Nicht prüfbar — Session expired (HTTP ' + pollRes.status + ')',
+                detail: 'Start a fresh QR session to retry.',
+              });
+              return;
+            }
+            const state = await pollRes.json();
+            const stEl = document.getElementById('live-qr-status');
+            if (state.status === 'wallet_opened' && stEl) {
+              stEl.textContent = 'Wallet opened — awaiting user consent…';
+              return;
+            }
+            if (state.status === 'verified' || state.status === 'failed' || state.status === 'expired') {
+              stopLiveQrPolling();
+              const out = state.outcome || (state.status === 'verified' && state.result && state.result.eligible === true ? 'CONFIRMED' : 'UNVERIFIABLE');
+              const map = {
+                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Real Wallet PWA' },
+                NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt — Age threshold not met (<18)' },
+                CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Abgebrochen — User declined in Wallet PWA' },
+                UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar — Proof could not be verified' },
+              };
+              const ui = map[out] || map.UNVERIFIABLE;
+              const detailParts = ['Live Cloudflare session ' + sid, 'outcome: ' + out];
+              if (state.provenance && Array.isArray(state.provenance.claimsShared)) {
+                detailParts.push('claimsShared: [' + state.provenance.claimsShared.join(', ') + ']');
+              }
+              if (state.error && state.error.code) {
+                detailParts.push('error: ' + state.error.code);
+              }
+              renderLiveVerdict(panel, {
+                bg: ui.bg,
+                border: ui.border,
+                title: ui.title,
+                detail: detailParts.join(' · '),
+              });
+              if (out === 'CONFIRMED') launchConfetti();
+            }
+          } catch (_e) {
+            // transient poll glitch; retry on next tick
+          }
+        }, 1500);
+      } catch (err) {
+        renderLiveVerdict(panel, {
+          bg: 'var(--red-dim)',
+          border: 'var(--red)',
+          title: '⚠️ Could not start live QR session',
+          detail: String(err && err.message ? err.message : err),
+        });
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function runLiveCryptoProof(mode) {
+      const btns = ['adult', 'minor', 'revoked', 'cancel'].map((k) =>
+        document.getElementById('live-btn-' + k)
+      );
+      btns.forEach((b) => {
+        if (b) b.disabled = true;
+      });
+      const verdictEl = document.getElementById('live-edge-verdict');
+      const rawWrap = document.getElementById('live-edge-raw-wrap');
+      const rawEl = document.getElementById('live-edge-raw');
+      const steps = [];
+
+      try {
+        // Step 1: Browser-side ECDSA P-256 holder keypair
+        const holderKeys = await crypto.subtle.generateKey(
+          { name: 'ECDSA', namedCurve: 'P-256' },
+          true,
+          ['sign', 'verify']
+        );
+        const holderPublicJwk = await crypto.subtle.exportKey('jwk', holderKeys.publicKey);
+        steps.push({
+          title: '1. Browser KeyGen (WebCrypto)',
+          detail: 'Fresh ECDSA P-256 holder keypair generated locally (private key stays in browser).',
+          cls: 'done',
+        });
+        renderLiveSteps(steps);
+
+        // Step 2: Create real @askmi/connect session on Cloudflare Edge
+        const sessRes = await fetch(LIVE_API_BASE + '/askmi/connect/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+        });
+        const sessBody = await sessRes.json();
+        if (!sessRes.ok) throw new Error('Session creation failed: HTTP ' + sessRes.status);
+
+        const reqRes = await fetch(
+          LIVE_API_BASE + '/askmi/connect/sessions/' + encodeURIComponent(sessBody.sessionId) + '/request',
+          { cache: 'no-store' }
+        );
+        const { authRequest } = await reqRes.json();
+        steps.push({
+          title: '2. Connect Session (Cloudflare)',
+          detail: 'Session ' + String(sessBody.sessionId).slice(0, 18) + '… · fresh 32-byte nonce issued.',
+          cls: 'done',
+        });
+        renderLiveSteps(steps);
+
+        // Branch: User Declines (nonce-verified /cancel)
+        if (mode === 'cancel') {
+          const cancelRes = await fetch(
+            LIVE_API_BASE + '/askmi/connect/sessions/' + encodeURIComponent(sessBody.sessionId) + '/cancel',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ state: sessBody.sessionId, nonce: authRequest.nonce }),
+            }
+          );
+          const cancelBody = await cancelRes.json();
+          steps.push({
+            title: '3. Signed Nonce Cancel',
+            detail: 'User declined before proof release; verifier marked CANCELLED.',
+            cls: 'warn',
+          });
+          renderLiveSteps(steps);
+          renderLiveVerdict(verdictEl, {
+            bg: 'var(--surface2)',
+            border: 'var(--border)',
+            title: '✕ Abgebrochen — Vorgang abgebrochen (HTTP ' + cancelRes.status + ')',
+            detail:
+              'Live Cloudflare verdict: outcome: ' +
+              String(cancelBody.outcome || 'CANCELLED') +
+              ' · error.code: ' +
+              String((cancelBody.error && cancelBody.error.code) || 'USER_CANCELLED') +
+              '. No credential was disclosed and no age verdict was stored.',
+          });
+          rawWrap.style.display = 'block';
+          rawEl.textContent = JSON.stringify({ session: sessBody, cancelResponse: cancelBody }, null, 2);
+          return;
+        }
+
+        // Step 3: Issue real ES256 SD-JWT VC bound to browser holderPublicJwk
+        const dobInput = document.getElementById('live-dob-input');
+        const rawDob = mode === 'custom' && dobInput && dobInput.value ? dobInput.value : '';
+        const customDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : undefined;
+        const apiProfile = mode === 'custom' ? 'adult' : mode;
+        const issuePayload = { proof: { jwk: holderPublicJwk }, profile: apiProfile };
+        if (customDob) issuePayload.dateOfBirth = customDob;
+
+        const issueRes = await fetch(LIVE_API_BASE + '/credential', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(issuePayload),
+        });
+        const issued = await issueRes.json();
+        if (!issueRes.ok) throw new Error('Issuance failed: HTTP ' + issueRes.status);
+        steps.push({
+          title: '3. Issuer ES256 SD-JWT VC',
+          detail: 'Holder-bound credential issued (' + (customDob ? 'DOB ' + customDob : apiProfile) + ') for ' + String(issued.issuerDid || '') + '.',
+          cls: 'done',
+        });
+        renderLiveSteps(steps);
+
+        // Step 4: Selective disclosure (ONLY `age`) + real ES256 KB-JWT
+        const parts = issued.credential.split('~').filter(Boolean);
+        const issuerJwt = parts[0];
+        const disclosures = parts.slice(1);
+        const ageDisclosure = disclosures.find((d) => liveDecodeDisclosure(d)[1] === 'age');
+        const sdJwtWithDisclosures = issuerJwt + '~' + ageDisclosure + '~';
+        const kbJwt = await liveSignKbJwt(
+          authRequest.client_id,
+          authRequest.nonce,
+          sdJwtWithDisclosures,
+          holderKeys.privateKey
+        );
+        const vpToken = sdJwtWithDisclosures + kbJwt;
+        steps.push({
+          title: '4. Selective Disclosure + KB-JWT',
+          detail: 'Disclosed: age · Withheld: dateOfBirth, isOver18 · ES256 kb+jwt signed.',
+          cls: 'done',
+        });
+        renderLiveSteps(steps);
+
+        // Step 5: Submit live presentation to Cloudflare @askmi/connect verifier
+        const verifyRes = await fetch(
+          LIVE_API_BASE +
+            '/askmi/connect/sessions/' +
+            encodeURIComponent(sessBody.sessionId) +
+            '/presentation',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              vp_token: vpToken,
+              state: sessBody.sessionId,
+              presentation_submission: {
+                id: 'sub-' + sessBody.sessionId,
+                definition_id: authRequest.presentation_definition.id,
+                descriptor_map: [{ id: 'age-credential', format: 'sd-jwt', path: '$' }],
+              },
+            }),
+          }
+        );
+        const verifyBody = await verifyRes.json();
+
+        const outcome = String(verifyBody.outcome || 'UNVERIFIABLE');
+        const styles = {
+          CONFIRMED: {
+            bg: 'var(--green-dim)',
+            border: 'var(--green)',
+            title: '✅ Bestätigt — Altersgrenze bestätigt (18+)',
+            stepCls: 'done',
+          },
+          NOT_ELIGIBLE: {
+            bg: 'var(--red-dim)',
+            border: 'var(--red)',
+            title: '⛔ Nicht erfüllt — Altersgrenze nicht erfüllt (<18)',
+            stepCls: 'fail',
+          },
+          UNVERIFIABLE: {
+            bg: 'var(--yellow-dim)',
+            border: 'var(--yellow)',
+            title: '⚠️ Nicht prüfbar — Nachweis widerrufen oder nicht vertrauenswürdig',
+            stepCls: 'warn',
+          },
+        };
+        const ui = styles[outcome] || styles.UNVERIFIABLE;
+        steps.push({
+          title: '5. Cloudflare Verifier (HTTP ' + verifyRes.status + ')',
+          detail: 'Outcome: ' + outcome + (verifyBody.error ? ' (' + String(verifyBody.error.code) + ')' : ' (eligible: true)'),
+          cls: ui.stepCls,
+        });
+        renderLiveSteps(steps);
+
+        const detailParts = ['Live Cloudflare Edge response (HTTP ' + verifyRes.status + '): outcome: ' + outcome];
+        if (verifyBody.provenance && Array.isArray(verifyBody.provenance.claimsShared)) {
+          detailParts.push('claimsShared: [' + verifyBody.provenance.claimsShared.join(', ') + ']');
+        }
+        if (verifyBody.error && verifyBody.error.code) {
+          detailParts.push('error: ' + String(verifyBody.error.code) + ' (' + String(verifyBody.error.category || outcome) + ')');
+        }
+        renderLiveVerdict(verdictEl, {
+          bg: ui.bg,
+          border: ui.border,
+          title: ui.title,
+          detail: detailParts.join(' · '),
+        });
+
+        rawWrap.style.display = 'block';
+        rawEl.textContent = JSON.stringify(
+          {
+            endpoint: LIVE_API_BASE,
+            sessionId: sessBody.sessionId,
+            httpStatus: verifyRes.status,
+            verifierResponse: verifyBody,
+            sdJwtHeader: liveDecodeDisclosure(issuerJwt.split('.')[0]),
+            kbJwtHeader: liveDecodeDisclosure(kbJwt.split('.')[0]),
+            disclosedTuple: liveDecodeDisclosure(ageDisclosure),
+            withheldClaims: ['dateOfBirth', 'isOver18'],
+          },
+          null,
+          2
+        );
+        if (outcome === 'CONFIRMED') launchConfetti();
+      } catch (err) {
+        renderLiveVerdict(verdictEl, {
+          bg: 'var(--red-dim)',
+          border: 'var(--red)',
+          title: '⚠️ Live Cloudflare Proof Error',
+          detail: String(err && err.message ? err.message : err),
+        });
+      } finally {
+        btns.forEach((b) => {
+          if (b) b.disabled = false;
+        });
+      }
+    }
+
     // Init
+    checkLiveCloudflareHealth();
     initCarousel();
     initReveal();
   </script>

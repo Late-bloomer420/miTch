@@ -115,7 +115,12 @@ export class EscrowBackupService {
             stored?.backupId === backup.backupId &&
             stored?.walletId === backup.walletId &&
             stored?.encryptedData === backup.encryptedData &&
-            stored?.encryptedKey === backup.encryptedKey;
+            stored?.encryptedKey === backup.encryptedKey &&
+            stored.createdAt === backup.createdAt &&
+            stored.expiresAt === backup.expiresAt &&
+            stored.metadata?.entryCount === backup.metadata.entryCount &&
+            stored.metadata.firstEntry === backup.metadata.firstEntry &&
+            stored.metadata.lastEntry === backup.metadata.lastEntry;
         if (!matches) {
             throw new Error(`Escrow backup verification failed for ${backup.backupId}`);
         }
