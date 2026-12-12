@@ -1,6 +1,6 @@
 # `verifyCredentialSignatures` defaults to `true` — 2026-12-04
 
-**Base:** branch of PR #350 @ `c18cc9a` (stacked; depends on its `assurance` field and mandatory nonce). **Runtime:** Node 22.23.5, pnpm 10.34.9, Linux container.
+**Base:** written against PR #350's branch @ `c18cc9a`; re-verified on 2026-12-12 after #350 was squash-merged as `f580056` and `master` was merged into this branch (see Verification). **Runtime:** Node 22.23.5, pnpm 10.34.9, Linux container.
 **Issue:** #347 (inventory row A5 in [`../security/REDUCED_ASSURANCE_MODES_2026-11-13.md`](../security/REDUCED_ASSURANCE_MODES_2026-11-13.md); API-03d in [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)). Both records stay unchanged.
 **Approval:** the owner requested this public behaviour change on 2026-12-04 (CLAUDE.md "No breaking changes").
 
@@ -21,7 +21,7 @@ Migration for callers: pass `resolveIssuerKey` and `expectedAudience`, or opt in
 
 - New `oid4vp-verifier/src/__tests__/response-verifier.default.test.ts` (4): 3 failed before the change (omitted option without resolver, unsigned token with resolver, signed presentation with resolver), 1 pinned the explicit-`false` path.
 - 15 existing tests failed after the flip: they check unsigned tokens and relied on the old default. Each now passes `verifyCredentialSignatures: false` explicitly (35 call sites in 4 files); no assertion was changed.
-- `pnpm build`: 31/31 tasks. `pnpm test`: 49/49 tasks; `@askmi/oid4vp-verifier` 82/82. `pnpm lint`: 0 errors.
+- `pnpm build`: 31/31 tasks. `pnpm test`: 49/49 tasks; `@askmi/oid4vp-verifier` 82/82. `pnpm lint`: 0 errors. (2026-12-04, on `c18cc9a`.) Re-run on 2026-12-12 against `master` @ `f580056`: `pnpm build` 31/31, `pnpm test` 49/49 tasks (`@askmi/oid4vp-verifier` 82/82), `pnpm lint` 0 errors, `pnpm guard:capabilities` 21/21. Node 22.23.5, pnpm 10.34.9.
 
 ## Not established
 
