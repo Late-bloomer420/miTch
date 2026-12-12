@@ -17,6 +17,13 @@ export interface KVLike {
 
 export type WorkerFailureClass = 'NOT_ELIGIBLE' | 'UNVERIFIABLE' | 'CANCELLED';
 export type WorkerOutcome = 'CONFIRMED' | WorkerFailureClass;
+export type StoredFailureErrorCode = 'invalid_status_reference' | 'USER_CANCELLED';
+
+export interface StoredFailureRecord {
+  failureClass: WorkerFailureClass;
+  errorCode?: StoredFailureErrorCode;
+  errorMessage?: string;
+}
 
 const SESSION_KEY_PREFIX = 'session:';
 const CONSUMED_KEY_PREFIX = 'consumed:';
@@ -41,9 +48,7 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
 
   private isTerminal(session: AskMIConnectSession): boolean {
     return (
-      session.status === 'verified' ||
-      session.status === 'failed' ||
-      session.status === 'expired'
+      session.status === 'verified' || session.status === 'failed' || session.status === 'expired'
     );
   }
 
@@ -69,11 +74,9 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     if (existing) {
       throw new Error(`session id collision: ${session.sessionId}`);
     }
-    await this.kv.put(
-      SESSION_KEY_PREFIX + session.sessionId,
-      JSON.stringify(session),
-      { expirationTtl: KV_TTL_SECONDS }
-    );
+    await this.kv.put(SESSION_KEY_PREFIX + session.sessionId, JSON.stringify(session), {
+      expirationTtl: KV_TTL_SECONDS,
+    });
   }
 
   async get(sessionId: string): Promise<AskMIConnectSession | null> {
@@ -89,11 +92,9 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
       return { applied: false, session: current };
     }
     const updated: AskMIConnectSession = { ...current, ...update };
-    await this.kv.put(
-      SESSION_KEY_PREFIX + sessionId,
-      JSON.stringify(updated),
-      { expirationTtl: KV_TTL_SECONDS }
-    );
+    await this.kv.put(SESSION_KEY_PREFIX + sessionId, JSON.stringify(updated), {
+      expirationTtl: KV_TTL_SECONDS,
+    });
     return { applied: true, session: updated };
   }
 
@@ -113,16 +114,46 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     return 0;
   }
 
-  async recordFailureClass(sessionId: string, failureClass: WorkerFailureClass): Promise<void> {
-    await this.kv.put(OUTCOME_KEY_PREFIX + sessionId, failureClass, {
+  async recordFailure(
+    sessionId: string,
+    failureClass: WorkerFailureClass,
+    errorCode?: StoredFailureErrorCode,
+    errorMessage?: string
+  ): Promise<void> {
+    const record: StoredFailureRecord = {
+      failureClass,
+      ...(errorCode ? { errorCode } : {}),
+      ...(errorMessage ? { errorMessage } : {}),
+    };
+    await this.kv.put(OUTCOME_KEY_PREFIX + sessionId, JSON.stringify(record), {
       expirationTtl: KV_TTL_SECONDS,
     });
   }
 
-  async getFailureClass(sessionId: string): Promise<WorkerFailureClass | undefined> {
+  async getFailure(sessionId: string): Promise<StoredFailureRecord | undefined> {
     const raw = await this.kv.get(OUTCOME_KEY_PREFIX + sessionId);
+    if (!raw) return undefined;
     if (raw === 'NOT_ELIGIBLE' || raw === 'UNVERIFIABLE' || raw === 'CANCELLED') {
-      return raw;
+      return { failureClass: raw };
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredFailureRecord>;
+      if (
+        parsed.failureClass === 'NOT_ELIGIBLE' ||
+        parsed.failureClass === 'UNVERIFIABLE' ||
+        parsed.failureClass === 'CANCELLED'
+      ) {
+        return {
+          failureClass: parsed.failureClass,
+          ...(parsed.errorCode === 'invalid_status_reference' ||
+          parsed.errorCode === 'USER_CANCELLED'
+            ? { errorCode: parsed.errorCode }
+            : {}),
+          ...(typeof parsed.errorMessage === 'string' ? { errorMessage: parsed.errorMessage } : {}),
+        };
+      }
+    } catch {
+      return undefined;
     }
     return undefined;
   }
@@ -149,7 +180,11 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
       return { ok: false, code: 'SESSION_TERMINAL', message: 'Session is already terminal.' };
     }
     if (typeof nonce !== 'string' || nonce !== current.nonce) {
-      return { ok: false, code: 'WRONG_NONCE', message: 'Cancellation nonce does not match session.' };
+      return {
+        ok: false,
+        code: 'WRONG_NONCE',
+        message: 'Cancellation nonce does not match session.',
+      };
     }
     const consumed = await this.consume(sessionId);
     if (!consumed) {
@@ -162,7 +197,7 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     if (!updated.applied || !updated.session) {
       return { ok: false, code: 'SESSION_TERMINAL', message: 'Session is already terminal.' };
     }
-    await this.recordFailureClass(sessionId, 'CANCELLED');
+    await this.recordFailure(sessionId, 'CANCELLED', 'USER_CANCELLED');
     return { ok: true, session: updated.session };
   }
 }

@@ -6,7 +6,10 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "lib": ["ES2022", "WebWorker"]
+    "lib": ["ES2022", "WebWorker"],
+    "paths": {
+      "@askmi/connect": ["../../src/packages/connect/dist/index.d.ts"]
+    }
   },
   "include": ["src/**/*.ts"]
 }
