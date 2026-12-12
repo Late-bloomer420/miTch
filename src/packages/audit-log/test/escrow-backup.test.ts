@@ -225,14 +225,18 @@ describe('EscrowBackupService.createBackupWithStatus() (#349)', () => {
         vi.unstubAllGlobals();
     });
 
-    it('fails closed when the read-back differs from what was uploaded', async () => {
+    it.each([
+        ['encrypted data', { encryptedData: 'tampered' }],
+        ['expiration', { expiresAt: '1970-01-01T00:00:00.000Z' }],
+        ['missing metadata', { metadata: null }],
+    ] as const)('rejects a read-back with changed %s', async (_field, change) => {
         let stored: Record<string, unknown> = {};
         const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
             if (init?.method === 'POST') {
                 stored = JSON.parse(String(init.body));
                 return { ok: true };
             }
-            return okJson({ ...stored, encryptedData: 'tampered' });
+            return okJson({ ...stored, ...change });
         });
         vi.stubGlobal('fetch', fetchMock);
         const service = new EscrowBackupService({

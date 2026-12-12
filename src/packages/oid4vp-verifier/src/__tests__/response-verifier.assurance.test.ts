@@ -1,6 +1,6 @@
 /**
  * #347 — typed assurance level and skipNonceCheck guard (MIT-03; inventory rows A5/B7).
- * The cryptographic-success case is asserted in response-verifier.crypto.test.ts.
+ * The nonce-bound cryptographic success case is covered in response-verifier.nonce.test.ts.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { verifyAuthorizationResponse } from '../response-verifier';
@@ -84,6 +84,7 @@ describe('skipNonceCheck guard (#347)', () => {
         });
         expect(result.valid).toBe(true);
         expect(result.nonceReplayChecked).toBe(false);
+        expect(result.assurance).toBe('none');
     });
 
     it('is honoured with ASKMI_TEST_MODE=1 outside NODE_ENV=test', async () => {
