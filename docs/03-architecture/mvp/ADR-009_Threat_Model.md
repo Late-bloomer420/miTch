@@ -112,7 +112,7 @@ EUDI-CIR und DSGVO Art. 32 verlangen explizit ein Risiko-Assessment. Dieses ADR 
 
 ### Gehostete Live-Demo (`askmi-live-api`) — Ergänzung 2026-12-12
 
-Diese Zeilen betreffen den Cloudflare Worker in `deploy/cloudflare-worker/` (Demo-Issuer, Verifier und Demo-Trust-List in einer Komponente, siehe [ADR-014](ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md)). Sie gelten nur für die öffentliche Demo mit fiktiven Daten und fließen **nicht** in die Zählung der Acceptance-Kriterien unten ein, die sich auf die Kernkomponenten bezieht. Belege: [`docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](../../qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md). Testdatei, wenn nicht anders angegeben: `deploy/cloudflare-worker/src/bundle-smoke.test.mjs` (CI-Job „Cloudflare Worker Check“, kein Pflicht-Check auf `master`).
+Diese Zeilen betreffen den Cloudflare Worker in `deploy/cloudflare-worker/` (Demo-Issuer, Verifier und Demo-Trust-List in einer Komponente, siehe [ADR-014](ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md)). Sie gelten nur für die öffentliche Demo mit fiktiven Daten und fließen **nicht** in die Zählung der Acceptance-Kriterien unten ein, die sich auf die Kernkomponenten bezieht. Belege: [`docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](../../qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md). Testdatei, wenn nicht anders angegeben: `deploy/cloudflare-worker/src/bundle-smoke.test.mjs` (seit #395 im Pflicht-Check „Build & Test“ über das Workspace-Paket `@askmi/live-api-worker`).
 
 | # | STRIDE | Threat | Mitigation | Evidenz-Status | Test-Referenz / Beleg |
 |---|---|---|---|---|---|

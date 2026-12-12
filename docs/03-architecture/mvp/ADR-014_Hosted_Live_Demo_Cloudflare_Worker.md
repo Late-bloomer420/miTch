@@ -47,7 +47,7 @@ That change was made without an ADR, a threat-model entry, a QA record or a CHAN
 - Whoever holds a session ID controls that session (S7). Acceptable for the demo; a pilot needs a separate polling secret for the relying party.
 - Cloudflare invocation logs (100 %) and traces (10 %) record URLs that contain session IDs (S8). Retention is not documented yet.
 - Policy `age-liquor-store-v1` discloses the numeric `age` although `isOver18` would be enough (A4). Planned: an `isOver18`-only policy proposal through the ADOPT gate (PR-F).
-- The Worker has its own WebCrypto SD-JWT implementation next to `@askmi/shared-crypto` and `@askmi/oid4vp` (A3). Planned: cross-verification tests and a catalog entry (PR-B).
+- The Worker has its own WebCrypto SD-JWT implementation next to `@askmi/shared-crypto` and `@askmi/oid4vp` (A3). Since #395: cross-verification tests in both directions and catalog entries (`worker-sdjwt-vc-issue`, `worker-sdjwt-verify`, status `divergent`); consolidation remains open.
 - **New processor.** Cloudflare processes requests to the demo, including client IP addresses for rate limiting. This belongs in the hosting and processor decisions of DP-02 (BACKLOG, "DPIA & öffentliche Demo-Aussagen"); this ADR does not replace them.
 
 **Not for the pilot.** Before real personal data or a real relying party, the roles have to be split (separate issuer and verifier, a static trust list in the wallet), the wallet needs its own origin, sessions need atomic consumption, and the DPIA gate in DP-02 to DP-04 applies.

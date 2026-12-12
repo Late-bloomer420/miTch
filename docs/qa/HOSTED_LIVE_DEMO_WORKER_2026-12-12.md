@@ -151,8 +151,8 @@ Not known: whether any real birth date was actually received, and what Cloudflar
 Read from the `master` ruleset with `gh api repos/…/rules/branches/master`; nothing was changed.
 
 - `required_approving_review_count: 0`. #385 (Worker, keys, trust) was merged with one bot comment and no human approval; #384 had no review.
-- Required status checks: Build & Test, security, CodeQL, Layer Protection Validation, Dependency Security Audit, Evidence (windows-latest). **The `Cloudflare Worker Check` job added in #387 is not required.**
-- Worker deploys before A1 came from a PR branch or from uncommitted code (section 5). A1 and A2 were deployed by hand from `master` with the merge SHA as tag. A deploy workflow restricted to `master` is planned in PR-B.
+- Required status checks: Build & Test, security, CodeQL, Layer Protection Validation, Dependency Security Audit, Evidence (windows-latest). The standalone `Cloudflare Worker Check` job added in #387 was never required; since #395 (`a33fadb`) the Worker is the workspace package `@askmi/live-api-worker` and its typecheck, lint, smoke, negative and cross-verify tests run inside the required `Build & Test` job, and the standalone job was removed.
+- Worker deploys before A1 came from a PR branch or from uncommitted code (section 5). A1 and A2 were deployed by hand from `master` with the merge SHA as tag. #395 adds `deploy-worker.yml` (manual dispatch, `master` only, environment `cloudflare-production`, live smoke after deploy, no automatic rollback); its first run is pending and is the actual verification of that workflow.
 
 Whether to require reviews for `deploy/**` or to make the Worker check required is the repository owner's decision.
 
@@ -169,14 +169,14 @@ Whether to require reviews for `deploy/**` or to make the Worker check required 
 
 Tracked in [`docs/BACKLOG.md`, section "Gehostete Live-Demo"](../BACKLOG.md#gehostete-live-demo-askmi-live-api--folgearbeit-2026-12-12).
 
-| Finding | Open item                                                                                                                                          |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S2      | Wallet shares its origin with the marketing page and all other Pages sites of the account; no `frame-ancestors`/CSP headers on GitHub Pages        |
-| S3      | One-shot/replay uses KV read-then-write, not atomic across locations                                                                               |
-| S7      | Holder of a session ID controls that session (poll, cancel)                                                                                        |
-| S8      | Invocation logs at 100 % and traces at 10 % record URLs with session IDs; retention not documented                                                 |
-| S9 / A7 | Pages deploy not gated on CI; actions not pinned to SHAs                                                                                           |
-| A2      | Issuer, verifier and trust list run in one Worker; the wallet loads its trust list from the party it trusts                                        |
-| A3      | Worker has its own WebCrypto SD-JWT implementation; no cross-verification against `@askmi/shared-crypto` / `@askmi/oid4vp` yet                     |
-| A4      | Policy `age-liquor-store-v1` discloses numeric `age`; the fixture also carries an inconsistent fictional `dateOfBirth` (`age: 24` vs `2000-01-01`) |
-| —       | `@askmi/connect` classifies validator errors by regex on free text                                                                                 |
+| Finding | Open item                                                                                                                                                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S2      | Wallet shares its origin with the marketing page and all other Pages sites of the account; no `frame-ancestors`/CSP headers on GitHub Pages                                                                                                |
+| S3      | One-shot/replay uses KV read-then-write, not atomic across locations                                                                                                                                                                       |
+| S7      | Holder of a session ID controls that session (poll, cancel)                                                                                                                                                                                |
+| S8      | Invocation logs at 100 % and traces at 10 % record URLs with session IDs; retention not documented                                                                                                                                         |
+| S9 / A7 | Since #395: Pages deploys only after a successful CI run on `master` (`workflow_run`), and actions are SHA-pinned in `ci.yml`, `pages.yml` and `deploy-worker.yml`. Open: first post-merge run as evidence; other workflows still unpinned |
+| A2      | Issuer, verifier and trust list run in one Worker; the wallet loads its trust list from the party it trusts                                                                                                                                |
+| A3      | Since #395: cross-verification in both directions (`cross-verify.test.mjs`) and catalog entries marked `divergent` with `use_instead`. Open: whether to consolidate onto one implementation                                                |
+| A4      | Policy `age-liquor-store-v1` discloses numeric `age`; the fixture also carries an inconsistent fictional `dateOfBirth` (`age: 24` vs `2000-01-01`)                                                                                         |
+| —       | `@askmi/connect` classifies validator errors by regex on free text                                                                                                                                                                         |
