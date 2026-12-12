@@ -310,27 +310,39 @@ async function getVerifierKeys(): Promise<CryptoKeyPair> {
   return verifierKeyPair;
 }
 
+// Only the state used to form the polling response crosses this boundary.
+type StatusSnapshot = Pick<
+  VerificationState,
+  'status' | 'timestamp' | 'issuer' | 'disclosedClaims' | 'consentReceipt' | 'profile' | 'eligible'
+> & { authorization: { request: Pick<AuthorizationRequest, 'client_id'> } | null };
+
+export function createStatusHandler(
+  resolveState: (req: express.Request, res: express.Response) => StatusSnapshot,
+): express.RequestHandler {
+  return (req, res) => {
+    const state = resolveState(req, res);
+    if (
+      (state.status === 'WAITING' || state.status === 'SCANNED') &&
+      Date.now() - state.timestamp > REQUEST_TIMEOUT_MS
+    )
+      state.status = 'EXPIRED';
+    res.json({
+      status: state.status,
+      issuer: state.issuer,
+      verifierDid: state.authorization?.request.client_id ?? ASKMI_DEMO.verifierDid,
+      result:
+        state.authorization && state.status === 'VERIFIED' && state.profile &&
+        typeof state.eligible === 'boolean'
+          ? { eligible: state.eligible, profile: state.profile }
+          : null,
+      disclosedClaims: state.disclosedClaims,
+      consentReceipt: state.consentReceipt,
+    });
+  };
+}
+
 // 1. Get current status (for the frontend polling)
-app.get('/status', requireSession, (req, res) => {
-  const state = stateFor(sessionId(req, res));
-  if (
-    (state.status === 'WAITING' || state.status === 'SCANNED') &&
-    Date.now() - state.timestamp > REQUEST_TIMEOUT_MS
-  )
-    state.status = 'EXPIRED';
-  res.json({
-    status: state.status,
-    issuer: state.issuer,
-    verifierDid: state.authorization?.request.client_id ?? ASKMI_DEMO.verifierDid,
-    result:
-      state.authorization && state.status === 'VERIFIED' && state.profile &&
-      typeof state.eligible === 'boolean'
-        ? { eligible: state.eligible, profile: state.profile }
-        : null,
-    disclosedClaims: state.disclosedClaims,
-    consentReceipt: state.consentReceipt,
-  });
-});
+app.get('/status', requireSession, createStatusHandler((req, res) => stateFor(sessionId(req, res))));
 app.post('/notify-scan', requireSession, (req, res) => {
   const state = stateFor(sessionId(req, res));
   if (state.status === 'WAITING') state.status = 'SCANNED';
