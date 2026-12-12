@@ -51,6 +51,7 @@ import { padPayload, UNIFORM_HEADERS, applyJitter } from './utils/anti-fingerpri
 import { isSingleUsePresentation } from './utils/single-use';
 
 const traceFlowService = new DataFlowService();
+const isPublicDemoIssuer = CONFIG.ISSUER_ENDPOINT === 'https://askmi-live-api.askmi.workers.dev';
 
 const PASSKEY_PROMPT_DISMISSED_KEY = 'askmi.passkeyReRegisterPromptDismissed';
 
@@ -192,6 +193,7 @@ function WalletApp() {
     'idle'
   );
   const [issueBirthDate, setIssueBirthDate] = useState('1998-06-15');
+  const [demoAgeProfile, setDemoAgeProfile] = useState<'adult' | 'minor'>('adult');
   const [credentials, setCredentials] = useState<StoredCredentialMetadata[]>([]);
   // G-130.1 Task 2 — dedicated status for the user-facing Refresh control, kept separate
   // from `credentialStatus` so refreshing never disturbs the demo issuance button's label.
@@ -1236,7 +1238,7 @@ function WalletApp() {
     try {
       const credId = await walletRef.current.fetchAndStoreSdJwtVc(undefined, {
         singleUse: mintSingleUse || undefined,
-        dateOfBirth: issueBirthDate || undefined,
+        ...(isPublicDemoIssuer ? { profile: demoAgeProfile } : { dateOfBirth: issueBirthDate || undefined }),
       });
       await loadWalletCredentials();
 
@@ -1508,24 +1510,98 @@ function WalletApp() {
             {' · '}Requesting: <code style={{ color: '#7dd3fc' }}>{isDemoRuntime && incomingOID4VP.requestUri ? 'numeric age (verifier checks ≥18)' : 'age ≥ 18'}</code>
           </div>
           {(isDemoRuntime || incomingOID4VP.requestUri) && (
-            <div style={{ marginBottom: 10 }}>
-              <p style={{ margin: '0 0 8px' }}>
-                First visit? Issue a signed ES256 credential from <code>{CONFIG.ISSUER_ENDPOINT}</code> (self-asserted birth date, not a national eID) before accepting.
+            <div style={{ marginBottom: 10, color: '#e2e8f0' }}>
+              <p style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.45, color: '#cbd5e1' }}>
+                {isPublicDemoIssuer ? (
+                  <>The Cloudflare demo issuer uses a preset, fictional birth date. This wallet does not ask for or send your birth date in this demo. The verifier receives the test credential’s numeric age. This is not a national eID or an official age check.</>
+                ) : (
+                  <>
+                    First visit? Issue a signed ES256 credential from{' '}
+                    <code style={{ color: '#7dd3fc' }}>{CONFIG.ISSUER_ENDPOINT}</code> (self-asserted birth date, not a national eID) before accepting.
+                  </>
+                )}
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <label htmlFor="issue-birth-date" style={{ fontSize: 12 }}>Birth date:</label>
-                <input
-                  id="issue-birth-date"
-                  type="date"
-                  value={issueBirthDate}
-                  onChange={(e) => setIssueBirthDate(e.target.value)}
-                  style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #334155', background: '#0f172a', color: '#f8fafc', fontSize: 12 }}
-                />
-                <button onClick={handleFetchCredential} disabled={!isWalletReady || credentialStatus === 'fetching'}>
-                  {credentialStatus === 'done' ? 'Credential ready' : credentialStatus === 'fetching' ? 'Issuing credential…' : 'Get age credential'}
+                {isPublicDemoIssuer ? (
+                  <>
+                    <label
+                      htmlFor="demo-age-profile"
+                      style={{ fontSize: 12, fontWeight: 600, color: '#e2e8f0' }}
+                    >
+                      Fictional age scenario:
+                    </label>
+                    <select
+                      id="demo-age-profile"
+                      value={demoAgeProfile}
+                      onChange={(e) => setDemoAgeProfile(e.target.value === 'minor' ? 'minor' : 'adult')}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: '1px solid #334155',
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        fontSize: 12,
+                      }}
+                    >
+                      <option value="adult">Fictional adult (18+)</option>
+                      <option value="minor">Fictional minor (under 18)</option>
+                    </select>
+                  </>
+                ) : (
+                  <>
+                    <label
+                      htmlFor="issue-birth-date"
+                      style={{ fontSize: 12, fontWeight: 600, color: '#e2e8f0' }}
+                    >
+                      Birth date:
+                    </label>
+                    <input
+                      id="issue-birth-date"
+                      type="date"
+                      value={issueBirthDate}
+                      onChange={(e) => setIssueBirthDate(e.target.value)}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: '1px solid #334155',
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        fontSize: 12,
+                      }}
+                    />
+                  </>
+                )}
+                <button
+                  onClick={handleFetchCredential}
+                  disabled={!isWalletReady || credentialStatus === 'fetching'}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    border: '1px solid #38bdf8',
+                    background: '#1e293b',
+                    color: '#f8fafc',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {credentialStatus === 'done'
+                    ? 'Credential ready'
+                    : credentialStatus === 'fetching'
+                      ? 'Issuing credential…'
+                      : isPublicDemoIssuer
+                        ? 'Get fictional test credential'
+                        : 'Get age credential'}
                 </button>
               </div>
-              {credentialStatus === 'error' && <span role="alert"> Issuer unavailable. Retry before accepting.</span>}
+              {credentialStatus === 'error' && (
+                <span
+                  role="alert"
+                  style={{ display: 'inline-block', marginTop: 6, color: '#fca5a5', fontSize: 12 }}
+                >
+                  Issuer unavailable. Retry before accepting.
+                </span>
+              )}
             </div>
           )}
           <button
@@ -1815,8 +1891,9 @@ function WalletApp() {
                 No credentials yet
               </h3>
               <p style={{ color: '#94a3b8', fontSize: 14, lineHeight: 1.5, margin: '0 0 20px' }}>
-                Get your first verifiable credential, then prove things to verifiers without handing
-                over your personal data.
+                {isPublicDemoIssuer
+                  ? 'Get a fictional test credential from the demo issuer. No personal birth date is needed.'
+                  : 'Get your first verifiable credential, then prove things to verifiers without handing over your personal data.'}
               </p>
               <button
                 onClick={handleFetchCredential}
