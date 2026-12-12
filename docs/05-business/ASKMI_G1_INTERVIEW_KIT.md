@@ -6,12 +6,13 @@
 **Roadmap:** [#142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM tracker:** [#143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Revision 2026-11-23:** added hypothesis variant B, module D and concept test B for [#338](https://github.com/Late-bloomer420/miTch/issues/338). Gate targets and counting rules are unchanged.
+**Pilot decision (2026-12-11):** [#380 — age-restricted commerce (DACH) replaces hotel as primary pilot](https://github.com/Late-bloomer420/miTch/issues/380)
 
 > This kit tests a market hypothesis. It does not claim certification, compliance, production readiness, customers, revenue, or European Commission endorsement.
 
 ## 1. Hypothesis under test
 
-AskMI may create value as an independent EUDI request-governance and evidence layer for relying parties and integrators. The first workflow is purpose-bound, data-minimised hotel pre-arrival/check-in in DACH.
+AskMI may create value as an independent EUDI request-governance and evidence layer for relying parties and integrators. The first workflow is age-restricted commerce in DACH: proving the legal purchase age at checkout and at the door (alcohol, tobacco, e-cigarettes), purpose-bound and data-minimised. The previous hotel pre-arrival/check-in hypothesis is de-prioritised to a contrast cohort (see #380).
 
 The interview must test whether an organisation has a concrete problem in deciding, approving, changing, and proving:
 
@@ -32,7 +33,7 @@ Do not lead with a wallet product, zero-knowledge claims, a feature tour, or a s
 ## 2. Evidence and privacy rules
 
 - Keep names, contact details, company-confidential notes, recordings, and contracts outside the public repository.
-- Assign each interview an anonymised ID such as `G1-HOSP-01`, `G1-INT-01`, or `G1-ID-01`.
+- Assign each interview an anonymised ID such as `G1-ARC-01` (age-restricted commerce), `G1-HOSP-01` (hospitality contrast), `G1-INT-01`, or `G1-ID-01`.
 - Store only aggregate counts and approved anonymised findings in GitHub.
 - **Never commit completed or partially completed scorecards (section 9), raw notes, or transcripts to this repository, in any branch, pull request, issue, or comment.** A scorecard is private working material even when it uses an anonymised ID.
 - Treat field combinations as identifying. Role + organisation type + country/market + concrete workflow can identify a person or organisation even without a name, especially in small markets or niche roles.
@@ -49,7 +50,8 @@ Use the S01 cohort as the minimum mix:
 
 | Cohort | Target roles | Planned count |
 |---|---|---:|
-| Hospitality/service operator | Hotel operations, digital guest journey, IT, privacy, security, procurement | 4+ |
+| Age-restricted commerce operator | Online shop lead, delivery operations, compliance, IT, procurement (alcohol, tobacco, e-cigarettes) | 4+ |
+| Hospitality/service operator (contrast cohort) | Hotel operations, digital guest journey — tests the de-prioritisation of the hotel pilot (#380) | 2-3 |
 | Integrator/service platform | CTO, identity/IAM lead, solution architect, delivery lead | 3+ |
 | Identity/privacy/security owner | EUDI product owner, IAM lead, privacy engineering, security architecture | 3+ |
 | Second cohort | Fill evidence gaps while preserving role diversity | 10 |
@@ -159,27 +161,27 @@ Ask these questions in order. Use the prompts only when the answer needs clarifi
 
 Use one module after question 10. Do not ask every module in the same interview.
 
-### A. Hospitality or service operator
+### A. Age-restricted commerce operator (online shop, delivery platform, wholesaler)
 
 #### German
 
-1. Bitte führen Sie mich durch den heutigen Ablauf von Buchung oder Voranreise bis Check-in.
-2. Welche Identitäts- oder Berechtigungsdaten werden an welchem Schritt benötigt?
-3. Welche Daten werden aus rechtlichen Gründen benötigt und welche aus betrieblichen Gründen?
-4. Wo entstehen manuelle Prüfungen, Wartezeiten, Abbrüche oder wiederholte Dateneingaben?
-5. Welche Unterschiede zwischen Hotelgruppe, einzelner Unterkunft, PMS, Buchungsplattform und Behörden erschweren den Ablauf?
-6. Wer müsste einer Wallet-basierten Änderung zustimmen?
-7. Welcher einzelne Check-in-Anwendungsfall wäre klein genug für einen Test?
+1. Bitte führen Sie mich durch den heutigen Ablauf von der Bestellung bis zur Übergabe an der Tür. An welchen Schritten wird das Alter geprüft?
+2. Welche Altersprüfung nutzen Sie heute (AV-Dienstleister, Ausweiskontrolle durch das Lieferpersonal, Selbstauskunft, Postident)? Was kostet das pro Prüfung oder pro Monat?
+3. Wie dokumentieren Sie die Prüfung und die Abgabe? Wie lange bewahren Sie den Nachweis auf, und wer kann ihn bei einer Kontrolle vorlegen?
+4. Wo entstehen Fehler, Beschwerden, Fehlabgaben, Abbrüche oder wiederholte Prüfungen?
+5. Wer haftet bei einer Abgabe an Minderjährige, und was war der teuerste oder unangenehmste Vorfall?
+6. Wer entscheidet über die AV-Lösung und über das Budget dafür? Gibt es einen Auslöser (Kontrolle, Verband, Versicherung, Plattform-Vorgabe)?
+7. Welcher einzelne Prüfschritt (Tür oder Checkout) wäre klein genug für einen Test?
 
 #### English
 
-1. Walk me through the current journey from booking or pre-arrival to check-in.
-2. Which identity or entitlement data is needed at each step?
-3. Which data is required for legal reasons and which for operational reasons?
-4. Where do manual checks, delays, abandonment, or repeated data entry occur?
-5. Which differences between hotel group, property, PMS, booking platform, and authorities make the workflow difficult?
-6. Who would need to approve a wallet-based change?
-7. Which single check-in use case would be small enough to test?
+1. Walk me through the current journey from order to handover at the door. At which steps is age checked?
+2. Which age verification do you use today (AV vendor, driver ID check, self-declaration, Postident)? What does it cost per check or per month?
+3. How do you document the check and the handover? How long do you retain the proof, and who can present it during an inspection?
+4. Where do errors, complaints, failed handovers, abandonment, or repeated checks occur?
+5. Who is liable for a handover to a minor, and what was the most expensive or unpleasant incident?
+6. Who decides on the AV solution and its budget? Is there a trigger (inspection, association, insurer, platform requirement)?
+7. Which single check step (door or checkout) would be small enough to test?
 
 ### B. Integrator or service platform
 
@@ -341,7 +343,7 @@ Complete this immediately after the interview, in your private copy.
 |---|---|
 | Interview ID | |
 | Date | |
-| Cohort | Hospitality / Integrator / Identity-Privacy-Security / Other |
+| Cohort | Age-restricted commerce / Integrator / Identity-Privacy-Security / Hospitality-contrast / Other |
 | Participant role | |
 | Organisation type | |
 | Country/market | |
@@ -425,7 +427,8 @@ Publish only anonymised counts and approved findings.
 
 | Cohort | Interviews | Confirmations | Buyer signals |
 |---|---:|---:|---:|
-| Hospitality/service operators | | | |
+| Age-restricted commerce operators | | | |
+| Hospitality (contrast) | | | |
 | Integrators/service platforms | | | |
 | Identity/privacy/security owners | | | |
 | Other | | | |
@@ -438,7 +441,7 @@ Publish only anonymised counts and approved findings.
 - Economic buyer:
 - Technical champion:
 - Procurement trigger/deadline:
-- Selected hospitality workflow:
+- Selected age-restricted commerce workflow:
 - Price/procurement finding:
 - Variant B (#338), from interviews with module D only — confirmations / buyer signals / strongest contrary evidence:
 - Strongest contrary evidence:
