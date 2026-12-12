@@ -41,7 +41,6 @@ jobs:
 
       - name: Build workspace packages
         run: pnpm build
-        run: pnpm build:topo
 
       - name: Build hosted Wallet PWA for /miTch/wallet/
         env:
