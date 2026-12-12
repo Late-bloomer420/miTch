@@ -1932,7 +1932,7 @@
     .live-limits-box ul {
       margin: 0.4rem 0 0 1.15rem;
     }
-    .live-dob-row {
+    .live-scenario-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -1944,15 +1944,7 @@
       border: 1px solid var(--border);
       font-size: 0.8rem;
     }
-    .live-dob-row input[type="date"] {
-      padding: 0.4rem 0.65rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-family: var(--mono);
-      font-size: 0.82rem;
-    }
+
   </style>
 </head>
 
@@ -2022,7 +2014,7 @@
     <div class="live-edge-card">
       <div class="live-edge-hdr">
         <div>
-          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Real Backend (No Simulation)</span>
+          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Fictional Identity Scenarios</span>
           <h2 style="font-size:1.35rem;margin:0;color:var(--text)">Live SD-JWT + Key-Binding Proof on Cloudflare Edge</h2>
         </div>
         <div class="live-edge-pill" id="live-edge-status">
@@ -2042,11 +2034,12 @@
 
       <div id="live-qr-panel" style="display:none"></div>
 
-      <div class="live-dob-row">
-        <label for="live-dob-input" style="font-weight:700;color:var(--text)">Direct Browser Proof — Birth date:</label>
-        <input type="date" id="live-dob-input" value="1998-06-15" aria-label="Birth date for real SD-JWT issuance">
-        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('custom')">✅ Run Live Proof (Your Birth Date)</button>
-        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test Under 18 (16)</button>
+      <p id="live-data-flow-note" role="note" style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
+        <strong>Fictional test data only.</strong> The Cloudflare demo issuer uses a preset birth date. This page does not ask for or send your birth date. The verifier receives the test credential's numeric age; checkout receives the decision, not that number. This is not a national eID or an official age check.
+      </p>
+      <div class="live-scenario-row" role="group" aria-label="Fictional age verification scenarios" aria-describedby="live-data-flow-note">
+        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('adult')">✅ Test fictional adult (18+)</button>
+        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test fictional minor (under 18)</button>
         <button type="button" class="live-edge-btn" id="live-btn-revoked" onclick="runLiveCryptoProof('revoked')">⚠️ Test Revoked (#42)</button>
         <button type="button" class="live-edge-btn" id="live-btn-cancel" onclick="runLiveCryptoProof('cancel')">✕ Test Decline</button>
       </div>
@@ -5882,6 +5875,7 @@
     }
 
     async function runLiveCryptoProof(mode) {
+      if (!['adult', 'minor', 'revoked', 'cancel'].includes(mode)) return;
       const btns = ['adult', 'minor', 'revoked', 'cancel'].map((k) =>
         document.getElementById('live-btn-' + k)
       );
@@ -5963,12 +5957,7 @@
         }
 
         // Step 3: Issue real ES256 SD-JWT VC bound to browser holderPublicJwk
-        const dobInput = document.getElementById('live-dob-input');
-        const rawDob = mode === 'custom' && dobInput && dobInput.value ? dobInput.value : '';
-        const customDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : undefined;
-        const apiProfile = mode === 'custom' ? 'adult' : mode;
-        const issuePayload = { proof: { jwk: holderPublicJwk }, profile: apiProfile };
-        if (customDob) issuePayload.dateOfBirth = customDob;
+        const issuePayload = { proof: { jwk: holderPublicJwk }, profile: mode };
 
         const issueRes = await fetch(LIVE_API_BASE + '/credential', {
           method: 'POST',
@@ -5979,7 +5968,7 @@
         if (!issueRes.ok) throw new Error('Issuance failed: HTTP ' + issueRes.status);
         steps.push({
           title: '3. Issuer ES256 SD-JWT VC',
-          detail: 'Holder-bound credential issued (' + (customDob ? 'DOB ' + customDob : apiProfile) + ') for ' + String(issued.issuerDid || '') + '.',
+          detail: 'Holder-bound test credential issued (fictional ' + mode + ' profile) for ' + String(issued.issuerDid || '') + '.',
           cls: 'done',
         });
         renderLiveSteps(steps);
@@ -6050,7 +6039,7 @@
         const ui = styles[outcome] || styles.UNVERIFIABLE;
         steps.push({
           title: '5. Cloudflare Verifier (HTTP ' + verifyRes.status + ')',
-          detail: 'Outcome: ' + outcome + (verifyBody.error ? ' (' + String(verifyBody.error.code) + ')' : ' (eligible: true)'),
+          detail: 'Outcome: ' + outcome + (verifyBody.error ? ' (' + String(verifyBody.error.code) + ')' : ''),
           cls: ui.stepCls,
         });
         renderLiveSteps(steps);
