@@ -11,12 +11,21 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- feat(oid4vp-verifier,audit-log): typed assurance level, test-only nonce skip, escrow upload status ([#350](https://github.com/Late-bloomer420/miTch/pull/350)) — evidence: [`SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md`](docs/qa/SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md)
+- docs: documentation index by kind — tutorials, how-to guides, reference, explanation, project records — with known overlaps (#363) ([#368](https://github.com/Late-bloomer420/miTch/pull/368))
+- docs: READMEs for the 24 packages and apps without one, plus a package index in `docs/reference/` (#363) ([#366](https://github.com/Late-bloomer420/miTch/pull/366))
+- docs(agents): reuse-before-you-build rule pointing at the capability catalog; correct package count and oid4vci/oid4vp-verifier descriptions in CLAUDE.md and AGENTS.md (#363) ([#367](https://github.com/Late-bloomer420/miTch/pull/367))
+- ci: capability catalog drift check (`pnpm guard:capabilities`) (#363) ([#365](https://github.com/Late-bloomer420/miTch/pull/365))
+- docs(reference): capability catalog for the core paths — what code exists, where, and what to reuse (#363) ([#364](https://github.com/Late-bloomer420/miTch/pull/364))
+- fix(wallet-pwa): persist heuristic marker + confidence on audit-log identity events and label them as heuristic in DataFlow, Consent Manager and audit feed ([#344](https://github.com/Late-bloomer420/miTch/pull/344)) — evidence: [`HEURISTIC_AUDIT_MARKER_2026-12-01.md`](docs/qa/HEURISTIC_AUDIT_MARKER_2026-12-01.md)
+- docs: define engineering documentation and explainability standard (Definition of Done, tiers) ([#355](https://github.com/Late-bloomer420/miTch/pull/355))
 - fix(deps): raise glob override to >=14.0.6 <15 — clear moderate GHSA-qxr8-q827-836c ([#343](https://github.com/Late-bloomer420/miTch/pull/343))
 - docs(qa): full build, test, lint and three-app dev start at b00eb14 ([#321](https://github.com/Late-bloomer420/miTch/pull/321)) — evidence: [`FULL_BUILD_TEST_DEV_2026-11-21.md`](docs/qa/FULL_BUILD_TEST_DEV_2026-11-21.md)
 - fix(deps): override cross-spawn to >=7.1.0 <8 — clear critical GHSA-ghv9-86vm-4v8m ([#341](https://github.com/Late-bloomer420/miTch/pull/341)) — evidence: [`SECURITY_AUDIT_CROSS_SPAWN_2026-12-01.md`](docs/qa/SECURITY_AUDIT_CROSS_SPAWN_2026-12-01.md)
 
 ## 2026-11
 
+- fix(oid4vp): fail closed on missing status claim when revocation is checked ([#342](https://github.com/Late-bloomer420/miTch/pull/342)) — evidence: [`FAIL_CLOSED_MISSING_STATUS_2026-11-23.md`](docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md)
 - chore(audit): remove the dormant picomatch exception and stale npm lockfiles, pin pnpm and Node 22 in app images, make the images build and start (container-smoke); docs: map the PR/security cleanup to roadmap gates ([#310](https://github.com/Late-bloomer420/miTch/pull/310)) — evidence: [`SECURITY_AUDIT_GATE_2026-11-20.md`](docs/qa/SECURITY_AUDIT_GATE_2026-11-20.md), [`CONTAINER_IMAGES_2026-12-01.md`](docs/qa/CONTAINER_IMAGES_2026-12-01.md)
 - docs: session 24 part 3 — #312 merge recorded in STATE/SESSION_HISTORY ([#319](https://github.com/Late-bloomer420/miTch/pull/319))
 - docs(business): sourced competitor examples (openapi, Digidentity) and Nictiz/VWS healthcare-wallet event in S07 ([#320](https://github.com/Late-bloomer420/miTch/pull/320))

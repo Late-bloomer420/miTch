@@ -39,6 +39,11 @@ jobs:
       - name: 🗄️ Archived-import guard
         run: pnpm guard:archived-imports
 
+      - name: 📇 Capability catalog drift check
+        run: |
+          node --test scripts/check-capability-catalog.test.mjs
+          pnpm guard:capabilities
+
       - name: 🏗️ Build all packages
         run: pnpm build
 
