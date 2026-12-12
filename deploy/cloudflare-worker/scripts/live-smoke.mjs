@@ -81,10 +81,17 @@ const jwksRes = await fetch(`${baseUrl}/.well-known/jwks.json`, {
 assert.equal(jwksRes.status, 200, `Expected HTTP 200 for JWKS, got ${jwksRes.status}`);
 const jwksBody = await jwksRes.json();
 assert.ok(Array.isArray(jwksBody?.keys) && jwksBody.keys.length > 0, 'JWKS keys array is empty');
-assert.equal(
-  jwksBody.keys[0].kid,
-  ACTIVE_ISSUER_KID,
-  `Expected JWKS kid=${ACTIVE_ISSUER_KID}, got ${String(jwksBody.keys[0].kid)}`
+assert.ok(
+  jwksBody.keys.some((key) => key && typeof key === 'object' && key.kid === ACTIVE_ISSUER_KID),
+  `Expected JWKS to include active kid=${ACTIVE_ISSUER_KID}`
 );
-assert.equal(jwksBody.keys[0].d, undefined, 'JWKS must never expose private key material (d)');
-console.log(`Live JWKS OK: kid=${jwksBody.keys[0].kid} (public key only)`);
+for (const key of jwksBody.keys) {
+  assert.equal(
+    key?.d,
+    undefined,
+    `JWKS key ${String(key?.kid)} must never expose private key material (d)`
+  );
+}
+console.log(
+  `Live JWKS OK: active kid=${ACTIVE_ISSUER_KID} verified across ${jwksBody.keys.length} public key(s)`
+);
