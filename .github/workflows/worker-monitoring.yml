@@ -1,0 +1,28 @@
+name: Worker monitoring drill
+on:
+  pull_request:
+    paths:
+      - 'deploy/cloudflare-worker/**'
+      - '.github/workflows/worker-monitoring.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node deploy/cloudflare-worker/scripts/bundle.mjs
+      - name: Exercise probe, operator receiver and independent heartbeat
+        run: bash deploy/cloudflare-worker/monitoring/test/drill.sh

@@ -1,0 +1,10 @@
+{
+  "origin": "https://your-staging-worker.example",
+  "instance": "issuer-staging",
+  "expectedService": "askmi-live-api",
+  "publicKey": {
+    "kid": "replace-with-approved-key-id",
+    "x": "replace-with-approved-public-x",
+    "y": "replace-with-approved-public-y"
+  }
+}
