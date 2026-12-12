@@ -1,0 +1,21 @@
+{
+  "name": "@askmi/live-api-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit && eslint --config ../../eslint.config.js src scripts",
+    "test": "node scripts/bundle.mjs && node --test src/bundle-smoke.test.mjs src/cross-verify.test.mjs"
+  },
+  "dependencies": {
+    "@askmi/connect": "workspace:*",
+    "@askmi/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@askmi/oid4vp": "workspace:*",
+    "@askmi/shared-crypto": "workspace:*",
+    "esbuild": "0.28.1"
+  }
+}
