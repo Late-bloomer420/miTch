@@ -27,6 +27,7 @@ const require = createRequire(import.meta.url);
 const esbuild = require(path.join(pnpmDir, esbuildDir, 'node_modules', 'esbuild'));
 
 const outFile = path.join(appRoot, 'dist', 'worker.js');
+const testOutFile = path.join(appRoot, 'dist', 'test-exports.js');
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
 const slimOid4vpPlugin = {
@@ -45,8 +46,7 @@ const slimOid4vpPlugin = {
   },
 };
 
-await esbuild.build({
-  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+const sharedBuildOptions = {
   bundle: true,
   format: 'esm',
   platform: 'browser',
@@ -65,13 +65,24 @@ await esbuild.build({
       'index.ts'
     ),
   },
-  outfile: outFile,
   minify: true,
   sourcemap: false,
   external: ['cloudflare:*', 'node:*'],
   define: {
     'process.env.NODE_ENV': '"production"',
   },
+};
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+  outfile: outFile,
+});
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'test-exports.ts')],
+  outfile: testOutFile,
 });
 
 const bytes = fs.statSync(outFile).size;

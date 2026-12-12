@@ -1,101 +1,176 @@
 import { createSdDisclosures, signEs256Jwt } from './webcrypto-sdjwt';
-import type { KVLike } from './kv-store';
 
-export const ACTIVE_ISSUER_KID = 'key-1';
-const ISSUER_KEY_KV_ID = `issuer:ecdsa-p256:${ACTIVE_ISSUER_KID}`;
+export const ACTIVE_ISSUER_KID = 'key-2026-12';
 const REVOKED_STATUS_INDEX = 42;
 export const AGE_VCT = 'https://askmi.demo/vct/age-credential';
 
 export type DemoCredentialProfile = 'adult' | 'minor' | 'revoked';
 export type StatusIndexCheck = 'valid' | 'revoked' | 'invalid_status_reference';
 
-interface StoredIssuerKeys {
-  privateJwk: JsonWebKey;
-  publicJwk: JsonWebKey;
-}
-
 export interface LoadedIssuerKeys {
   privateKey: CryptoKey;
   publicKey: CryptoKey;
-  publicJwk: JsonWebKey;
+  publicJwk: {
+    kty: 'EC';
+    crv: 'P-256';
+    x: string;
+    y: string;
+  };
 }
 
-export async function getOrCreateIssuerKeys(kv: KVLike): Promise<LoadedIssuerKeys> {
-  const existing = await kv.get(ISSUER_KEY_KV_ID);
-  let stored: StoredIssuerKeys;
+export type LoadIssuerKeysResult =
+  | { ok: true; keys: LoadedIssuerKeys }
+  | { ok: false; code: 'issuer_key_unavailable' };
 
-  if (existing) {
-    stored = JSON.parse(existing) as StoredIssuerKeys;
-  } else {
-    const generated = (await crypto.subtle.generateKey(
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      true,
-      ['sign', 'verify']
-    )) as CryptoKeyPair;
-    const privateJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
-    const publicJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
-    stored = { privateJwk, publicJwk };
-    await kv.put(ISSUER_KEY_KV_ID, JSON.stringify(stored));
+export function hasIssuerSecretConfigured(rawSecret: string | undefined): boolean {
+  return typeof rawSecret === 'string' && rawSecret.trim().length > 0;
+}
+
+/**
+ * Loads the ECDSA P-256 issuer signing key strictly from the Worker secret (`ISSUER_PRIVATE_JWK`)
+ * and derives the sanitized public JWK (never exposing `d`). Fails closed on missing/invalid input.
+ */
+export async function loadIssuerKeysFromSecret(
+  rawSecret: string | undefined
+): Promise<LoadIssuerKeysResult> {
+  if (!hasIssuerSecretConfigured(rawSecret)) {
+    return { ok: false, code: 'issuer_key_unavailable' };
   }
 
-  const privateKey = await crypto.subtle.importKey(
-    'jwk',
-    stored.privateJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['sign']
-  );
-  const publicKey = await crypto.subtle.importKey(
-    'jwk',
-    stored.publicJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    true,
-    ['verify']
-  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawSecret!);
+  } catch {
+    return { ok: false, code: 'issuer_key_unavailable' };
+  }
 
-  return { privateKey, publicKey, publicJwk: stored.publicJwk };
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, code: 'issuer_key_unavailable' };
+  }
+
+  const candidate = parsed as Record<string, unknown>;
+  if (
+    candidate.kty !== 'EC' ||
+    candidate.crv !== 'P-256' ||
+    typeof candidate.x !== 'string' ||
+    !candidate.x ||
+    typeof candidate.y !== 'string' ||
+    !candidate.y ||
+    typeof candidate.d !== 'string' ||
+    !candidate.d
+  ) {
+    return { ok: false, code: 'issuer_key_unavailable' };
+  }
+
+  const sanitizedPrivateJwk: JsonWebKey = {
+    kty: 'EC',
+    crv: 'P-256',
+    x: candidate.x,
+    y: candidate.y,
+    d: candidate.d,
+  };
+  const derivedPublicJwk: { kty: 'EC'; crv: 'P-256'; x: string; y: string } = {
+    kty: 'EC',
+    crv: 'P-256',
+    x: candidate.x,
+    y: candidate.y,
+  };
+
+  try {
+    const privateKey = await crypto.subtle.importKey(
+      'jwk',
+      sanitizedPrivateJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign']
+    );
+    const publicKey = await crypto.subtle.importKey(
+      'jwk',
+      derivedPublicJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['verify']
+    );
+    const verifiedPub = await crypto.subtle.exportKey('jwk', publicKey);
+    if (
+      verifiedPub.kty !== 'EC' ||
+      verifiedPub.crv !== 'P-256' ||
+      typeof verifiedPub.x !== 'string' ||
+      typeof verifiedPub.y !== 'string'
+    ) {
+      return { ok: false, code: 'issuer_key_unavailable' };
+    }
+    return {
+      ok: true,
+      keys: {
+        privateKey,
+        publicKey,
+        publicJwk: {
+          kty: 'EC',
+          crv: 'P-256',
+          x: verifiedPub.x,
+          y: verifiedPub.y,
+        },
+      },
+    };
+  } catch {
+    return { ok: false, code: 'issuer_key_unavailable' };
+  }
 }
 
 export async function buildJwksResponse(
-  kv: KVLike
-): Promise<{ keys: Array<Record<string, unknown>> }> {
-  const { publicJwk } = await getOrCreateIssuerKeys(kv);
+  rawSecret: string | undefined
+): Promise<
+  | { ok: true; body: { keys: Array<Record<string, unknown>> } }
+  | { ok: false; code: 'issuer_key_unavailable' }
+> {
+  const loaded = await loadIssuerKeysFromSecret(rawSecret);
+  if (!loaded.ok) return loaded;
   return {
-    keys: [
-      {
-        ...publicJwk,
-        kid: ACTIVE_ISSUER_KID,
-        use: 'sig',
-        alg: 'ES256',
-      },
-    ],
+    ok: true,
+    body: {
+      keys: [
+        {
+          ...loaded.keys.publicJwk,
+          kid: ACTIVE_ISSUER_KID,
+          use: 'sig',
+          alg: 'ES256',
+        },
+      ],
+    },
   };
 }
 
 export async function buildDidDocument(
   issuerDid: string,
-  kv: KVLike
-): Promise<Record<string, unknown>> {
-  const { publicJwk } = await getOrCreateIssuerKeys(kv);
+  rawSecret: string | undefined
+): Promise<
+  { ok: true; body: Record<string, unknown> } | { ok: false; code: 'issuer_key_unavailable' }
+> {
+  const loaded = await loadIssuerKeysFromSecret(rawSecret);
+  if (!loaded.ok) return loaded;
   const keyId = `${issuerDid}#${ACTIVE_ISSUER_KID}`;
   return {
-    '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/suites/jws-2020/v1'],
-    id: issuerDid,
-    verificationMethod: [
-      {
-        id: keyId,
-        type: 'JsonWebKey2020',
-        controller: issuerDid,
-        publicKeyJwk: {
-          ...publicJwk,
-          kid: ACTIVE_ISSUER_KID,
-          use: 'sig',
-          alg: 'ES256',
+    ok: true,
+    body: {
+      '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/suites/jws-2020/v1'],
+      id: issuerDid,
+      verificationMethod: [
+        {
+          id: keyId,
+          type: 'JsonWebKey2020',
+          controller: issuerDid,
+          publicKeyJwk: {
+            ...loaded.keys.publicJwk,
+            kid: ACTIVE_ISSUER_KID,
+            use: 'sig',
+            alg: 'ES256',
+          },
         },
-      },
-    ],
-    assertionMethod: [keyId],
-    authentication: [keyId],
+      ],
+      assertionMethod: [keyId],
+      authentication: [keyId],
+    },
   };
 }
 
@@ -148,41 +223,52 @@ function claimsForProfile(profile: DemoCredentialProfile): {
 }
 
 export async function issueDemoSdJwtCredential(opts: {
-  kv: KVLike;
+  rawSecret: string | undefined;
   baseUrl: string;
   issuerDid: string;
   holderJwk: JsonWebKey;
   profile: DemoCredentialProfile;
-}): Promise<{
-  format: 'vc+sd-jwt';
-  credential: string;
-  c_nonce: string;
-  c_nonce_expires_in: number;
-  profile: DemoCredentialProfile;
-  issuerDid: string;
-}> {
-  const { kv, baseUrl, issuerDid, holderJwk, profile } = opts;
-  const { privateKey } = await getOrCreateIssuerKeys(kv);
+}): Promise<
+  | {
+      ok: true;
+      body: {
+        format: 'vc+sd-jwt';
+        credential: string;
+        c_nonce: string;
+        c_nonce_expires_in: number;
+        profile: DemoCredentialProfile;
+        issuerDid: string;
+      };
+    }
+  | { ok: false; code: 'issuer_key_unavailable' | 'invalid_holder_jwk' }
+> {
+  const { rawSecret, baseUrl, issuerDid, holderJwk, profile } = opts;
+  const loaded = await loadIssuerKeysFromSecret(rawSecret);
+  if (!loaded.ok) return loaded;
 
-  // Validate holder JWK cryptographically via WebCrypto before binding into cnf
-  const holderPub = await crypto.subtle.importKey(
-    'jwk',
-    holderJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    true,
-    ['verify']
-  );
-  const exportedHolderJwk = await crypto.subtle.exportKey('jwk', holderPub);
-  const cnfJwk: JsonWebKey = {
-    kty: exportedHolderJwk.kty,
-    crv: exportedHolderJwk.crv,
-    x: exportedHolderJwk.x,
-    y: exportedHolderJwk.y,
-    alg: 'ES256',
-  };
+  let cnfJwk: JsonWebKey;
+  try {
+    // Validate holder JWK cryptographically via WebCrypto before binding into cnf
+    const holderPub = await crypto.subtle.importKey(
+      'jwk',
+      holderJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['verify']
+    );
+    const exportedHolderJwk = await crypto.subtle.exportKey('jwk', holderPub);
+    cnfJwk = {
+      kty: exportedHolderJwk.kty,
+      crv: exportedHolderJwk.crv,
+      x: exportedHolderJwk.x,
+      y: exportedHolderJwk.y,
+      alg: 'ES256',
+    };
+  } catch {
+    return { ok: false, code: 'invalid_holder_jwk' };
+  }
 
   const claims = claimsForProfile(profile);
-
   const { _sd, disclosures } = await createSdDisclosures(claims);
   const nowSec = Math.floor(Date.now() / 1000);
   const status =
@@ -202,15 +288,18 @@ export async function issueDemoSdJwtCredential(opts: {
       ...(status ? { status } : {}),
       _sd,
     },
-    privateKey
+    loaded.keys.privateKey
   );
 
   return {
-    format: 'vc+sd-jwt',
-    credential: `${issuerJwt}~${disclosures.join('~')}~`,
-    c_nonce: crypto.randomUUID(),
-    c_nonce_expires_in: 3600,
-    profile,
-    issuerDid,
+    ok: true,
+    body: {
+      format: 'vc+sd-jwt',
+      credential: `${issuerJwt}~${disclosures.join('~')}~`,
+      c_nonce: crypto.randomUUID(),
+      c_nonce_expires_in: 3600,
+      profile,
+      issuerDid,
+    },
   };
 }
