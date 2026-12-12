@@ -12,6 +12,7 @@ What changed on `master`, one line per merged pull request, newest first.
 ## 2026-12
 
 - feat(wallet-pwa): show what a verifier asked for and does not get on the consent screen ([#376](https://github.com/Late-bloomer420/miTch/pull/376))
+- feat(oid4vp-verifier,audit-log): typed assurance level, test-only nonce skip, escrow upload status ([#350](https://github.com/Late-bloomer420/miTch/pull/350)) — evidence: [`SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md`](docs/qa/SDK_ASSURANCE_ESCROW_STATUS_2026-12-04.md)
 - docs: documentation index by kind — tutorials, how-to guides, reference, explanation, project records — with known overlaps (#363) ([#368](https://github.com/Late-bloomer420/miTch/pull/368))
 - docs: READMEs for the 24 packages and apps without one, plus a package index in `docs/reference/` (#363) ([#366](https://github.com/Late-bloomer420/miTch/pull/366))
 - docs(agents): reuse-before-you-build rule pointing at the capability catalog; correct package count and oid4vci/oid4vp-verifier descriptions in CLAUDE.md and AGENTS.md (#363) ([#367](https://github.com/Late-bloomer420/miTch/pull/367))

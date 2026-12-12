@@ -1,0 +1,68 @@
+/* global console */
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const appRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(appRoot, '..', '..');
+
+// Locate installed esbuild inside the pnpm workspace store without adding extra dependencies.
+const pnpmDir = path.join(repoRoot, 'node_modules', '.pnpm');
+const esbuildDir = fs
+  .readdirSync(pnpmDir)
+  .filter((name) => name.startsWith('esbuild@'))
+  .sort()
+  .pop();
+
+if (!esbuildDir) {
+  throw new Error('esbuild not found in node_modules/.pnpm');
+}
+
+const require = createRequire(import.meta.url);
+const esbuild = require(path.join(pnpmDir, esbuildDir, 'node_modules', 'esbuild'));
+
+const outFile = path.join(appRoot, 'dist', 'worker.js');
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+
+const slimOid4vpPlugin = {
+  name: 'slim-oid4vp-for-worker',
+  setup(build) {
+    // worker.ts always supplies our pure-WebCrypto presentationValidator directly,
+    // so the default @askmi/oid4vp fallback inside createAskMIConnect is unused dead code.
+    build.onResolve({ filter: /^@askmi\/oid4vp$/ }, () => ({
+      path: 'slim-oid4vp',
+      namespace: 'slim',
+    }));
+    build.onLoad({ filter: /.*/, namespace: 'slim' }, () => ({
+      contents: `export async function validateSDJWTPresentation() { throw new Error('worker requires injected validator'); }`,
+      loader: 'js',
+    }));
+  },
+};
+
+await esbuild.build({
+  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  conditions: ['worker', 'browser', 'import', 'default'],
+  mainFields: ['browser', 'module', 'main'],
+  plugins: [slimOid4vpPlugin],
+  alias: {
+    '@askmi/connect': path.join(repoRoot, 'src', 'packages', 'connect', 'src', 'index.ts'),
+    '@askmi/shared-types': path.join(repoRoot, 'src', 'packages', 'shared-types', 'src', 'index.ts'),
+  },
+  outfile: outFile,
+  minify: true,
+  sourcemap: false,
+  external: ['cloudflare:*', 'node:*'],
+  define: {
+    'process.env.NODE_ENV': '"production"',
+  },
+});
+
+const bytes = fs.statSync(outFile).size;
+console.log(`Bundled Cloudflare Worker -> ${outFile} (${(bytes / 1024).toFixed(1)} KB)`);

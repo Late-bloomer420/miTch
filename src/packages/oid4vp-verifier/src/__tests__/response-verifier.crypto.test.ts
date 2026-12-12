@@ -107,6 +107,8 @@ describe('verifyAuthorizationResponse — crypto verification', () => {
 
         expect(result.valid).toBe(true);
         expect(result.signaturesVerified).toBe(true);
+        expect(result.nonceReplayChecked).toBe(false);
+        expect(result.assurance).toBe('none');
         expect(result.errors).toHaveLength(0);
     });
 
