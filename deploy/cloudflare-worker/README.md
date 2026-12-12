@@ -3,7 +3,7 @@
 Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifier running on Cloudflare Workers (`https://askmi-live-api.askmi.workers.dev`).
 
 ## Endpoints
-- `GET /health` — live edge status & DID metadata (zero PII)
+- `GET /health` — live edge status, DID metadata & Cloudflare `CF_VERSION_METADATA` deployment version/tag (zero PII)
 - `GET /.well-known/jwks.json` — persistent ECDSA P-256 public JWK (`kid: key-1`, `alg: ES256`)
 - `GET /.well-known/did.json` — W3C DID document (`did:web:askmi-live-api.askmi.workers.dev`)
 - `GET /status-list/1` — StatusList2021 revocation list (index `42` revoked for testing)

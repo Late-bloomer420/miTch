@@ -1,4 +1,4 @@
-/* global atob, btoa, crypto, Request, TextEncoder */
+/* global atob, btoa, console, crypto, Request, TextEncoder */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import workerDefault, { handleWorkerRequest } from '../dist/worker.js';
@@ -230,4 +230,84 @@ test('nonce-verified user decline -> CANCELLED', async () => {
   const body = await cancelRes.json();
   assert.equal(body.outcome, 'CANCELLED');
   assert.equal(body.error.code, 'USER_CANCELLED');
+});
+
+test('positive-list logging redacts session IDs on cors_denied and raw error messages on unhandled errors', async () => {
+  const env = makeEnv();
+  const capturedLogs = [];
+  const capturedErrors = [];
+  const origLog = console.log;
+  const origError = console.error;
+  console.log = (...args) => capturedLogs.push(args.join(' '));
+  console.error = (...args) => capturedErrors.push(args.join(' '));
+  try {
+    const corsSessionRes = await workerDefault.fetch(
+      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_secret-leak-123/presentation`, {
+        method: 'POST',
+        headers: { Origin: 'https://evil.example' },
+      }),
+      env
+    );
+    assert.equal(corsSessionRes.status, 403);
+
+    const corsUnknownRes = await workerDefault.fetch(
+      new Request(`${BASE}/secret-token-xyz/private`, {
+        method: 'GET',
+        headers: { Origin: 'https://evil.example' },
+      }),
+      env
+    );
+    assert.equal(corsUnknownRes.status, 403);
+
+    const brokenEnv = {
+      ...env,
+      SESSIONS: {
+        async get() {
+          throw new Error('sensitive-session-999-token-in-message');
+        },
+        async put() {},
+        async delete() {},
+      },
+    };
+    const errRes = await workerDefault.fetch(new Request(`${BASE}/health`), brokenEnv);
+    assert.equal(errRes.status, 500);
+  } finally {
+    console.log = origLog;
+    console.error = origError;
+  }
+
+  const parsedLogs = capturedLogs.map((line) => JSON.parse(line));
+  assert.equal(parsedLogs[0].event, 'cors_denied');
+  assert.equal(parsedLogs[0].path, '/askmi/connect/sessions/:id/presentation');
+  assert.equal(parsedLogs[1].event, 'cors_denied');
+  assert.equal(parsedLogs[1].path, '<unmatched>');
+  assert.ok(!capturedLogs.join('\n').includes('secret-leak-123'));
+  assert.ok(!capturedLogs.join('\n').includes('secret-token-xyz'));
+
+  assert.equal(capturedErrors.length, 1);
+  const parsedErr = JSON.parse(capturedErrors[0]);
+  assert.equal(parsedErr.event, 'unhandled_worker_error');
+  assert.equal(parsedErr.route, '/health');
+  assert.equal(parsedErr.errorClass, 'INTERNAL_ERROR');
+  assert.equal(parsedErr.error, undefined);
+  assert.ok(!capturedErrors[0].includes('sensitive-session-999-token-in-message'));
+});
+
+test('/health exposes CF_VERSION_METADATA deployment fields when bound', async () => {
+  const env = {
+    ...makeEnv(),
+    CF_VERSION_METADATA: {
+      id: 'ver-test-uuid-123',
+      tag: 'test-commit-sha',
+      timestamp: '2026-12-12T00:00:00Z',
+    },
+  };
+  const res = await workerDefault.fetch(new Request(`${BASE}/health`), env);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.deployment, {
+    versionId: 'ver-test-uuid-123',
+    tag: 'test-commit-sha',
+    timestamp: '2026-12-12T00:00:00Z',
+  });
 });

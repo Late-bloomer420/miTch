@@ -25,5 +25,8 @@
       "binding": "SESSIONS",
       "id": "ebda78f060064f34a46e76b5cdac4464"
     }
-  ]
+  ],
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  }
 }

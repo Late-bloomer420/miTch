@@ -20,11 +20,18 @@ import {
   type WorkerOutcome,
 } from './kv-store';
 
+export interface WorkerVersionMetadata {
+  id?: string;
+  tag?: string;
+  timestamp?: string;
+}
+
 export interface WorkerEnv {
   SESSIONS: KVLike;
   PUBLIC_BASE_URL?: string;
   WALLET_BASE_URL?: string;
   CORS_ALLOWED_ORIGINS?: string;
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 }
 
 const DEFAULT_PUBLIC_BASE_URL = 'https://askmi-live-api.askmi.workers.dev';
@@ -226,28 +233,111 @@ function sessionResponseBody(
   return base;
 }
 
+type WorkerRouteTemplate =
+  | '/'
+  | '/health'
+  | '/.well-known/openid-credential-issuer'
+  | '/.well-known/jwks.json'
+  | '/.well-known/did.json'
+  | '/status-list/1'
+  | '/v1/eudi-lotl.json'
+  | '/credential'
+  | '/askmi/connect/sessions'
+  | '/askmi/connect/sessions/:id'
+  | '/askmi/connect/sessions/:id/request'
+  | '/askmi/connect/sessions/:id/opened'
+  | '/askmi/connect/sessions/:id/presentation'
+  | '/askmi/connect/sessions/:id/cancel'
+  | '<unmatched>';
+
+type AllowedLogMethod = 'GET' | 'POST' | 'OPTIONS' | 'OTHER';
+
+type UnhandledErrorClass =
+  | 'SYNTAX_ERROR'
+  | 'TYPE_ERROR'
+  | 'RANGE_ERROR'
+  | 'DOM_EXCEPTION'
+  | 'INTERNAL_ERROR';
+
+const STATIC_ROUTES: ReadonlySet<WorkerRouteTemplate> = new Set([
+  '/',
+  '/health',
+  '/.well-known/openid-credential-issuer',
+  '/.well-known/jwks.json',
+  '/.well-known/did.json',
+  '/status-list/1',
+  '/v1/eudi-lotl.json',
+  '/credential',
+  '/askmi/connect/sessions',
+]);
+
+function routeTemplateFor(pathname: string): WorkerRouteTemplate {
+  if (STATIC_ROUTES.has(pathname as WorkerRouteTemplate)) {
+    return pathname as WorkerRouteTemplate;
+  }
+  const sessionMatch = /^\/askmi\/connect\/sessions\/[^/]+(?:\/(request|opened|presentation|cancel))?$/.exec(
+    pathname
+  );
+  if (sessionMatch) {
+    const sub = sessionMatch[1];
+    if (sub === 'request') return '/askmi/connect/sessions/:id/request';
+    if (sub === 'opened') return '/askmi/connect/sessions/:id/opened';
+    if (sub === 'presentation') return '/askmi/connect/sessions/:id/presentation';
+    if (sub === 'cancel') return '/askmi/connect/sessions/:id/cancel';
+    return '/askmi/connect/sessions/:id';
+  }
+  return '<unmatched>';
+}
+
+function logMethodFor(method: string): AllowedLogMethod {
+  if (method === 'GET' || method === 'POST' || method === 'OPTIONS') return method;
+  return 'OTHER';
+}
+
+function safeRouteFromRequestUrl(requestUrl: string): WorkerRouteTemplate {
+  try {
+    return routeTemplateFor(new URL(requestUrl).pathname);
+  } catch {
+    return '<unmatched>';
+  }
+}
+
+function classifyUnhandledError(err: unknown): UnhandledErrorClass {
+  if (err instanceof SyntaxError) return 'SYNTAX_ERROR';
+  if (err instanceof TypeError) return 'TYPE_ERROR';
+  if (err instanceof RangeError) return 'RANGE_ERROR';
+  if (typeof DOMException !== 'undefined' && err instanceof DOMException) return 'DOM_EXCEPTION';
+  return 'INTERNAL_ERROR';
+}
+
 function logEvent(fields: {
   event: string;
-  method: string;
-  path: string;
+  method: AllowedLogMethod;
+  path: WorkerRouteTemplate;
   status: number;
   outcome?: string;
   errorCode?: string;
 }): void {
-  // VeriCred Audit §4 positive-list structured JSON logging — zero PII / tokens.
+  // VeriCred Audit §4 positive-list structured JSON logging — route templates & fixed codes only.
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
 }
 
 export async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  const routeTemplate = routeTemplateFor(path);
   const origin = request.headers.get('Origin');
   const allowedOrigins = allowedOriginsSet(env);
   const corsHeaders = corsHeadersFor(origin, allowedOrigins);
 
   // Fail-closed CORS check for cross-origin browser requests
   if (origin && !allowedOrigins.has(origin)) {
-    logEvent({ event: 'cors_denied', method: request.method, path, status: 403 });
+    logEvent({
+      event: 'cors_denied',
+      method: logMethodFor(request.method),
+      path: routeTemplate,
+      status: 403,
+    });
     return jsonResponse(
       { ok: false, error: 'CORS_ORIGIN_DENIED' },
       403,
@@ -276,6 +366,11 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         'Real ECDSA P-256 SD-JWT + Key-Binding JWT verification on Cloudflare Edge using a demo mock issuer (not a national eID).',
       issuerDid,
       verifierDid,
+      deployment: {
+        versionId: env.CF_VERSION_METADATA?.id ?? null,
+        tag: env.CF_VERSION_METADATA?.tag || null,
+        timestamp: env.CF_VERSION_METADATA?.timestamp ?? null,
+      },
       endpoints: {
         jwks: `${baseUrl}/.well-known/jwks.json`,
         didDocument: `${baseUrl}/.well-known/did.json`,
@@ -360,7 +455,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     const proof = parsed.data.proof as { jwk?: JsonWebKey } | undefined;
     const holderJwk = proof?.jwk;
     if (!holderJwk || holderJwk.kty !== 'EC' || holderJwk.crv !== 'P-256' || !holderJwk.x || !holderJwk.y) {
-      logEvent({ event: 'issue_rejected', method: 'POST', path, status: 400, errorCode: 'holder_proof_required' });
+      logEvent({ event: 'issue_rejected', method: 'POST', path: '/credential', status: 400, errorCode: 'holder_proof_required' });
       return jsonResponse(
         { error: 'holder_proof_required', message: 'A valid ECDSA P-256 public JWK in proof.jwk is required.' },
         400,
@@ -383,10 +478,10 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         profile,
         dateOfBirth,
       });
-      logEvent({ event: 'credential_issued', method: 'POST', path, status: 200, outcome: profile });
+      logEvent({ event: 'credential_issued', method: 'POST', path: '/credential', status: 200, outcome: profile });
       return jsonResponse(issued, 200, corsHeaders, { 'Cache-Control': 'no-store' });
     } catch {
-      logEvent({ event: 'issue_failed', method: 'POST', path, status: 400, errorCode: 'invalid_holder_jwk' });
+      logEvent({ event: 'issue_failed', method: 'POST', path: '/credential', status: 400, errorCode: 'invalid_holder_jwk' });
       return jsonResponse(
         { error: 'invalid_holder_jwk', message: 'Could not bind credential to supplied holder JWK.' },
         400,
@@ -437,7 +532,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         ...(returnUrl !== undefined ? { returnUrl } : {}),
       });
       if (!result.ok) {
-        logEvent({ event: 'connect_create_rejected', method: 'POST', path, status: 400, errorCode: 'UNKNOWN_POLICY' });
+        logEvent({ event: 'connect_create_rejected', method: 'POST', path: '/askmi/connect/sessions', status: 400, errorCode: 'UNKNOWN_POLICY' });
         return jsonResponse(
           { error: { code: 'UNKNOWN_POLICY', message: 'policyId is not registered.' } },
           400,
@@ -445,7 +540,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           noStore
         );
       }
-      logEvent({ event: 'connect_session_created', method: 'POST', path, status: 201 });
+      logEvent({ event: 'connect_session_created', method: 'POST', path: '/askmi/connect/sessions', status: 201 });
       return jsonResponse(
         { ...sessionResponseBody(result.session), handoff: result.handoff },
         201,
@@ -616,7 +711,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     }
   }
 
-  return jsonResponse({ error: 'NOT_FOUND', path }, 404, corsHeaders);
+  return jsonResponse({ error: 'NOT_FOUND' }, 404, corsHeaders);
 }
 
 export default {
@@ -628,7 +723,8 @@ export default {
         JSON.stringify({
           ts: new Date().toISOString(),
           event: 'unhandled_worker_error',
-          error: err instanceof Error ? err.message : 'unknown',
+          route: safeRouteFromRequestUrl(request.url),
+          errorClass: classifyUnhandledError(err),
         })
       );
       return new Response(
