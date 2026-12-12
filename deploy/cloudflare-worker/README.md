@@ -39,7 +39,7 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 
 - `WALLET_BASE_URL` points to the dedicated hosted Wallet origin (`https://askmi-wallet.pages.dev/` by default in `wrangler.jsonc`). Its HTTPS origin is added automatically to the Worker's CORS allowlist alongside `https://late-bloomer420.github.io` and `https://askmi-live-api.askmi.workers.dev`.
 - **No `localhost` in production defaults (S9):** `localhost` and `127.0.0.1` origins are rejected by default in production (`403 CORS_ORIGIN_DENIED`). For local development, pass comma-separated origins via `CORS_ALLOWED_ORIGINS`.
-- **User impact of the wallet origin split:** Existing IndexedDB credentials/keys and WebAuthn passkeys from `late-bloomer420.github.io` do not carry over to the dedicated wallet origin; `/miTch/wallet/` remains reachable until the separate kill-switch PR lands.
+- **User impact of the wallet origin split:** Existing IndexedDB credentials/keys and WebAuthn passkeys from `late-bloomer420.github.io` do not carry over to the dedicated wallet origin; `/miTch/wallet/` remains reachable until the separate notice/redirect PR lands.
 
 ## Rate Limiting
 
