@@ -94,14 +94,14 @@
       font-family: var(--font-display);
     }
 
-    .vericred-4state-bar {
+    .verifier-state-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       margin: 0.75rem 0;
     }
 
-    .vericred-4state-btn {
+    .verifier-state-btn {
       font-size: 0.75rem;
       font-weight: 600;
       padding: 6px 10px;
@@ -113,11 +113,11 @@
       transition: all 150ms ease;
     }
 
-    .vericred-4state-btn:hover {
+    .verifier-state-btn:hover {
       border-color: var(--accent);
     }
 
-    .vericred-4state-box {
+    .verifier-state-box {
       border-radius: 10px;
       padding: 12px 14px;
       margin-top: 8px;
@@ -444,12 +444,6 @@
       transform: translateY(0);
     }
 
-    /* ── Confetti Animation ── */
-    @keyframes confettiFall {
-      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
-      80% { opacity: 0.8; }
-      100% { transform: translateY(220px) rotate(420deg); opacity: 0; }
-    }
 
     /* ── Button State Animations ── */
     @keyframes btnShake {
@@ -2028,7 +2022,7 @@
       </p>
 
       <div class="live-edge-actions">
-        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Start Cross-Device QR Check (Real Wallet PWA)</button>
+        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Start Cross-Device QR Check (hosted wallet PWA)</button>
         <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 Open Hosted Wallet PWA ↗</a>
       </div>
 
@@ -2817,14 +2811,14 @@
         <div class="placeholder" id="verifier-ph"><span class="emoji">🏪</span>Waiting for presentation...</div>
         <div id="verifier-result"></div>
         <div style="margin-top:1rem;padding-top:0.8rem;border-top:1px solid var(--border)">
-          <div class="dim" style="font-size:0.75rem;font-weight:600">Inspect all 4 VeriCred verifier states (Audit §4):</div>
-          <div class="vericred-4state-bar">
-            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('confirmed')">✅ Bestätigt (18+)</button>
-            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('not_eligible')">⛔ Nicht erfüllt (&lt;18)</button>
-            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('unverifiable')">⚠️ Nicht prüfbar</button>
-            <button type="button" class="vericred-4state-btn" onclick="previewVerifierState('cancelled')">✕ Abgebrochen</button>
+          <div class="dim" style="font-size:0.75rem;font-weight:600">Preview the four verifier outcomes:</div>
+          <div class="verifier-state-bar">
+            <button type="button" class="verifier-state-btn" onclick="previewVerifierState('confirmed')">✅ Confirmed (18+)</button>
+            <button type="button" class="verifier-state-btn" onclick="previewVerifierState('not_eligible')">⛔ Not met (&lt;18)</button>
+            <button type="button" class="verifier-state-btn" onclick="previewVerifierState('unverifiable')">⚠️ Unverifiable</button>
+            <button type="button" class="verifier-state-btn" onclick="previewVerifierState('cancelled')">✕ Cancelled</button>
           </div>
-          <div id="vericred-state-preview"></div>
+          <div id="verifier-state-preview"></div>
         </div>
       </div>
     </div>
@@ -2931,7 +2925,7 @@
 
       <div style="background:var(--surface2);border-left:4px solid var(--accent);padding:1.5rem;border-radius:0 8px 8px 0;margin-bottom:3rem;font-size:1.1rem;font-style:italic;text-align:left">
         "The cheapest data to protect is the data you never store."<br>
-        <span class="dim" style="font-size:0.85rem;font-style:normal;margin-top:0.5rem;display:inline-block">— Zero Data Architecture Principle</span>
+        <span class="dim" style="font-size:0.85rem;font-style:normal;margin-top:0.5rem;display:inline-block">— design principle</span>
       </div>
 
       <!-- 1. TCO Calculator -->
@@ -4094,10 +4088,10 @@
           status = '⚠️ No platform authenticator detected on this device';
           mode = 'simulation';
         } else if (!registered) {
-          status = '🔑 Real local device authorization available — register a passkey first';
+          status = '🔑 Local device authorization (passkey) available — register a passkey first';
           mode = 'register';
         } else {
-          status = '🔐 Real local device authorization available — passkey ready';
+          status = '🔐 Local device authorization (passkey) available — passkey ready';
           mode = 'real';
         }
         return { secure, available, platform, registered, status, mode, fingerprint: pk?.fingerprint || null };
@@ -4627,8 +4621,6 @@
       // Green flash on verifier panel
       const vp = document.getElementById('p-verifier');
       if (vp) { vp.classList.add('btn-flash-allow'); setTimeout(() => vp.classList.remove('btn-flash-allow'), 900); }
-      // Confetti burst
-      launchConfetti();
 
       STATE.consents.push({
         verifier: STATE.verifierName,
@@ -4918,22 +4910,6 @@
 
     function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-    // ─── Confetti Launcher ───────────────────────────────────────────
-    function launchConfetti() {
-      const colors = ['#22c55e', '#6366f1', '#eab308', '#ef4444', '#a78bfa', '#3b82f6'];
-      const container = document.body;
-      for (let i = 0; i < 40; i++) {
-        const el = document.createElement('div');
-        const size = 6 + Math.random() * 8;
-        const color = colors[Math.floor(Math.random() * colors.length)];
-        const leftPct = 15 + Math.random() * 70;
-        const d = Math.random() * 400;
-        const dur = 600 + Math.random() * 800;
-        el.style.cssText = `position:fixed;left:${leftPct}%;top:30%;width:${size}px;height:${size}px;background:${color};border-radius:${Math.random()>0.5?'50%':'2px'};pointer-events:none;z-index:9999;opacity:1;animation:confettiFall ${dur}ms ease-in ${d}ms both;`;
-        container.appendChild(el);
-        setTimeout(() => el.remove(), d + dur + 50);
-      }
-    }
 
     // ─── UI Enhancements (non-breaking additions) ───────────────────
 
@@ -5093,37 +5069,37 @@
     });
 
     function previewVerifierState(stateKey) {
-      const box = document.getElementById('vericred-state-preview');
+      const box = document.getElementById('verifier-state-preview');
       if (!box) return;
       const states = {
         confirmed: {
           bg: 'var(--green-dim)',
           border: 'var(--green)',
-          title: '✅ Bestätigt — Altersgrenze bestätigt (18+)',
-          desc: 'Valid, bound proof verified (`true`). Only this state allows automatic release.'
+          title: '✅ Confirmed — age threshold met (18+)',
+          desc: 'Signature and holder binding verified, age threshold met. Only this state allows automatic release.'
         },
         not_eligible: {
           bg: 'var(--red-dim)',
           border: 'var(--red)',
-          title: '⛔ Nicht erfüllt — Altersgrenze nicht erfüllt (<18)',
-          desc: 'Same valid verification path, but signed eligibility is `false`. Release denied — distinct from technical errors.'
+          title: '⛔ Not met — age threshold not met (<18)',
+          desc: 'Same valid verification path, but the disclosed age is below the threshold. Release denied — distinct from technical errors.'
         },
         unverifiable: {
           bg: 'var(--yellow-dim)',
           border: 'var(--yellow)',
-          title: '⚠️ Nicht prüfbar — Nachweis konnte nicht geprüft werden',
+          title: '⚠️ Unverifiable — the proof could not be checked',
           desc: 'Expired, revoked, untrusted issuer, or missing eligibility. Never treated as "under 18" and never auto-approved.'
         },
         cancelled: {
           bg: 'var(--surface2)',
           border: 'var(--border)',
-          title: '✕ Abgebrochen — Vorgang abgebrochen',
+          title: '✕ Cancelled — the flow was cancelled',
           desc: 'User did not release a proof; no age verdict is recorded.'
         }
       };
       const s = states[stateKey];
       if (!s) return;
-      box.innerHTML = `<div class="vericred-4state-box fi" style="background:${s.bg};border-color:${s.border}"><strong>${s.title}</strong><div style="margin-top:4px;color:var(--text-dim)">${s.desc}</div></div>`;
+      box.innerHTML = `<div class="verifier-state-box fi" style="background:${s.bg};border-color:${s.border}"><strong>${s.title}</strong><div style="margin-top:4px;color:var(--text-dim)">${s.desc}</div></div>`;
     }
 
     function handleEscalationAction(kind) {
@@ -5256,7 +5232,6 @@
         '✗ ip_address:     [not in payload; network visibility separate]';
       btn.textContent = 'Proof generated ✓';
       btn.style.cssText += ';border:1px solid var(--green);color:var(--green)';
-      launchConfetti();
       await delay(700);
       addReviewEntry('ExampleAds GmbH — Verification', 'clean', ['✓ Age ≥ 18', '✓ Region: EU', '✗ Name blocked', '✗ ID blocked']);
       ucNext(id);
@@ -5284,7 +5259,6 @@
         '✗ study_program:     [not shared]';
       btn.textContent = 'Credential issued ✓';
       btn.style.cssText += ';border:1px solid var(--green);color:var(--green)';
-      launchConfetti();
       await delay(700);
       addReviewEntry('IVB Innsbruck — Student Status', 'clean', ['✓ Student status confirmed', '✓ Expiry: ' + d.toLocaleDateString('en-GB'), '✗ University name omitted; issuer identity may remain visible']);
       ucNext('student');
@@ -5318,7 +5292,6 @@
         '✓ cleanup_target:    simulated_session_end (not measured)';
       btn.textContent = 'Release granted ✓';
       btn.style.cssText += ';border:1px solid var(--green);color:var(--green)';
-      launchConfetti();
       await delay(700);
       addReviewEntry('UKH Innsbruck — Hospital Admission', 'clean', ['✓ Allergies shared', '✓ Blood group shared', '✓ Insurance shared', '✗ History blocked']);
       ucNext('hospital');
@@ -5356,7 +5329,6 @@
         '✗ device_id:         [OMITTED in illustration — fingerprint]';
       btn.textContent = 'Login proof generated ✓';
       btn.style.cssText += ';border:1px solid var(--green);color:var(--green)';
-      launchConfetti();
       await delay(700);
       addReviewEntry('FlirtRadar™ — Login', 'warn', ['✓ Age verified', '✓ Identity: local pseudonym', '⚠ Illustrated target: location history withheld']);
       ucNext('social');
@@ -5560,7 +5532,7 @@
     initEnterpriseReveal();
 
 
-    // ─── Live Cloudflare Edge Cryptographic Proof (Real WebCrypto ES256) ───
+    // ─── Live Cloudflare Edge Cryptographic Proof (WebCrypto ES256) ───
     const LIVE_API_BASE = 'https://askmi-live-api.askmi.workers.dev';
 
     function liveB64UrlBytes(bytes) {
@@ -5663,7 +5635,7 @@
       el.replaceChildren(frag);
     }
 
-    // ─── Cross-Device Real Wallet QR Session (Cloudflare Edge + /wallet/) ───
+    // ─── Cross-Device Wallet QR Session (Cloudflare Edge + /wallet/) ───
     let liveQrPollTimer = null;
 
     function stopLiveQrPolling() {
@@ -5686,7 +5658,7 @@
       qr.make();
       const img = document.createElement('img');
       img.src = qr.createDataURL(6, 0);
-      img.alt = 'Real OID4VP Connect QR Code';
+      img.alt = 'OID4VP Connect QR code';
       img.style.width = '180px';
       img.style.height = '180px';
       img.style.display = 'block';
@@ -5712,7 +5684,7 @@
       renderLiveVerdict(panel, {
         bg: 'var(--surface2)',
         border: 'var(--border)',
-        title: '✕ Abgebrochen — Cross-device check cancelled locally',
+        title: '✕ Cancelled — Cross-device check cancelled locally',
         detail: 'Polling stopped. Start a new QR session anytime.',
       });
     }
@@ -5751,7 +5723,7 @@
 
         const qrBox = document.createElement('div');
         qrBox.className = 'live-qr-box';
-        qrBox.setAttribute('aria-label', 'Real OID4VP Connect QR Code');
+        qrBox.setAttribute('aria-label', 'OID4VP Connect QR code');
         qrBox.appendChild(buildQrElement(handoffUrl));
         grid.appendChild(qrBox);
 
@@ -5807,7 +5779,7 @@
         hint.style.fontSize = '0.74rem';
         hint.style.color = 'var(--text-dim)';
         hint.textContent =
-          'Real cross-device flow: scan QR on your phone → issue a real ES256 credential with your birth date → approve or decline → this page updates live from Cloudflare Edge.';
+          'Cross-device flow: scan the QR code on your phone → the wallet gets a signed test credential with a fictional age → approve or decline → this page updates from the Cloudflare Worker.';
         infoCol.appendChild(hint);
 
         grid.appendChild(infoCol);
@@ -5822,7 +5794,7 @@
               renderLiveVerdict(panel, {
                 bg: 'var(--yellow-dim)',
                 border: 'var(--yellow)',
-                title: '⚠️ Nicht prüfbar — Session expired (HTTP ' + pollRes.status + ')',
+                title: '⚠️ Unverifiable — Session expired (HTTP ' + pollRes.status + ')',
                 detail: 'Start a fresh QR session to retry.',
               });
               return;
@@ -5837,10 +5809,10 @@
               stopLiveQrPolling();
               const out = state.outcome || (state.status === 'verified' && state.result && state.result.eligible === true ? 'CONFIRMED' : 'UNVERIFIABLE');
               const map = {
-                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Real Wallet PWA' },
-                NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt — Age threshold not met (<18)' },
-                CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Abgebrochen — User declined in Wallet PWA' },
-                UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar — Proof could not be verified' },
+                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Confirmed — age threshold met (18+) via the hosted wallet PWA' },
+                NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Not met — age threshold not met (<18)' },
+                CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Cancelled — User declined in Wallet PWA' },
+                UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Unverifiable — Proof could not be verified' },
               };
               const ui = map[out] || map.UNVERIFIABLE;
               const detailParts = ['Live Cloudflare session ' + sid, 'outcome: ' + out];
@@ -5856,7 +5828,6 @@
                 title: ui.title,
                 detail: detailParts.join(' · '),
               });
-              if (out === 'CONFIRMED') launchConfetti();
             }
           } catch (_e) {
             // transient poll glitch; retry on next tick
@@ -5935,7 +5906,7 @@
           );
           const cancelBody = await cancelRes.json();
           steps.push({
-            title: '3. Signed Nonce Cancel',
+            title: '3. Cancel with session nonce',
             detail: 'User declined before proof release; verifier marked CANCELLED.',
             cls: 'warn',
           });
@@ -5943,7 +5914,7 @@
           renderLiveVerdict(verdictEl, {
             bg: 'var(--surface2)',
             border: 'var(--border)',
-            title: '✕ Abgebrochen — Vorgang abgebrochen (HTTP ' + cancelRes.status + ')',
+            title: '✕ Cancelled — the flow was cancelled (HTTP ' + cancelRes.status + ')',
             detail:
               'Live Cloudflare verdict: outcome: ' +
               String(cancelBody.outcome || 'CANCELLED') +
@@ -6020,19 +5991,19 @@
           CONFIRMED: {
             bg: 'var(--green-dim)',
             border: 'var(--green)',
-            title: '✅ Bestätigt — Altersgrenze bestätigt (18+)',
+            title: '✅ Confirmed — age threshold met (18+)',
             stepCls: 'done',
           },
           NOT_ELIGIBLE: {
             bg: 'var(--red-dim)',
             border: 'var(--red)',
-            title: '⛔ Nicht erfüllt — Altersgrenze nicht erfüllt (<18)',
+            title: '⛔ Not met — age threshold not met (<18)',
             stepCls: 'fail',
           },
           UNVERIFIABLE: {
             bg: 'var(--yellow-dim)',
             border: 'var(--yellow)',
-            title: '⚠️ Nicht prüfbar — Nachweis widerrufen oder nicht vertrauenswürdig',
+            title: '⚠️ Unverifiable — proof revoked or not trusted',
             stepCls: 'warn',
           },
         };
@@ -6073,7 +6044,6 @@
           null,
           2
         );
-        if (outcome === 'CONFIRMED') launchConfetti();
       } catch (err) {
         renderLiveVerdict(verdictEl, {
           bg: 'var(--red-dim)',
