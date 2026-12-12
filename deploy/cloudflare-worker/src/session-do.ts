@@ -125,12 +125,23 @@ export class SessionDurableObject {
 
   constructor(ctx: DurableObjectStateLike, _env?: unknown) {
     this.ctx = ctx;
-    void this.ctx.blockConcurrencyWhile(async () => {
-      this.ensureSchema();
-    });
   }
 
-  private ensureSchema(): void {
+  private tableExistsSync(): boolean {
+    if (this.schemaReady) return true;
+    const rows = this.ctx.storage.sql
+      .exec<{
+        name: string;
+      }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_state'")
+      .toArray();
+    if (rows.length > 0) {
+      this.schemaReady = true;
+      return true;
+    }
+    return false;
+  }
+
+  private ensureSchemaForCreate(): void {
     if (this.schemaReady) return;
     this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS session_state (
@@ -144,7 +155,7 @@ export class SessionDurableObject {
   }
 
   private readRowSync(): SessionStateRow | null {
-    this.ensureSchema();
+    if (!this.tableExistsSync()) return null;
     const rows = this.ctx.storage.sql
       .exec<SessionStateRow>(
         'SELECT session_json, consumed, failure_json FROM session_state WHERE id = 1'
@@ -154,7 +165,8 @@ export class SessionDurableObject {
   }
 
   private readCurrentSync(
-    nowMs: number
+    nowMs: number,
+    opts?: { persistExpired?: boolean }
   ): { session: AskMIConnectSession; consumed: boolean; failureJson: string | null } | null {
     const row = this.readRowSync();
     if (!row) return null;
@@ -164,10 +176,12 @@ export class SessionDurableObject {
       Date.parse(session.expiresAt) <= nowMs
     ) {
       const expired: AskMIConnectSession = { ...session, status: 'expired' };
-      this.ctx.storage.sql.exec(
-        'UPDATE session_state SET session_json = ? WHERE id = 1',
-        JSON.stringify(expired)
-      );
+      if (opts?.persistExpired) {
+        this.ctx.storage.sql.exec(
+          'UPDATE session_state SET session_json = ? WHERE id = 1',
+          JSON.stringify(expired)
+        );
+      }
       return {
         session: expired,
         consumed: row.consumed !== 0,
@@ -196,11 +210,12 @@ export class SessionDurableObject {
       if (!session || typeof session.sessionId !== 'string') {
         return jsonReply({ ok: false, error: 'INVALID_SESSION' }, 400);
       }
-      // Synchronous collision check + insert (no await between check and write)
+      // Table creation happens exclusively on /create so reads never write to DO storage.
       const existing = this.readRowSync();
       if (existing) {
         return jsonReply({ ok: false, error: 'SESSION_COLLISION' }, 409);
       }
+      this.ensureSchemaForCreate();
       this.ctx.storage.sql.exec(
         'INSERT INTO session_state (id, session_json, consumed, failure_json) VALUES (1, ?, 0, NULL)',
         JSON.stringify(session)
@@ -213,7 +228,8 @@ export class SessionDurableObject {
     }
 
     if (request.method === 'POST' && url.pathname === '/get') {
-      const current = this.readCurrentSync(nowMs);
+      // Strictly read-only: never creates the table and never writes on expired sessions.
+      const current = this.readCurrentSync(nowMs, { persistExpired: false });
       return jsonReply({ session: current ? current.session : null });
     }
 
@@ -223,7 +239,7 @@ export class SessionDurableObject {
         return jsonReply({ applied: false, session: null }, 400);
       }
       // Synchronous read + terminal check + update
-      const current = this.readCurrentSync(nowMs);
+      const current = this.readCurrentSync(nowMs, { persistExpired: true });
       if (!current || isTerminal(current.session)) {
         return jsonReply({ applied: false, session: current ? current.session : null });
       }
@@ -240,7 +256,7 @@ export class SessionDurableObject {
       // Matches InMemoryAskMIConnectSessionStore: an unconsumed expired session is returned
       // once so @askmi/connect maps it to 410 SESSION_EXPIRED; already-consumed or
       // verified/failed sessions return null (-> 409 REPLAY_DETECTED / SESSION_TERMINAL).
-      const current = this.readCurrentSync(nowMs);
+      const current = this.readCurrentSync(nowMs, { persistExpired: true });
       if (
         !current ||
         current.consumed ||
@@ -275,7 +291,7 @@ export class SessionDurableObject {
 
     if (request.method === 'POST' && url.pathname === '/cancel') {
       // Entire cancellation executes synchronously in one turn (atomic against parallel consume/presentation)
-      const current = this.readCurrentSync(nowMs);
+      const current = this.readCurrentSync(nowMs, { persistExpired: true });
       if (!current) {
         return jsonReply({
           ok: false,

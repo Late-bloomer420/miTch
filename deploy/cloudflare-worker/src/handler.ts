@@ -334,6 +334,12 @@ const ALLOWED_CREDENTIAL_FIELDS: ReadonlySet<string> = new Set([
 ]);
 const ALLOWED_PROFILES: ReadonlySet<DemoCredentialProfile> = new Set(['adult', 'minor', 'revoked']);
 const CONNECT_NOT_ELIGIBLE_MESSAGE = 'Policy evaluated the presented claims as not eligible.';
+const VALID_SESSION_ID_RE =
+  /^askmi_sess_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function isValidSessionId(sessionId: string): boolean {
+  return VALID_SESSION_ID_RE.test(sessionId);
+}
 
 function isValidCredentialDefinition(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -870,8 +876,32 @@ export async function handleWorkerRequest(
       );
     }
 
-    const sessionId = decodeURIComponent(sessionMatch[1]);
+    let sessionId: string;
+    try {
+      sessionId = decodeURIComponent(sessionMatch[1]);
+    } catch {
+      return jsonResponse(
+        { status: 'failed', error: { code: 'UNKNOWN_SESSION', message: 'Session not found.' } },
+        404,
+        corsHeaders,
+        noStore
+      );
+    }
     const subroute = sessionMatch[2];
+
+    // Reject malformed session IDs before addressing any Durable Object instance
+    // (prevents arbitrary path strings from instantiating DOs).
+    if (!isValidSessionId(sessionId)) {
+      if (request.method === 'GET' && subroute === 'request') {
+        return jsonResponse({ error: { code: 'UNKNOWN_SESSION' } }, 404, corsHeaders, noStore);
+      }
+      return jsonResponse(
+        { status: 'failed', error: { code: 'UNKNOWN_SESSION', message: 'Session not found.' } },
+        404,
+        corsHeaders,
+        noStore
+      );
+    }
 
     // GET /askmi/connect/sessions/:sessionId
     if (request.method === 'GET' && !subroute) {

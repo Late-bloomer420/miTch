@@ -673,7 +673,7 @@ test('positive-list logging redacts session IDs on cors_denied and raw error mes
       },
     };
     const errRes = await workerDefault.fetch(
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_broken-999`),
+      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_11111111-2222-4333-8444-555555555555`),
       brokenEnv
     );
     assert.equal(errRes.status, 500);
@@ -697,7 +697,7 @@ test('positive-list logging redacts session IDs on cors_denied and raw error mes
   assert.equal(parsedErr.errorClass, 'INTERNAL_ERROR');
   assert.equal(parsedErr.error, undefined);
   assert.ok(!capturedErrors[0].includes('sensitive-session-999-token-in-message'));
-  assert.ok(!capturedErrors[0].includes('broken-999'));
+  assert.ok(!capturedErrors[0].includes('11111111-2222-4333-8444-555555555555'));
 });
 
 test('/health exposes CF_VERSION_METADATA deployment fields when bound', async () => {

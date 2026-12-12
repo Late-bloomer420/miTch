@@ -39,6 +39,7 @@ class InspectableSqliteDONamespace {
     if (!entry) {
       let db = new DatabaseSync(':memory:');
       const alarms = [];
+      const writeQueries = [];
       let deleteAllCalls = 0;
       const ctx = {
         storage: {
@@ -49,6 +50,7 @@ class InspectableSqliteDONamespace {
                 const rows = stmt.all(...bindings);
                 return { toArray: () => rows };
               }
+              writeQueries.push(query.trim());
               stmt.run(...bindings);
               return { toArray: () => [] };
             },
@@ -70,6 +72,7 @@ class InspectableSqliteDONamespace {
       entry = {
         instance,
         alarms,
+        writeQueries,
         getDb: () => db,
         getDeleteAllCalls: () => deleteAllCalls,
       };
@@ -230,28 +233,29 @@ test('missing or invalid SESSION_STORE binding fails closed with 503 session_sto
 
   for (const badBinding of invalidBindings) {
     const { env } = await makeEnv({ SESSION_STORE: badBinding });
+    const validDummyId = 'askmi_sess_00000000-0000-4000-8000-000000000001';
     const routes = [
       new Request(`${BASE}/askmi/connect/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
         body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
       }),
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_missing-1`, {
+      new Request(`${BASE}/askmi/connect/sessions/${validDummyId}`, {
         headers: { Origin: ORIGIN },
       }),
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_missing-1/request`, {
+      new Request(`${BASE}/askmi/connect/sessions/${validDummyId}/request`, {
         headers: { Origin: ORIGIN },
       }),
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_missing-1/opened`, {
+      new Request(`${BASE}/askmi/connect/sessions/${validDummyId}/opened`, {
         method: 'POST',
         headers: { Origin: ORIGIN },
       }),
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_missing-1/presentation`, {
+      new Request(`${BASE}/askmi/connect/sessions/${validDummyId}/presentation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
         body: JSON.stringify({}),
       }),
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_missing-1/cancel`, {
+      new Request(`${BASE}/askmi/connect/sessions/${validDummyId}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
         body: JSON.stringify({ nonce: 'n' }),
@@ -575,4 +579,151 @@ test('DO atomicity guards: parallel consume claims once, cancel after consume/ve
   });
   assert.equal(rejectedUpdate.applied, false);
   assert.equal(rejectedUpdate.session?.status, 'verified');
+});
+
+test('invalid session IDs return 404 UNKNOWN_SESSION before addressing SESSION_STORE', async () => {
+  let doLookups = 0;
+  const strictNoTouchDO = {
+    idFromName() {
+      doLookups += 1;
+      throw new Error('SESSION_STORE.idFromName must not be called for invalid session ID');
+    },
+    get() {
+      doLookups += 1;
+      throw new Error('SESSION_STORE.get must not be called for invalid session ID');
+    },
+  };
+  const { env } = await makeEnv({ SESSION_STORE: strictNoTouchDO });
+
+  const invalidIds = [
+    'not-a-session',
+    'askmi_sess_123',
+    'askmi_sess_gggggggg-0000-4000-8000-000000000000',
+    'askmi_sess_AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE',
+    'askmi_sess_00000000-0000-4000-8000-000000000000-extra',
+    '00000000-0000-4000-8000-000000000000',
+    '%E0%A4%A',
+  ];
+
+  for (const badId of invalidIds) {
+    const requests = [
+      new Request(`${BASE}/askmi/connect/sessions/${badId}`, { headers: { Origin: ORIGIN } }),
+      new Request(`${BASE}/askmi/connect/sessions/${badId}/request`, {
+        headers: { Origin: ORIGIN },
+      }),
+      new Request(`${BASE}/askmi/connect/sessions/${badId}/opened`, {
+        method: 'POST',
+        headers: { Origin: ORIGIN },
+      }),
+      new Request(`${BASE}/askmi/connect/sessions/${badId}/presentation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({}),
+      }),
+      new Request(`${BASE}/askmi/connect/sessions/${badId}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify({ nonce: 'n' }),
+      }),
+    ];
+
+    for (const req of requests) {
+      const res = await workerDefault.fetch(req, env);
+      assert.equal(res.status, 404, `Expected 404 for ${req.method} ${req.url}`);
+      const body = await res.json();
+      assert.equal(body.error?.code, 'UNKNOWN_SESSION');
+    }
+  }
+  assert.equal(doLookups, 0, 'Durable Object namespace must never be touched for invalid IDs');
+});
+
+test('DO performs zero SQLite writes or table creation on reads (non-existent valid UUID and expired session)', async () => {
+  let clockMs = Date.now();
+  const nowFn = () => clockMs;
+  const { env, namespace } = await makeEnv();
+
+  // 1. Non-existent syntactically valid UUID across all read/mutate routes -> 404 with ZERO writes/DDL
+  const unknownUuid = 'askmi_sess_00000000-0000-4000-8000-000000000099';
+  const probeRequests = [
+    new Request(`${BASE}/askmi/connect/sessions/${unknownUuid}`, { headers: { Origin: ORIGIN } }),
+    new Request(`${BASE}/askmi/connect/sessions/${unknownUuid}/request`, {
+      headers: { Origin: ORIGIN },
+    }),
+    new Request(`${BASE}/askmi/connect/sessions/${unknownUuid}/opened`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN },
+    }),
+    new Request(`${BASE}/askmi/connect/sessions/${unknownUuid}/presentation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ vp_token: 'x', state: unknownUuid, presentation_submission: {} }),
+    }),
+    new Request(`${BASE}/askmi/connect/sessions/${unknownUuid}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ state: unknownUuid, nonce: 'n' }),
+    }),
+  ];
+  for (const req of probeRequests) {
+    const res = await handleWorkerRequest(req, env, { now: nowFn });
+    assert.equal(res.status, 404, `Expected 404 for unknown valid UUID on ${req.url}`);
+    assert.equal((await res.json()).error?.code, 'UNKNOWN_SESSION');
+  }
+
+  const unknownEntry = namespace.entries.get(unknownUuid);
+  assert.ok(unknownEntry, 'DO stub was addressed for valid UUID');
+  assert.deepEqual(
+    unknownEntry.writeQueries,
+    [],
+    `Expected zero SQLite writes/DDL on non-existent session, got: ${JSON.stringify(unknownEntry.writeQueries)}`
+  );
+  assert.equal(unknownEntry.alarms.length, 0, 'No alarm may be scheduled for non-existent session');
+  const tables = unknownEntry
+    .getDb()
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_state'")
+    .all();
+  assert.equal(tables.length, 0, 'session_state table must not exist before /create');
+
+  // 2. Existing session: GET while active and GET after expiry both execute ZERO SQLite writes
+  const holder = await generateHolder();
+  const credential = await issueAdultCredential(env, holder);
+  const { sessionId } = await createSessionAndPresentation(env, holder, credential, nowFn);
+  const createdEntry = namespace.entries.get(sessionId);
+  assert.ok(createdEntry, 'Expected DO entry for created session');
+  assert.ok(
+    createdEntry.writeQueries.some((q) => /^CREATE TABLE/i.test(q)),
+    'CREATE TABLE should run on /create'
+  );
+  const writesAfterCreate = createdEntry.writeQueries.length;
+
+  const activeGet = await handleWorkerRequest(
+    new Request(`${BASE}/askmi/connect/sessions/${sessionId}`, { headers: { Origin: ORIGIN } }),
+    env,
+    { now: nowFn }
+  );
+  assert.equal(activeGet.status, 200);
+  assert.equal(createdEntry.writeQueries.length, writesAfterCreate);
+
+  // Advance clock past expiry and call GET /:id and GET /:id/request -> ZERO SQLite writes
+  clockMs += 5 * 60 * 1000 + 1000;
+  const expiredGet = await handleWorkerRequest(
+    new Request(`${BASE}/askmi/connect/sessions/${sessionId}`, { headers: { Origin: ORIGIN } }),
+    env,
+    { now: nowFn }
+  );
+  assert.equal(expiredGet.status, 200);
+  assert.equal((await expiredGet.json()).status, 'expired');
+  const expiredReqGet = await handleWorkerRequest(
+    new Request(`${BASE}/askmi/connect/sessions/${sessionId}/request`, {
+      headers: { Origin: ORIGIN },
+    }),
+    env,
+    { now: nowFn }
+  );
+  assert.equal(expiredReqGet.status, 410);
+  assert.equal(
+    createdEntry.writeQueries.length,
+    writesAfterCreate,
+    'Read endpoints must not write to SQLite even when observing an expired session'
+  );
 });

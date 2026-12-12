@@ -32,7 +32,7 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 - **What this guarantees — and what it does not:**
   - **Guaranteed:** Strong consistency and atomic one-shot consumption **per `sessionId`** across edge PoPs; expired sessions fail closed (`410 SESSION_EXPIRED`) on access and are purged via a per-object alarm (`deleteAll()`) 10 minutes after `expiresAt`.
   - **Not guaranteed:** No global cross-session serialization, no global rate limiting (rate limiting remains per-PoP via `RATE_LIMITER`), and no cross-credential unlinkability or replay tracking across distinct `sessionId` values.
-- **Fail-closed:** If the `SESSION_STORE` binding is missing or invalid, all `/askmi/connect/sessions*` routes return HTTP `503` (`session_store_unavailable`) with **no fallback to KV**.
+- **Fail-closed & zero-write reads:** If the `SESSION_STORE` binding is missing or invalid, all `/askmi/connect/sessions*` routes return HTTP `503` (`session_store_unavailable`) with **no fallback to KV**. Session IDs not matching `askmi_sess_<uuid>` are rejected with `404` before addressing any Durable Object, and the SQLite table is created exclusively on session creation (`POST /askmi/connect/sessions`) so reads never write to Durable Object storage.
 - **Data minimization:** Each Durable Object stores only `session_json`, a `consumed` flag (`0`/`1`), and an optional `failure_json` record — identical to the former KV payload, with zero client IPs or extra metadata.
 
 ## Rate Limiting
