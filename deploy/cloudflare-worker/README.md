@@ -35,6 +35,12 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 - **Fail-closed & zero-write reads:** If the `SESSION_STORE` binding is missing or invalid, all `/askmi/connect/sessions*` routes return HTTP `503` (`session_store_unavailable`) with **no fallback to KV**. Session IDs not matching `askmi_sess_<uuid>` are rejected with `404` before addressing any Durable Object, and the SQLite table is created exclusively on session creation (`POST /askmi/connect/sessions`) so reads never write to Durable Object storage.
 - **Data minimization:** Each Durable Object stores only `session_json`, a `consumed` flag (`0`/`1`), and an optional `failure_json` record — identical to the former KV payload, with zero client IPs or extra metadata.
 
+## Hosted Wallet Origin & CORS
+
+- `WALLET_BASE_URL` points to the dedicated hosted Wallet origin (`https://askmi-wallet.pages.dev/` by default in `wrangler.jsonc`). Its HTTPS origin is added automatically to the Worker's CORS allowlist alongside `https://late-bloomer420.github.io` and `https://askmi-live-api.askmi.workers.dev`.
+- **No `localhost` in production defaults (S9):** `localhost` and `127.0.0.1` origins are rejected by default in production (`403 CORS_ORIGIN_DENIED`). For local development, pass comma-separated origins via `CORS_ALLOWED_ORIGINS`.
+- **User impact of the wallet origin split:** Existing IndexedDB credentials/keys and WebAuthn passkeys from `late-bloomer420.github.io` do not carry over to the dedicated wallet origin; `/miTch/wallet/` remains reachable until the separate notice/redirect PR lands.
+
 ## Rate Limiting
 
 - `POST /credential` and `POST /askmi/connect/sessions` are guarded by the Cloudflare Workers Rate Limiting binding (`RATE_LIMITER`, keyed by `CF-Connecting-IP`, never logged). If `CF-Connecting-IP` is absent (e.g. outside Cloudflare edge), requests share a single fallback bucket (`missing-client-ip`); on Cloudflare Workers edge the header is always set by Cloudflare.

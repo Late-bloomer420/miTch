@@ -46,19 +46,16 @@ export interface WorkerEnv {
 }
 
 const DEFAULT_PUBLIC_BASE_URL = 'https://askmi-live-api.askmi.workers.dev';
-const DEFAULT_WALLET_BASE_URL = 'https://late-bloomer420.github.io/miTch/wallet/';
+const DEFAULT_WALLET_BASE_URL = 'https://askmi-wallet.pages.dev/';
 const MAX_JSON_BODY_BYTES = 64 * 1024;
 
+// Production default CORS allowlist: marketing site + Worker self-origin.
+// The configured `WALLET_BASE_URL` origin is added automatically in `allowedOriginsSet`,
+// so changing the hosted wallet domain stays a single-line config update.
+// Localhost origins are excluded by default (finding S9); enable locally via CORS_ALLOWED_ORIGINS.
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://late-bloomer420.github.io',
   'https://askmi-live-api.askmi.workers.dev',
-  'http://localhost:4173',
-  'http://localhost:5174',
-  'http://localhost:5175',
-  'https://localhost:5174',
-  'http://127.0.0.1:4173',
-  'http://127.0.0.1:5174',
-  'http://127.0.0.1:5175',
 ];
 
 function trimTrailingSlashes(url: string): string {
@@ -75,6 +72,15 @@ function didWebFromBaseUrl(baseUrl: string): string {
 
 function allowedOriginsSet(env: WorkerEnv): Set<string> {
   const set = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const walletUrl = env.WALLET_BASE_URL || DEFAULT_WALLET_BASE_URL;
+  try {
+    const parsedWallet = new URL(walletUrl);
+    if (parsedWallet.protocol === 'https:') {
+      set.add(parsedWallet.origin);
+    }
+  } catch {
+    // Ignore malformed WALLET_BASE_URL; fail closed (origin not added).
+  }
   if (env.CORS_ALLOWED_ORIGINS) {
     for (const entry of env.CORS_ALLOWED_ORIGINS.split(',')) {
       const trimmed = entry.trim();
