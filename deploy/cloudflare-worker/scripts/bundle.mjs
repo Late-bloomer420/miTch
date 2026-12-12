@@ -9,16 +9,19 @@ const appRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(appRoot, '..', '..');
 
 // Locate installed esbuild inside the pnpm workspace store without adding extra dependencies.
+// Fail-closed if zero or multiple esbuild versions exist; PR-B replaces this with a proper package dependency.
 const pnpmDir = path.join(repoRoot, 'node_modules', '.pnpm');
-const esbuildDir = fs
-  .readdirSync(pnpmDir)
-  .filter((name) => name.startsWith('esbuild@'))
-  .sort()
-  .pop();
+const esbuildDirs = fs.readdirSync(pnpmDir).filter((name) => name.startsWith('esbuild@'));
 
-if (!esbuildDir) {
+if (esbuildDirs.length === 0) {
   throw new Error('esbuild not found in node_modules/.pnpm');
 }
+if (esbuildDirs.length > 1) {
+  throw new Error(
+    `Ambiguous esbuild versions in node_modules/.pnpm (${esbuildDirs.join(', ')}); refusing to guess`
+  );
+}
+const esbuildDir = esbuildDirs[0];
 
 const require = createRequire(import.meta.url);
 const esbuild = require(path.join(pnpmDir, esbuildDir, 'node_modules', 'esbuild'));
@@ -53,7 +56,14 @@ await esbuild.build({
   plugins: [slimOid4vpPlugin],
   alias: {
     '@askmi/connect': path.join(repoRoot, 'src', 'packages', 'connect', 'src', 'index.ts'),
-    '@askmi/shared-types': path.join(repoRoot, 'src', 'packages', 'shared-types', 'src', 'index.ts'),
+    '@askmi/shared-types': path.join(
+      repoRoot,
+      'src',
+      'packages',
+      'shared-types',
+      'src',
+      'index.ts'
+    ),
   },
   outfile: outFile,
   minify: true,
