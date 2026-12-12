@@ -76,6 +76,26 @@ capabilities:
     use_instead: sdjwt-vc-issue
     open: ["#363: decide whether to keep both mock issuers"]
 
+  - id: worker-sdjwt-vc-issue
+    title: Issue a demo SD-JWT VC via pure WebCrypto (Cloudflare Worker)
+    area: issuance
+    status: divergent
+    does: >-
+      Pure WebCrypto ES256 SD-JWT VC issuance (`issueDemoSdJwtCredential`,
+      `createSdDisclosures`, `signEs256Jwt`) in `@askmi/live-api-worker` for the
+      Cloudflare Workers runtime without Node.js dependencies. Cross-verified
+      against `sdjwt-vc-issue` / `verifier-sdjwt-active` in `cross-verify.test.mjs`.
+    code:
+      - { path: deploy/cloudflare-worker/src/issuer.ts, symbol: issueDemoSdJwtCredential }
+      - { path: deploy/cloudflare-worker/src/webcrypto-sdjwt.ts, symbol: createSdDisclosures }
+      - { path: deploy/cloudflare-worker/src/webcrypto-sdjwt.ts, symbol: signEs256Jwt }
+    used_by:
+      - deploy/cloudflare-worker/src/handler.ts
+    tests:
+      - deploy/cloudflare-worker/src/bundle-smoke.test.mjs
+      - deploy/cloudflare-worker/src/cross-verify.test.mjs
+    use_instead: sdjwt-vc-issue
+
   # ── Wallet: holding and presenting ──────────────────────────────────────
   - id: wallet-sdjwt-present
     title: Present a stored SD-JWT VC (selective disclosure + KB-JWT)
@@ -211,6 +231,24 @@ capabilities:
       - src/packages/revocation-statuslist/src/__tests__/checker.test.ts
       - src/packages/integration-tests/src/fail-closed-golden.test.ts
     evidence: [docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md]
+
+  - id: worker-sdjwt-verify
+    title: Verify an SD-JWT presentation via pure WebCrypto (Cloudflare Worker)
+    area: verification
+    status: divergent
+    does: >-
+      Pure WebCrypto ES256 SD-JWT VC + KB-JWT presentation verifier
+      (`verifySdJwtPresentationWebCrypto`) injected into `@askmi/connect` by
+      `@askmi/live-api-worker` for the Cloudflare Workers runtime. Cross-verified
+      against `@askmi/oid4vp` and `@askmi/shared-crypto` in `cross-verify.test.mjs`.
+    code:
+      - { path: deploy/cloudflare-worker/src/webcrypto-sdjwt.ts, symbol: verifySdJwtPresentationWebCrypto }
+    used_by:
+      - deploy/cloudflare-worker/src/handler.ts
+    tests:
+      - deploy/cloudflare-worker/src/bundle-smoke.test.mjs
+      - deploy/cloudflare-worker/src/cross-verify.test.mjs
+    use_instead: verifier-sdjwt-active
 
   # ── Keys and storage ────────────────────────────────────────────────────
   - id: wallet-holder-keys
