@@ -4,6 +4,13 @@ import FDBKeyRange from 'fake-indexeddb/lib/FDBKeyRange';
 import { LocalAuditLog } from '../src/index.js';
 import type { AuditEvent } from '../src/index.js';
 
+function resultOf<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 describe('LocalAuditLog', () => {
   let log: LocalAuditLog;
 
@@ -61,19 +68,33 @@ describe('LocalAuditLog', () => {
       expect(count).toBe(3);
     });
 
-    it('auto-sets timestamp if missing', async () => {
-      const event: AuditEvent = {
-        type: 'KEY_GENERATED',
-        timestamp: 0, // falsy
-        details: { info: 'auto-time' },
-      };
+    it('preserves append order for integrity and chronological order for export', async () => {
+      await log.append({ type: 'CREDENTIAL_ISSUED', timestamp: 1000, details: {} });
+      await log.append({ type: 'KEY_GENERATED', timestamp: 0, details: {} });
+      expect(await log.verifyIntegrity()).toBe(true);
+      const report = await log.exportForUser();
+      expect(report).toMatchObject({
+        entries: [{ timestamp: 0 }, { timestamp: 1000 }],
+        integrityProof: { firstTimestamp: 0, lastTimestamp: 1000 },
+      });
 
-      const before = Date.now();
-      await log.append(event);
-      const exported = await log.exportForUser();
-      const entry = exported.entries[0];
+      log.close();
+      await log.initialize();
+      await log.append({ type: 'KEY_DESTROYED', timestamp: 2000, details: {} });
+      const db = await resultOf(indexedDB.open('askmi-audit-log'));
+      try {
+        const store = db.transaction('audit_events').objectStore('audit_events');
+        const appended = await resultOf(store.index('timestamp').get(2000));
+        expect(appended.prev_hash).toBe(report.integrityProof.rootHash);
+      } finally {
+        db.close();
+      }
+    });
 
-      expect(entry.timestamp).toBeGreaterThanOrEqual(before);
+    it.each([NaN, Infinity, 1e20])('rejects invalid time %s before persisting', async timestamp => {
+      await expect(log.append({ type: 'KEY_GENERATED', timestamp, details: {} }))
+        .rejects.toThrow('Invalid audit event timestamp');
+      expect(await log.getCount()).toBe(0);
     });
 
     it('throws if not initialized', async () => {
@@ -101,6 +122,22 @@ describe('LocalAuditLog', () => {
       expect(result).toBe(true);
     });
 
+    it('rejects a disconnected chain on verification and reopening', async () => {
+      await log.append({ type: 'KEY_GENERATED', timestamp: 1000, details: {} });
+      const firstHash = (await log.exportForUser()).integrityProof.rootHash;
+      await log.append({ type: 'KEY_DESTROYED', timestamp: 0, details: {} });
+      const db = await resultOf(indexedDB.open('askmi-audit-log'));
+      try {
+        const store = db.transaction('audit_events', 'readwrite').objectStore('audit_events');
+        await resultOf(store.delete(firstHash));
+      } finally {
+        db.close();
+      }
+      expect(await log.verifyIntegrity()).toBe(false);
+      log.close();
+      await expect(log.initialize()).rejects.toThrow('Invalid audit hash chain');
+    });
+
     it('returns true for a chain of entries', async () => {
       await log.append({ type: 'KEY_GENERATED', timestamp: 1000, details: { step: 1 } });
       await log.append({ type: 'CREDENTIAL_ISSUED', timestamp: 2000, details: { step: 2 } });
@@ -120,6 +157,8 @@ describe('LocalAuditLog', () => {
       const exported = await log.exportForUser();
       expect(exported.entries).toHaveLength(0);
       expect(exported.integrityProof.totalEntries).toBe(0);
+      expect(exported.integrityProof.firstTimestamp).toBeNull();
+      expect(exported.integrityProof.lastTimestamp).toBeNull();
       expect(exported.integrityProof.rootHash).toBe('0'.repeat(64));
     });
 

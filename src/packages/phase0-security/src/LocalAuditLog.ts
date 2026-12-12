@@ -10,6 +10,8 @@
  * - Tamper Evidence Verification
  */
 
+import { auditTimestampOrNull } from './audit-timestamp.js';
+
 export interface LogEntry {
     timestamp: number;
     action: string;
@@ -23,6 +25,9 @@ export interface ChainedEntry extends LogEntry {
     prevHash: string;
     hash: string;
 }
+
+type ReadChainedEntry = Omit<ChainedEntry, 'timestamp'> & { timestamp: number | null };
+type DecryptedChainedEntry = Omit<ChainedEntry, 'timestamp'> & { timestamp?: unknown };
 
 interface EncryptedChainedEntry {
     sequence: number;
@@ -77,6 +82,10 @@ export class LocalAuditLog {
     }
 
     async append(entry: LogEntry): Promise<ChainedEntry> {
+        const timestamp = auditTimestampOrNull(entry.timestamp);
+        if (timestamp === null) {
+            throw new RangeError('Invalid audit event timestamp');
+        }
         if (!this.db || !this.encryptionKey) await this.initialize();
 
         const lastEntry = await this.getLastEntry();
@@ -85,6 +94,7 @@ export class LocalAuditLog {
 
         const chained: ChainedEntry = {
             ...entry,
+            timestamp,
             sequence,
             prevHash,
             hash: '' // Calculated below
@@ -133,86 +143,68 @@ export class LocalAuditLog {
     }
 
     async verifyIntegrity(): Promise<{ valid: boolean; brokenSequence?: number }> {
-        if (!this.db || !this.encryptionKey) await this.initialize();
-
-        const entries = await this.getAllEntries();
-        if (entries.length === 0) return { valid: true };
-
+        const stored = await this.readStoredEntries();
         let prevHash = 'GENESIS_HASH';
-
-        for (const entry of entries) {
-            if (entry.prevHash !== prevHash) {
-                return { valid: false, brokenSequence: entry.sequence };
+        for (const item of stored) {
+            const entry = await this.decryptEntry(item);
+            if (!entry || entry.prevHash !== prevHash || await this.computeHash(entry) !== entry.hash) {
+                return { valid: false, brokenSequence: item.sequence };
             }
-
-            const computed = await this.computeHash(entry);
-            if (computed !== entry.hash) {
-                return { valid: false, brokenSequence: entry.sequence };
-            }
-
             prevHash = entry.hash;
         }
-
         return { valid: true };
     }
 
-    async getAllEntries(): Promise<ChainedEntry[]> {
+    async getAllEntries(): Promise<ReadChainedEntry[]> {
+        const stored = await this.readStoredEntries();
+        const entries: ReadChainedEntry[] = [];
+        for (const item of stored) {
+            const entry = await this.decryptEntry(item);
+            if (entry) {
+                entries.push({ ...entry, timestamp: auditTimestampOrNull(entry.timestamp) });
+            } else {
+                entries.push({
+                    sequence: item.sequence,
+                    prevHash: item.prevHash,
+                    hash: item.hash,
+                    timestamp: null,
+                    action: '[ENCRYPTED - KEY LOST]',
+                    verifier: 'UNKNOWN',
+                    verdict: undefined,
+                    details: { error: 'Decryption failed: Key mismatch or missing' }
+                });
+            }
+        }
+        return entries;
+    }
+
+    private async readStoredEntries(): Promise<EncryptedChainedEntry[]> {
         if (!this.db || !this.encryptionKey) await this.initialize();
         return new Promise((resolve, reject) => {
             const tx = this.db!.transaction(this.storeName, 'readonly');
-            const store = tx.objectStore(this.storeName);
-            const req = store.getAll();
-            req.onsuccess = async () => {
-                const storedItems = req.result as EncryptedChainedEntry[];
-                storedItems.sort((a, b) => a.sequence - b.sequence);
-
-                const decryptedItems: ChainedEntry[] = [];
-                try {
-                    for (const item of storedItems) {
-                        try {
-                            const iv = this.hexToBuffer(item.iv);
-                            const ciphertext = this.hexToBuffer(item.ciphertext);
-
-                            const decryptedBuffer = await crypto.subtle.decrypt(
-                                { name: 'AES-GCM', iv: iv as BufferSource },
-                                this.encryptionKey!,
-                                ciphertext as BufferSource
-                            );
-
-                            const payload = JSON.parse(new TextDecoder().decode(decryptedBuffer));
-
-                            decryptedItems.push({
-                                sequence: item.sequence,
-                                prevHash: item.prevHash,
-                                hash: item.hash,
-                                ...payload
-                            });
-                        } catch (decryptErr) {
-                            console.warn(`[Audit] Failed to decrypt entry ${item.sequence}:`, decryptErr);
-                            // Push placeholder entry (Integrity preserved via hash chain, content lost)
-                            decryptedItems.push({
-                                sequence: item.sequence,
-                                prevHash: item.prevHash,
-                                hash: item.hash,
-                                timestamp: 0,
-                                action: '[ENCRYPTED - KEY LOST]',
-                                verifier: 'UNKNOWN',
-                                verdict: undefined,
-                                details: { error: 'Decryption failed: Key mismatch or missing' }
-                            } as ChainedEntry);
-                        }
-                    }
-                    resolve(decryptedItems);
-                } catch (e) {
-                    console.error('Fatal error processing audit log:', e);
-                    resolve([]);
-                }
-            };
-            req.onerror = () => reject('Failed to read entries');
+            // getAll reads the object store in primary-key (sequence) order.
+            const req = tx.objectStore(this.storeName).getAll();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
         });
     }
 
-    private async getLastEntry(): Promise<ChainedEntry | null> {
+    private async decryptEntry(item: EncryptedChainedEntry): Promise<DecryptedChainedEntry | null> {
+        try {
+            const decrypted = await crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: this.hexToBuffer(item.iv) as BufferSource },
+                this.encryptionKey!,
+                this.hexToBuffer(item.ciphertext) as BufferSource
+            );
+            const payload = JSON.parse(new TextDecoder().decode(decrypted));
+            return { ...payload, sequence: item.sequence, prevHash: item.prevHash, hash: item.hash };
+        } catch (error) {
+            console.warn(`[Audit] Failed to decrypt entry ${item.sequence}:`, error);
+            return null;
+        }
+    }
+
+    private async getLastEntry(): Promise<Pick<ChainedEntry, 'sequence' | 'hash'> | null> {
         // Optimization: We don't need to decrypt everything just to get the last hash/sequence.
         // We can peek at the last stored object directly.
         if (!this.db) await this.initialize();
@@ -226,17 +218,7 @@ export class LocalAuditLog {
                 const cursor = (event.target as IDBRequest).result as IDBCursorWithValue;
                 if (cursor) {
                     const stored = cursor.value as EncryptedChainedEntry;
-                    // We only need sequence and hash for chaining, no decryption needed here!
-                    // But strictly speaking, the return type is ChainedEntry which has payload fields.
-                    // For 'getLastEntry' usage in append, we only use sequence and hash.
-                    // IMPORTANT: We return a partial object cast as ChainedEntry to satisfy type, 
-                    // knowing that append ONLY reads sequence and hash.
-                    resolve({
-                        sequence: stored.sequence,
-                        hash: stored.hash,
-                        prevHash: stored.prevHash,
-                        timestamp: 0, action: '', // Dummy values
-                    } as ChainedEntry);
+                    resolve({ sequence: stored.sequence, hash: stored.hash });
                 } else {
                     resolve(null);
                 }
@@ -245,7 +227,7 @@ export class LocalAuditLog {
         });
     }
 
-    private async computeHash(entry: ChainedEntry): Promise<string> {
+    private async computeHash(entry: DecryptedChainedEntry): Promise<string> {
         // Canonicalize by excluding hash and sorting keys (simple JSON for Phase-0)
         const data = {
             sequence: entry.sequence,
@@ -279,12 +261,12 @@ export class LocalAuditLog {
 
     // GDPR Art. 20 - Data Portability / Export
     async exportForUser(): Promise<{
-        entries: ChainedEntry[];
+        entries: ReadChainedEntry[];
         integrityProof: {
             rootHash: string;
             totalEntries: number;
-            firstTimestamp: number;
-            lastTimestamp: number;
+            firstTimestamp: number | null;
+            lastTimestamp: number | null;
         };
     }> {
         const entries = await this.getAllEntries();
@@ -295,8 +277,8 @@ export class LocalAuditLog {
             integrityProof: {
                 rootHash: lastEntry?.hash || 'GENESIS_HASH',
                 totalEntries: entries.length,
-                firstTimestamp: entries[0]?.timestamp || 0,
-                lastTimestamp: lastEntry?.timestamp || 0
+                firstTimestamp: entries[0]?.timestamp ?? null,
+                lastTimestamp: lastEntry?.timestamp ?? null
             }
         };
     }

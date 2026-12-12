@@ -244,7 +244,7 @@ describe('EIDASComplianceChecker', () => {
       expect(parsed.audit_log_data).toBeDefined();
       expect(parsed.audit_log_data.entries).toHaveLength(1);
       expect(parsed.exported_at).toBeDefined();
-      expect(parsed.format_version).toBe('1.0.0');
+      expect(parsed.format_version).toBe('2.0.0');
     });
   });
 });
