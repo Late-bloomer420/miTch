@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs: retroactive Critical-tier record for the hosted live demo Worker (PR-C) ([#394](https://github.com/Late-bloomer420/miTch/pull/394)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md)
 - fix(deploy): secret-based issuer key custody, rate limiting, and test-entry split (PR-A2) ([#391](https://github.com/Late-bloomer420/miTch/pull/391)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md) _(line added afterwards; the PR did not add one)_
 - fix(deploy): fail-closed Worker validation, negative tests, and CI check (PR-A1) ([#387](https://github.com/Late-bloomer420/miTch/pull/387)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md) _(line added afterwards; the PR did not add one)_
 - fix(demo): use only fictional age scenarios in the public proof demo ([#384](https://github.com/Late-bloomer420/miTch/pull/384)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md) _(line added afterwards; the PR did not add one)_
