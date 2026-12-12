@@ -5,11 +5,13 @@ import {
 } from '@askmi/connect';
 import { verifySdJwtPresentationWebCrypto } from './webcrypto-sdjwt';
 import {
+  ACTIVE_ISSUER_KID,
+  AGE_VCT,
   buildDidDocument,
   buildJwksResponse,
   buildStatusListCredential,
+  checkStatusIndex,
   getOrCreateIssuerKeys,
-  isStatusIndexRevoked,
   issueDemoSdJwtCredential,
   type DemoCredentialProfile,
 } from './issuer';
@@ -103,7 +105,9 @@ function jsonResponse(
   });
 }
 
-async function readBoundedJson(request: Request): Promise<
+async function readBoundedJson(
+  request: Request
+): Promise<
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; status: number; code: string; message: string }
 > {
@@ -275,9 +279,8 @@ function routeTemplateFor(pathname: string): WorkerRouteTemplate {
   if (STATIC_ROUTES.has(pathname as WorkerRouteTemplate)) {
     return pathname as WorkerRouteTemplate;
   }
-  const sessionMatch = /^\/askmi\/connect\/sessions\/[^/]+(?:\/(request|opened|presentation|cancel))?$/.exec(
-    pathname
-  );
+  const sessionMatch =
+    /^\/askmi\/connect\/sessions\/[^/]+(?:\/(request|opened|presentation|cancel))?$/.exec(pathname);
   if (sessionMatch) {
     const sub = sessionMatch[1];
     if (sub === 'request') return '/askmi/connect/sessions/:id/request';
@@ -310,6 +313,23 @@ function classifyUnhandledError(err: unknown): UnhandledErrorClass {
   return 'INTERNAL_ERROR';
 }
 
+const ALLOWED_CREDENTIAL_FIELDS: ReadonlySet<string> = new Set([
+  'proof',
+  'profile',
+  'credential_definition',
+]);
+const ALLOWED_PROFILES: ReadonlySet<DemoCredentialProfile> = new Set(['adult', 'minor', 'revoked']);
+const CONNECT_NOT_ELIGIBLE_MESSAGE = 'Policy evaluated the presented claims as not eligible.';
+
+function isValidCredentialDefinition(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length !== 1 || keys[0] !== 'type') return false;
+  if (!Array.isArray(record.type) || record.type.length !== 2) return false;
+  return record.type[0] === 'VerifiableCredential' && record.type[1] === 'AgeCredential';
+}
+
 function logEvent(fields: {
   event: string;
   method: AllowedLogMethod;
@@ -318,7 +338,7 @@ function logEvent(fields: {
   outcome?: string;
   errorCode?: string;
 }): void {
-  // VeriCred Audit §4 positive-list structured JSON logging — route templates & fixed codes only.
+  // Positive-list structured JSON logging — route templates & fixed codes only.
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
 }
 
@@ -338,11 +358,10 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       path: routeTemplate,
       status: 403,
     });
-    return jsonResponse(
-      { ok: false, error: 'CORS_ORIGIN_DENIED' },
-      403,
-      { Vary: 'Origin', 'X-Content-Type-Options': 'nosniff' }
-    );
+    return jsonResponse({ ok: false, error: 'CORS_ORIGIN_DENIED' }, 403, {
+      Vary: 'Origin',
+      'X-Content-Type-Options': 'nosniff',
+    });
   }
 
   if (request.method === 'OPTIONS') {
@@ -452,22 +471,113 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       );
     }
 
-    const proof = parsed.data.proof as { jwk?: JsonWebKey } | undefined;
-    const holderJwk = proof?.jwk;
-    if (!holderJwk || holderJwk.kty !== 'EC' || holderJwk.crv !== 'P-256' || !holderJwk.x || !holderJwk.y) {
-      logEvent({ event: 'issue_rejected', method: 'POST', path: '/credential', status: 400, errorCode: 'holder_proof_required' });
+    const unknownField = Object.keys(parsed.data).find((k) => !ALLOWED_CREDENTIAL_FIELDS.has(k));
+    if (unknownField !== undefined) {
+      logEvent({
+        event: 'issue_rejected',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'unknown_field',
+      });
       return jsonResponse(
-        { error: 'holder_proof_required', message: 'A valid ECDSA P-256 public JWK in proof.jwk is required.' },
+        { error: 'unknown_field', message: 'Request contains an unsupported field.' },
+        400,
+        corsHeaders
+      );
+    }
+
+    if (
+      parsed.data.credential_definition !== undefined &&
+      !isValidCredentialDefinition(parsed.data.credential_definition)
+    ) {
+      logEvent({
+        event: 'issue_rejected',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'invalid_credential_definition',
+      });
+      return jsonResponse(
+        {
+          error: 'invalid_credential_definition',
+          message: 'Unsupported credential_definition.',
+        },
         400,
         corsHeaders
       );
     }
 
     const rawProfile = parsed.data.profile;
-    const profile: DemoCredentialProfile =
-      rawProfile === 'minor' || rawProfile === 'revoked' ? rawProfile : 'adult';
-    const dateOfBirth =
-      typeof parsed.data.dateOfBirth === 'string' ? parsed.data.dateOfBirth : undefined;
+    if (
+      typeof rawProfile !== 'string' ||
+      !ALLOWED_PROFILES.has(rawProfile as DemoCredentialProfile)
+    ) {
+      logEvent({
+        event: 'issue_rejected',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'invalid_profile',
+      });
+      return jsonResponse(
+        {
+          error: 'invalid_profile',
+          message: 'profile must be one of adult, minor, or revoked.',
+        },
+        400,
+        corsHeaders
+      );
+    }
+    const profile = rawProfile as DemoCredentialProfile;
+
+    const proof = parsed.data.proof as Record<string, unknown> | undefined;
+    if (
+      !proof ||
+      typeof proof !== 'object' ||
+      Array.isArray(proof) ||
+      Object.keys(proof).some((k) => k !== 'jwk')
+    ) {
+      logEvent({
+        event: 'issue_rejected',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'holder_proof_required',
+      });
+      return jsonResponse(
+        {
+          error: 'holder_proof_required',
+          message: 'A valid ECDSA P-256 public JWK in proof.jwk is required.',
+        },
+        400,
+        corsHeaders
+      );
+    }
+    const holderJwk = proof.jwk as JsonWebKey | undefined;
+    if (
+      !holderJwk ||
+      holderJwk.kty !== 'EC' ||
+      holderJwk.crv !== 'P-256' ||
+      !holderJwk.x ||
+      !holderJwk.y
+    ) {
+      logEvent({
+        event: 'issue_rejected',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'holder_proof_required',
+      });
+      return jsonResponse(
+        {
+          error: 'holder_proof_required',
+          message: 'A valid ECDSA P-256 public JWK in proof.jwk is required.',
+        },
+        400,
+        corsHeaders
+      );
+    }
 
     try {
       const issued = await issueDemoSdJwtCredential({
@@ -476,14 +586,28 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         issuerDid,
         holderJwk,
         profile,
-        dateOfBirth,
       });
-      logEvent({ event: 'credential_issued', method: 'POST', path: '/credential', status: 200, outcome: profile });
+      logEvent({
+        event: 'credential_issued',
+        method: 'POST',
+        path: '/credential',
+        status: 200,
+        outcome: profile,
+      });
       return jsonResponse(issued, 200, corsHeaders, { 'Cache-Control': 'no-store' });
     } catch {
-      logEvent({ event: 'issue_failed', method: 'POST', path: '/credential', status: 400, errorCode: 'invalid_holder_jwk' });
+      logEvent({
+        event: 'issue_failed',
+        method: 'POST',
+        path: '/credential',
+        status: 400,
+        errorCode: 'invalid_holder_jwk',
+      });
       return jsonResponse(
-        { error: 'invalid_holder_jwk', message: 'Could not bind credential to supplied holder JWK.' },
+        {
+          error: 'invalid_holder_jwk',
+          message: 'Could not bind credential to supplied holder JWK.',
+        },
         400,
         corsHeaders
       );
@@ -493,27 +617,33 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
   // ── Real @askmi/connect Verifier Routes ─────────────────────────────────────
   if (path.startsWith('/askmi/connect/sessions')) {
     const store = new KVAskMIConnectSessionStore(env.SESSIONS);
+    let lastValidationFailureReason: 'invalid_status_reference' | 'revoked' | undefined;
     const connect = createAskMIConnect({
       verifierDid,
       audienceBaseUrl: baseUrl,
       walletBaseUrl,
       store,
-      issuerKeyResolver: async (iss: string) => {
-        // Strict trust-gated lookup: only our live Cloudflare mock issuer DID is trusted.
+      issuerKeyResolver: async (iss: string, kid?: string) => {
+        // Strict trust-gated lookup: only our active Cloudflare demo issuer DID + kid are trusted.
         if (iss !== issuerDid) return null;
+        if (kid !== ACTIVE_ISSUER_KID) return null;
         const { publicKey } = await getOrCreateIssuerKeys(env.SESSIONS);
         return publicKey;
       },
       presentationValidator: async (opts) => {
         const reqObj = opts.authorizationRequest ?? opts.request;
-        return verifySdJwtPresentationWebCrypto({
+        const res = await verifySdJwtPresentationWebCrypto({
           vpTokenString: opts.vpTokenString,
           issuerPublicKey: opts.issuerPublicKey,
           expectedAud: reqObj.client_id,
           expectedNonce: reqObj.nonce,
+          expectedVct: AGE_VCT,
+          expectedKid: ACTIVE_ISSUER_KID,
           expectedStatusListUri: `${baseUrl}/status-list/1`,
-          isStatusRevoked: isStatusIndexRevoked,
+          checkStatusIndex,
         });
+        lastValidationFailureReason = res.failureReason;
+        return res;
       },
     });
 
@@ -523,16 +653,28 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     if (request.method === 'POST' && path === '/askmi/connect/sessions') {
       const parsed = await readBoundedJson(request);
       if (!parsed.ok) {
-        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+        return jsonResponse(
+          { error: { code: parsed.code, message: parsed.message } },
+          parsed.status,
+          corsHeaders,
+          noStore
+        );
       }
       const policyId = parsed.data.policyId;
-      const returnUrl = typeof parsed.data.returnUrl === 'string' ? parsed.data.returnUrl : undefined;
+      const returnUrl =
+        typeof parsed.data.returnUrl === 'string' ? parsed.data.returnUrl : undefined;
       const result = await connect.createSession({
         policyId: policyId as never,
         ...(returnUrl !== undefined ? { returnUrl } : {}),
       });
       if (!result.ok) {
-        logEvent({ event: 'connect_create_rejected', method: 'POST', path: '/askmi/connect/sessions', status: 400, errorCode: 'UNKNOWN_POLICY' });
+        logEvent({
+          event: 'connect_create_rejected',
+          method: 'POST',
+          path: '/askmi/connect/sessions',
+          status: 400,
+          errorCode: 'UNKNOWN_POLICY',
+        });
         return jsonResponse(
           { error: { code: 'UNKNOWN_POLICY', message: 'policyId is not registered.' } },
           400,
@@ -540,7 +682,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           noStore
         );
       }
-      logEvent({ event: 'connect_session_created', method: 'POST', path: '/askmi/connect/sessions', status: 201 });
+      logEvent({
+        event: 'connect_session_created',
+        method: 'POST',
+        path: '/askmi/connect/sessions',
+        status: 201,
+      });
       return jsonResponse(
         { ...sessionResponseBody(result.session), handoff: result.handoff },
         201,
@@ -549,9 +696,15 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       );
     }
 
-    const sessionMatch = /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel))?$/.exec(path);
+    const sessionMatch =
+      /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel))?$/.exec(path);
     if (!sessionMatch) {
-      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }, 404, corsHeaders, noStore);
+      return jsonResponse(
+        { error: { code: 'NOT_FOUND', message: 'Route not found.' } },
+        404,
+        corsHeaders,
+        noStore
+      );
     }
 
     const sessionId = decodeURIComponent(sessionMatch[1]);
@@ -574,7 +727,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       }
       const failureClass =
         result.session.status === 'failed' ? await store.getFailureClass(sessionId) : undefined;
-      return jsonResponse(sessionResponseBody(result.session, failureClass), 200, corsHeaders, noStore);
+      return jsonResponse(
+        sessionResponseBody(result.session, failureClass),
+        200,
+        corsHeaders,
+        noStore
+      );
     }
 
     // GET /askmi/connect/sessions/:sessionId/request
@@ -620,7 +778,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     if (request.method === 'POST' && subroute === 'presentation') {
       const parsed = await readBoundedJson(request);
       if (!parsed.ok) {
-        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+        return jsonResponse(
+          { error: { code: parsed.code, message: parsed.message } },
+          parsed.status,
+          corsHeaders,
+          noStore
+        );
       }
       const result = await connect.completeSession({
         sessionId,
@@ -638,8 +801,15 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         return jsonResponse(body, 200, corsHeaders, noStore);
       }
       const status = httpStatusFor(result.code);
+      const isInvalidStatusRef = lastValidationFailureReason === 'invalid_status_reference';
+      const errorCode = isInvalidStatusRef ? 'invalid_status_reference' : result.code;
+      const errorMessage = isInvalidStatusRef
+        ? 'Status list reference is out of range or invalid.'
+        : result.message;
       const failureClass: WorkerFailureClass =
-        result.code === 'POLICY_DENIED' && /not eligible/i.test(result.message)
+        !isInvalidStatusRef &&
+        result.code === 'POLICY_DENIED' &&
+        result.message === CONNECT_NOT_ELIGIBLE_MESSAGE
           ? 'NOT_ELIGIBLE'
           : 'UNVERIFIABLE';
       if (result.code !== 'REPLAY_DETECTED' && result.code !== 'SESSION_TERMINAL') {
@@ -651,7 +821,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         path: '/askmi/connect/sessions/:id/presentation',
         status,
         outcome: failureClass,
-        errorCode: result.code,
+        errorCode,
       });
       return jsonResponse(
         {
@@ -659,7 +829,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           status: 'failed',
           outcome: failureClass,
           failureClass,
-          error: { code: result.code, category: failureClass, message: result.message },
+          error: { code: errorCode, category: failureClass, message: errorMessage },
         },
         status,
         corsHeaders,
@@ -671,7 +841,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     if (request.method === 'POST' && subroute === 'cancel') {
       const parsed = await readBoundedJson(request);
       if (!parsed.ok) {
-        return jsonResponse({ error: { code: parsed.code, message: parsed.message } }, parsed.status, corsHeaders, noStore);
+        return jsonResponse(
+          { error: { code: parsed.code, message: parsed.message } },
+          parsed.status,
+          corsHeaders,
+          noStore
+        );
       }
       const body = parsed.data;
       if (body.state !== undefined && body.state !== sessionId) {
@@ -695,7 +870,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           status: 200,
           outcome: 'CANCELLED',
         });
-        return jsonResponse(sessionResponseBody(result.session, 'CANCELLED'), 200, corsHeaders, noStore);
+        return jsonResponse(
+          sessionResponseBody(result.session, 'CANCELLED'),
+          200,
+          corsHeaders,
+          noStore
+        );
       }
       const status = httpStatusFor(result.code);
       return jsonResponse(

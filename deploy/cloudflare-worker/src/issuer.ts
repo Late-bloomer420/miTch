@@ -1,11 +1,13 @@
 import { createSdDisclosures, signEs256Jwt } from './webcrypto-sdjwt';
 import type { KVLike } from './kv-store';
 
-const ISSUER_KEY_KV_ID = 'issuer:ecdsa-p256:key-1';
+export const ACTIVE_ISSUER_KID = 'key-1';
+const ISSUER_KEY_KV_ID = `issuer:ecdsa-p256:${ACTIVE_ISSUER_KID}`;
 const REVOKED_STATUS_INDEX = 42;
-const AGE_VCT = 'https://askmi.demo/vct/age-credential';
+export const AGE_VCT = 'https://askmi.demo/vct/age-credential';
 
 export type DemoCredentialProfile = 'adult' | 'minor' | 'revoked';
+export type StatusIndexCheck = 'valid' | 'revoked' | 'invalid_status_reference';
 
 interface StoredIssuerKeys {
   privateJwk: JsonWebKey;
@@ -54,13 +56,15 @@ export async function getOrCreateIssuerKeys(kv: KVLike): Promise<LoadedIssuerKey
   return { privateKey, publicKey, publicJwk: stored.publicJwk };
 }
 
-export async function buildJwksResponse(kv: KVLike): Promise<{ keys: Array<Record<string, unknown>> }> {
+export async function buildJwksResponse(
+  kv: KVLike
+): Promise<{ keys: Array<Record<string, unknown>> }> {
   const { publicJwk } = await getOrCreateIssuerKeys(kv);
   return {
     keys: [
       {
         ...publicJwk,
-        kid: 'key-1',
+        kid: ACTIVE_ISSUER_KID,
         use: 'sig',
         alg: 'ES256',
       },
@@ -73,7 +77,7 @@ export async function buildDidDocument(
   kv: KVLike
 ): Promise<Record<string, unknown>> {
   const { publicJwk } = await getOrCreateIssuerKeys(kv);
-  const keyId = `${issuerDid}#key-1`;
+  const keyId = `${issuerDid}#${ACTIVE_ISSUER_KID}`;
   return {
     '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/suites/jws-2020/v1'],
     id: issuerDid,
@@ -84,7 +88,7 @@ export async function buildDidDocument(
         controller: issuerDid,
         publicKeyJwk: {
           ...publicJwk,
-          kid: 'key-1',
+          kid: ACTIVE_ISSUER_KID,
           use: 'sig',
           alg: 'ES256',
         },
@@ -101,16 +105,19 @@ function buildStatusBitstring(): Uint8Array {
   return bitstring;
 }
 
-export function isStatusIndexRevoked(idx: number): boolean {
-  if (!Number.isInteger(idx) || idx < 0) return true;
+export function checkStatusIndex(idx: number): StatusIndexCheck {
   const bitstring = buildStatusBitstring();
+  if (!Number.isInteger(idx) || idx < 0) return 'invalid_status_reference';
   const byteIndex = Math.floor(idx / 8);
-  if (byteIndex >= bitstring.length) return false;
+  if (byteIndex >= bitstring.length) return 'invalid_status_reference';
   const bitMask = 1 << (7 - (idx % 8));
-  return (bitstring[byteIndex] & bitMask) !== 0;
+  return (bitstring[byteIndex] & bitMask) !== 0 ? 'revoked' : 'valid';
 }
 
-export function buildStatusListCredential(baseUrl: string, issuerDid: string): Record<string, unknown> {
+export function buildStatusListCredential(
+  baseUrl: string,
+  issuerDid: string
+): Record<string, unknown> {
   const bitstring = buildStatusBitstring();
   let binary = '';
   for (const b of bitstring) binary += String.fromCharCode(b);
@@ -129,30 +136,15 @@ export function buildStatusListCredential(baseUrl: string, issuerDid: string): R
   };
 }
 
-function parseBirthDateClaims(
-  dateOfBirth: unknown,
-  profile: DemoCredentialProfile
-): { age: number; dateOfBirth: string; isOver18: boolean } {
-  if (typeof dateOfBirth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-    const [yStr, mStr, dStr] = dateOfBirth.split('-');
-    const y = Number(yStr);
-    const m = Number(mStr);
-    const d = Number(dStr);
-    const now = new Date();
-    const curY = now.getUTCFullYear();
-    const curM = now.getUTCMonth() + 1;
-    const curD = now.getUTCDate();
-    if (y >= 1900 && y <= curY && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      let age = curY - y;
-      if (curM < m || (curM === m && curD < d)) age -= 1;
-      if (age >= 0 && age <= 130) {
-        return { age, dateOfBirth, isOver18: age >= 18 };
-      }
-    }
+function claimsForProfile(profile: DemoCredentialProfile): {
+  age: number;
+  dateOfBirth: string;
+  isOver18: boolean;
+} {
+  if (profile === 'minor') {
+    return { age: 16, dateOfBirth: '2010-01-01', isOver18: false };
   }
-  return profile === 'minor'
-    ? { age: 16, dateOfBirth: '2010-01-01', isOver18: false }
-    : { age: 24, dateOfBirth: '2000-01-01', isOver18: true };
+  return { age: 24, dateOfBirth: '2000-01-01', isOver18: true };
 }
 
 export async function issueDemoSdJwtCredential(opts: {
@@ -161,7 +153,6 @@ export async function issueDemoSdJwtCredential(opts: {
   issuerDid: string;
   holderJwk: JsonWebKey;
   profile: DemoCredentialProfile;
-  dateOfBirth?: string;
 }): Promise<{
   format: 'vc+sd-jwt';
   credential: string;
@@ -170,7 +161,7 @@ export async function issueDemoSdJwtCredential(opts: {
   profile: DemoCredentialProfile;
   issuerDid: string;
 }> {
-  const { kv, baseUrl, issuerDid, holderJwk, profile, dateOfBirth } = opts;
+  const { kv, baseUrl, issuerDid, holderJwk, profile } = opts;
   const { privateKey } = await getOrCreateIssuerKeys(kv);
 
   // Validate holder JWK cryptographically via WebCrypto before binding into cnf
@@ -190,7 +181,7 @@ export async function issueDemoSdJwtCredential(opts: {
     alg: 'ES256',
   };
 
-  const claims = parseBirthDateClaims(dateOfBirth, profile);
+  const claims = claimsForProfile(profile);
 
   const { _sd, disclosures } = await createSdDisclosures(claims);
   const nowSec = Math.floor(Date.now() / 1000);
@@ -200,7 +191,7 @@ export async function issueDemoSdJwtCredential(opts: {
       : undefined;
 
   const issuerJwt = await signEs256Jwt(
-    { alg: 'ES256', typ: 'vc+sd-jwt', kid: 'key-1' },
+    { alg: 'ES256', typ: 'vc+sd-jwt', kid: ACTIVE_ISSUER_KID },
     {
       _sd_alg: 'sha-256',
       iss: issuerDid,

@@ -41,9 +41,7 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
 
   private isTerminal(session: AskMIConnectSession): boolean {
     return (
-      session.status === 'verified' ||
-      session.status === 'failed' ||
-      session.status === 'expired'
+      session.status === 'verified' || session.status === 'failed' || session.status === 'expired'
     );
   }
 
@@ -69,11 +67,9 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     if (existing) {
       throw new Error(`session id collision: ${session.sessionId}`);
     }
-    await this.kv.put(
-      SESSION_KEY_PREFIX + session.sessionId,
-      JSON.stringify(session),
-      { expirationTtl: KV_TTL_SECONDS }
-    );
+    await this.kv.put(SESSION_KEY_PREFIX + session.sessionId, JSON.stringify(session), {
+      expirationTtl: KV_TTL_SECONDS,
+    });
   }
 
   async get(sessionId: string): Promise<AskMIConnectSession | null> {
@@ -89,11 +85,9 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
       return { applied: false, session: current };
     }
     const updated: AskMIConnectSession = { ...current, ...update };
-    await this.kv.put(
-      SESSION_KEY_PREFIX + sessionId,
-      JSON.stringify(updated),
-      { expirationTtl: KV_TTL_SECONDS }
-    );
+    await this.kv.put(SESSION_KEY_PREFIX + sessionId, JSON.stringify(updated), {
+      expirationTtl: KV_TTL_SECONDS,
+    });
     return { applied: true, session: updated };
   }
 
@@ -149,7 +143,11 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
       return { ok: false, code: 'SESSION_TERMINAL', message: 'Session is already terminal.' };
     }
     if (typeof nonce !== 'string' || nonce !== current.nonce) {
-      return { ok: false, code: 'WRONG_NONCE', message: 'Cancellation nonce does not match session.' };
+      return {
+        ok: false,
+        code: 'WRONG_NONCE',
+        message: 'Cancellation nonce does not match session.',
+      };
     }
     const consumed = await this.consume(sessionId);
     if (!consumed) {
