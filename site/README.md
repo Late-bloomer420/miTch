@@ -17,5 +17,29 @@ consumers. The original file is intentionally left in place for now (no delete
 yet); once this separation is confirmed on `master`, the package can be removed
 in a dedicated, reviewed step.
 
-The page is fully self-contained (no relative asset references), so this single
-file is the entire deploy artifact.
+## What is deployed now (updated 2026-12-12)
+
+The page is **no longer a single self-contained file**. Since #381 the Pages
+workflow publishes:
+
+- `index.html`,
+- `vendor/qrcode.min.js` (vendored QR library, see
+  [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)),
+- the built wallet PWA under `/wallet/` (from `src/apps/wallet-pwa`), which is
+  why the workflow builds the monorepo.
+
+The page also calls a **hosted backend**: the Cloudflare Worker
+`askmi-live-api` in [`deploy/cloudflare-worker/`](../deploy/cloudflare-worker/)
+issues fictional demo credentials and verifies presentations. Decision and
+limits: [ADR-014](../docs/03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md);
+evidence: [`docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](../docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md).
+
+Known limits of this hosting (tracked in `docs/BACKLOG.md`, "Gehostete Live-Demo"):
+
+- The wallet under `/wallet/` shares its origin with this page and with every
+  other GitHub Pages site of the account, and GitHub Pages cannot send
+  `Content-Security-Policy` or `frame-ancestors` headers.
+- The Pages deploy runs on every push to `master` and is not gated on CI.
+
+The text above this section describes the original 2026-07-07 extraction and is
+kept as history.

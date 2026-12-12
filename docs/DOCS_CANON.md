@@ -106,6 +106,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 - **ADOPT-1 planning gate ("Sign in with AskMI" / `@askmi/connect`):** `docs/tasks/ADOPT_1_CONNECT_PLAN.md`
 - **ADOPT-1.0 product boundary decision:** `docs/tasks/ADOPT_1_PRODUCT_BOUNDARY_DECISION.md`
 - **ADOPT-1.1 minimal session contract:** `docs/tasks/ADOPT_1_MINIMAL_SESSION_CONTRACT.md`
+- **Hosted live demo Worker `askmi-live-api` (decision, threat entries HD-1..HD-10, dated evidence 2026-12-12):** [03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md](03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md), [qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md](qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md); operating notes in `deploy/cloudflare-worker/README.md`; vendored code in [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). Demo scope with fictional data only; not pilot architecture.
 - **Repository ecosystem (canonical repo, related repositories, consolidation rule):** `docs/REPOSITORY_ECOSYSTEM.md`
 - **ADOPT-1.2 SDK/API shape:** `docs/tasks/ADOPT_1_SDK_API_SHAPE.md`
 - **Security audit remediation roadmap:** `docs/security/SECURITY_AUDIT_ROADMAP_2026-10-01.md`
