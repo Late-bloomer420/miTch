@@ -119,7 +119,13 @@ async function makeEnv(overrides = {}) {
           ? overrides.RATE_LIMITER
           : makeAllowRateLimiter(seenRateLimitKeys),
       PUBLIC_BASE_URL: BASE,
-      WALLET_BASE_URL: 'https://late-bloomer420.github.io/miTch/',
+      WALLET_BASE_URL:
+        'WALLET_BASE_URL' in overrides
+          ? overrides.WALLET_BASE_URL
+          : 'https://askmi-wallet.pages.dev/',
+      ...(overrides.CORS_ALLOWED_ORIGINS
+        ? { CORS_ALLOWED_ORIGINS: overrides.CORS_ALLOWED_ORIGINS }
+        : {}),
       ...(overrides.CF_VERSION_METADATA
         ? { CF_VERSION_METADATA: overrides.CF_VERSION_METADATA }
         : {}),
@@ -370,6 +376,61 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without touchin
     env
   );
   assert.equal(badCors.status, 403);
+});
+
+test('CORS production defaults allow dedicated wallet origin and github.io, reject localhost unless explicitly configured', async () => {
+  const { env } = await makeEnv();
+
+  // Dedicated wallet origin (https://askmi-wallet.pages.dev) and marketing origin allowed
+  for (const allowedOrigin of [
+    'https://askmi-wallet.pages.dev',
+    'https://late-bloomer420.github.io',
+  ]) {
+    const res = await workerDefault.fetch(
+      new Request(`${BASE}/health`, { headers: { Origin: allowedOrigin } }),
+      env
+    );
+    assert.equal(res.status, 200, `Expected 200 for allowed origin ${allowedOrigin}`);
+    assert.equal(res.headers.get('access-control-allow-origin'), allowedOrigin);
+  }
+
+  // Localhost origins rejected by default in production (S9)
+  for (const localOrigin of [
+    'http://localhost:5174',
+    'https://localhost:5174',
+    'http://localhost:4173',
+    'http://127.0.0.1:5174',
+  ]) {
+    const res = await workerDefault.fetch(
+      new Request(`${BASE}/health`, { headers: { Origin: localOrigin } }),
+      env
+    );
+    assert.equal(res.status, 403, `Expected 403 for localhost origin ${localOrigin}`);
+    assert.equal((await res.json()).error, 'CORS_ORIGIN_DENIED');
+  }
+
+  // Explicit CORS_ALLOWED_ORIGINS opt-in works for local development
+  const { env: devEnv } = await makeEnv({ CORS_ALLOWED_ORIGINS: 'http://localhost:5174' });
+  const devRes = await workerDefault.fetch(
+    new Request(`${BASE}/health`, { headers: { Origin: 'http://localhost:5174' } }),
+    devEnv
+  );
+  assert.equal(devRes.status, 200);
+  assert.equal(devRes.headers.get('access-control-allow-origin'), 'http://localhost:5174');
+
+  // Custom HTTPS WALLET_BASE_URL automatically enters CORS allowlist (single-line config)
+  const { env: customWalletEnv } = await makeEnv({
+    WALLET_BASE_URL: 'https://wallet.askmi.example/',
+  });
+  const customRes = await workerDefault.fetch(
+    new Request(`${BASE}/health`, { headers: { Origin: 'https://wallet.askmi.example' } }),
+    customWalletEnv
+  );
+  assert.equal(customRes.status, 200);
+  assert.equal(
+    customRes.headers.get('access-control-allow-origin'),
+    'https://wallet.askmi.example'
+  );
 });
 
 test('/health succeeds without Durable Object access and without key import (configured vs missing)', async () => {

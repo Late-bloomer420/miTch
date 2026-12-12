@@ -19,6 +19,15 @@ App; started by `pnpm dev:wallet` / `pnpm demo`
 
 `@askmi/audit-log`, `@askmi/data-flow`, `@askmi/layer-resolver`, `@askmi/mdoc`, `@askmi/oid4vp`, `@askmi/policy-engine`, `@askmi/predicates`, `@askmi/secure-storage`, `@askmi/shared-crypto`, `@askmi/shared-types`, `@askmi/wallet-core` (only `ReputationSensor`)
 
+## Hosted deployment & origin isolation (Cloudflare Pages)
+
+- **Dedicated origin (working assumption):** `https://askmi-wallet.pages.dev` (Cloudflare Pages project `askmi-wallet`, built with `VITE_BASE_PATH=/` and deployed via `.github/workflows/deploy-wallet.yml`). The origin and project name are configured in a single `env` block in `deploy-wallet.yml` (and mirrored by `vars.WALLET_BASE_URL` in `deploy/cloudflare-worker/wrangler.jsonc`), so switching to a custom domain is a one-line change.
+- **HTTP security headers (`public/_headers`):** Shipped into `dist/_headers` and enforced by Cloudflare Pages: strict `Content-Security-Policy` (including `frame-ancestors 'none'`, `script-src 'self'`, no `'unsafe-eval'`, `connect-src 'self' https://askmi-live-api.askmi.workers.dev`, `style-src 'self' 'unsafe-inline'` for React inline style props), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera/microphone/geolocation disabled — wallet-pwa has no camera scanner), and `Cross-Origin-Opener-Policy: same-origin`.
+- **User-visible impact of the origin split:**
+  - **Fresh IndexedDB vault:** Because the wallet runs on a new origin, credentials and holder keys stored under the legacy `late-bloomer420.github.io` origin are not present; users start with an empty wallet and obtain a fresh demo credential (acceptable for the public demo).
+  - **Origin-bound passkeys:** WebAuthn passkeys are bound to the origin / `rpId`. Passkeys registered under `late-bloomer420.github.io` will not work on the new wallet origin.
+  - **Legacy path transition:** The old hosted path `/miTch/wallet/` on GitHub Pages remains reachable until the follow-up kill-switch PR replaces it with a self-unregistering Service Worker and redirect notice.
+
 ## Limits and open points
 
 - `WalletService.ts` is a large class; decomposition plan: `docs/03-architecture/mvp/ADR-013_WalletService_Monolith_Decomposition_Strategy.md`.
