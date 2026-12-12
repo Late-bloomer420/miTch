@@ -54,8 +54,13 @@ assert.equal(
   'configured',
   `Expected issuerKey=configured, got ${String(healthBody.issuerKey)}`
 );
+assert.equal(
+  healthBody.sessionStore,
+  'configured',
+  `Expected sessionStore=configured, got ${String(healthBody.sessionStore)}`
+);
 console.log(
-  `Live /health OK: tag=${healthBody.deployment.tag} versionId=${String(healthBody.deployment.versionId)} issuerKey=${healthBody.issuerKey}`
+  `Live /health OK: tag=${healthBody.deployment.tag} versionId=${String(healthBody.deployment.versionId)} issuerKey=${healthBody.issuerKey} sessionStore=${healthBody.sessionStore}`
 );
 
 const dobRes = await fetch(`${baseUrl}/credential`, {

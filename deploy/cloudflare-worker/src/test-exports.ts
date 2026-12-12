@@ -10,4 +10,5 @@ export {
   issueDemoSdJwtCredential,
   loadIssuerKeysFromSecret,
 } from './issuer';
+export { DurableObjectAskMIConnectSessionStore, SessionDurableObject } from './session-do';
 export { verifySdJwtPresentationWebCrypto } from './webcrypto-sdjwt';
