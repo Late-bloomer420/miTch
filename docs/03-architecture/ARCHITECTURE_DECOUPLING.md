@@ -135,13 +135,15 @@ completed runtime migration.
 
 ### ARCH-02 — Presentation Is Not Structurally Bound to Authorization
 
-**Priority:** P0 · **Status:** OPEN
+**Priority:** P0 · **Status:** Authorization-before-read behavior fixed; builder type contract remains open.
 
 **Evidence:**
 [`WalletService.generateProximityResponse()`](../../src/apps/wallet-pwa/src/services/WalletService.ts)
 and [Spec 112](../specs/112_Component_Isolation_Model.md).
 
-`WalletService.generateProximityResponse()` currently:
+[PR #345](https://github.com/Late-bloomer420/miTch/pull/345) binds the selected credential, verifier and nonce before the online SD-JWT and proximity mdoc paths read the stored credential. The [December acceptance record](../qa/ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md) describes 19 synthetic boundary cases: denied, unresolved and mismatched decisions produced zero raw reads and builder calls. The proposed structural builder contract below remains open; real proximity device authentication and browser E2E require separate verification.
+
+At the original audit baseline, `WalletService.generateProximityResponse()`:
 
 1. accepts a caller-provided `credId`;
 2. loads and decodes that raw credential before policy evaluation;
@@ -151,10 +153,9 @@ and [Spec 112](../specs/112_Component_Isolation_Model.md).
 6. builds from the originally supplied credential and records `VP_SENT` with
    `status: 'SUCCESS'`.
 
-The code does filter disclosed elements through the authorized claim set, so
-this audit does not claim demonstrated raw-claim exfiltration. The structural
-boundary is nevertheless unsound: the authorization result does not make the
-subsequent credential choice unrepresentable.
+The audited code filtered disclosed elements through the authorized claim set;
+the audit did not claim demonstrated raw-claim exfiltration. The remaining
+structural goal is to make an unauthorized credential choice unrepresentable.
 
 **Re-check 2026-10-23 (`624cf9a`):** unchanged. `storage.load(credId)` and
 `mdocDecodeMdoc()` still run before `evaluateRequest()`, and no
