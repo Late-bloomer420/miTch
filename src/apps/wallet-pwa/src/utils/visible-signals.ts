@@ -13,7 +13,7 @@ interface SignalBase {
 }
 
 export type VisibleSignal =
-  | (SignalBase & { layer: 'observed'; value: string; full?: string })
+  | (SignalBase & { layer: 'observed'; value: string; short?: string; full?: string })
   | (SignalBase & { layer: 'potential' | 'unknown' });
 
 export type ObservedSignal = Extract<VisibleSignal, { layer: 'observed' }>;
@@ -60,14 +60,23 @@ const size = (w?: number, h?: number): string | undefined =>
 const has = <T>(v: T | undefined | null, format: (v: T) => string): string | undefined =>
   v === undefined || v === null ? undefined : format(v);
 
-function displayPreferences(matchMedia: SignalEnv['matchMedia']): string {
-  if (!matchMedia) return NOT_EXPOSED;
+// Only the accessibility settings can hint at health needs; dark mode alone cannot.
+function displayPreferences(matchMedia: SignalEnv['matchMedia']): {
+  value: string;
+  sensitive: boolean;
+} {
+  if (!matchMedia) return { value: NOT_EXPOSED, sensitive: false };
   const on = (q: string) => matchMedia(q).matches;
-  return parts(
-    on('(prefers-color-scheme: dark)') ? 'dark mode' : 'light or no preference',
-    on('(prefers-reduced-motion: reduce)') ? 'reduced motion' : 'motion not reduced',
-    on('(prefers-contrast: more)') ? 'more contrast' : 'contrast not increased'
-  );
+  const reducedMotion = on('(prefers-reduced-motion: reduce)');
+  const moreContrast = on('(prefers-contrast: more)');
+  return {
+    value: parts(
+      on('(prefers-color-scheme: dark)') ? 'dark mode' : 'light or no preference',
+      reducedMotion ? 'reduced motion' : 'motion not reduced',
+      moreContrast ? 'more contrast' : 'contrast not increased'
+    ),
+    sensitive: reducedMotion || moreContrast,
+  };
 }
 
 // Querying a permission state never shows a prompt.
@@ -94,7 +103,7 @@ export async function collectVisibleSignals(env: SignalEnv): Promise<ObservedSig
     label: string,
     value: string,
     reveals: string,
-    extra: { sensitive?: boolean; full?: string } = {}
+    extra: { sensitive?: boolean; short?: string; full?: string } = {}
   ): ObservedSignal => ({ layer: 'observed', id, label, value, reveals, ...extra });
 
   const lowEntropy = [
@@ -103,13 +112,15 @@ export async function collectVisibleSignals(env: SignalEnv): Promise<ObservedSig
     has(uaData?.mobile, (m) => (m ? 'mobile' : 'not mobile')),
   ];
 
+  const display = displayPreferences(env.matchMedia);
+
   return [
     observed(
       'browser',
       'Browser and operating system',
       parts(...lowEntropy, nav.userAgent),
       'Your browser, its version and your operating system.',
-      { full: nav.userAgent }
+      { short: lowEntropy.filter(Boolean).join(' · '), full: nav.userAgent }
     ),
     observed(
       'languages',
@@ -147,9 +158,9 @@ export async function collectVisibleSignals(env: SignalEnv): Promise<ObservedSig
     observed(
       'display',
       'Display preferences',
-      displayPreferences(env.matchMedia),
+      display.value,
       'Your settings. Accessibility settings can hint at health needs.',
-      { sensitive: true }
+      { sensitive: display.sensitive }
     ),
     observed(
       'privacy',
