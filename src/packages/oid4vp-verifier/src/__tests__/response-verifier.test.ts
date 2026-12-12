@@ -74,6 +74,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(true);
@@ -88,6 +89,7 @@ describe('verifyAuthorizationResponse', () => {
                 response: buildResponse({ state: 'anything' }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(true);
@@ -100,6 +102,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: nonce,
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 // Note: NOT skipping nonce check
             });
             expect(result.valid).toBe(true);
@@ -116,6 +119,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: nonce,
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
             });
             expect(r1.valid).toBe(true);
 
@@ -125,6 +129,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: nonce,
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
             });
             expect(r2.valid).toBe(false);
             expect(r2.errors).toContain('Nonce replay detected');
@@ -136,12 +141,14 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
             });
             const r2 = await verifyAuthorizationResponse({
                 response: buildResponse(),
                 expectedNonce: uniqueNonce(),
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
             });
             expect(r1.valid).toBe(true);
             expect(r2.valid).toBe(true);
@@ -155,6 +162,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -167,6 +175,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'state-abc',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -179,6 +188,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'expected-state',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.errors[0]).toContain('expected-state');
@@ -194,6 +204,7 @@ describe('verifyAuthorizationResponse', () => {
                 }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -209,6 +220,7 @@ describe('verifyAuthorizationResponse', () => {
                 }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -222,6 +234,7 @@ describe('verifyAuthorizationResponse', () => {
                 response: buildResponse({ vp_token: '' }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -239,6 +252,7 @@ describe('verifyAuthorizationResponse', () => {
                 response: buildResponse({ vp_token: vpObject as VerifiablePresentation }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(true);
@@ -256,6 +270,7 @@ describe('verifyAuthorizationResponse', () => {
                 response: buildResponse({ vp_token: vpObject as VerifiablePresentation }),
                 expectedNonce: uniqueNonce(),
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -280,6 +295,7 @@ describe('verifyAuthorizationResponse', () => {
                 },
                 expectedNonce: uniqueNonce(),
                 definition: MULTI_DESCRIPTOR_DEF,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
@@ -298,6 +314,7 @@ describe('verifyAuthorizationResponse', () => {
                 expectedNonce: uniqueNonce(),
                 expectedState: 'good',
                 definition: DEFINITION,
+                verifyCredentialSignatures: false,
                 skipNonceCheck: true,
             });
             expect(result.valid).toBe(false);
