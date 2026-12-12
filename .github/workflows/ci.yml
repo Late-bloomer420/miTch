@@ -56,6 +56,21 @@ jobs:
       - name: 🔍 Lint
         run: pnpm lint
 
+  workspace-layers:
+    name: Workspace dependency layers and cycles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/check-workspace-layers.test.mjs
+      - run: pnpm -r list --depth -1 --json | node scripts/check-workspace-layers.mjs
+        shell: bash
+
   layer-validation:
     name: Layer Protection Validation
     runs-on: ubuntu-latest
