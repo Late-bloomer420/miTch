@@ -27,6 +27,23 @@ export function authorizedDisclosureClaims(
   return out;
 }
 
+/**
+ * Claim names the verifier asked for as raw values and does not get: requested,
+ * but neither allowed for disclosure nor answered by a proof, in any requirement.
+ * Display only. A requirement without `requested_claims` contributes nothing, so
+ * an unknown request never turns into a statement.
+ */
+export function heldBackClaims(
+  capsule: Pick<DecisionCapsule, 'authorized_requirements'>
+): string[] {
+  const requirements = capsule.authorized_requirements ?? [];
+  const shared = new Set(
+    requirements.flatMap((req) => [...(req.allowed_claims ?? []), ...(req.proven_claims ?? [])])
+  );
+  const requested = requirements.flatMap((req) => req.requested_claims ?? []);
+  return [...new Set(requested)].filter((name) => !shared.has(name));
+}
+
 /** Authorize a single stored credential for this presentation before opening its payload. */
 export function authorizeStoredPresentation(
   capsule: DecisionCapsule | null | undefined,

@@ -1,3 +1,4 @@
+import { heldBackClaims } from '../utils/authorized-disclosure';
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../runtime', () => ({
@@ -127,5 +128,26 @@ describe('API-02: presentation discloses only policy-authorized claims', () => {
       nonce: 'n-2',
     });
     expect(decodeDisclosureNames(overAsk.vpToken).sort()).toEqual(['age', 'isOver18']);
+  });
+});
+
+describe('heldBackClaims', () => {
+  const req = (requested: string[], allowed: string[], proven: string[] = []) => ({
+    credential_type: 'T',
+    allowed_claims: allowed,
+    proven_claims: proven,
+    selected_credential_id: 'c',
+    issuer_trust_refs: [],
+    requested_claims: requested,
+  });
+
+  it('is the exact complement of what may be disclosed', () => {
+    const capsule = {
+      verdict: 'PROMPT' as const,
+      authorized_requirements: [req(['a', 'b', 'x'], ['a']), req(['b', 'x', 'p'], ['b'], ['p'])],
+    };
+    const requested = ['a', 'b', 'x', 'p'];
+    expect(heldBackClaims(capsule)).toEqual(['x']);
+    expect(authorizedDisclosureClaims(capsule, requested)).toEqual(['a', 'b']);
   });
 });
