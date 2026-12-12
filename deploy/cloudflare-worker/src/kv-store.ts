@@ -17,6 +17,13 @@ export interface KVLike {
 
 export type WorkerFailureClass = 'NOT_ELIGIBLE' | 'UNVERIFIABLE' | 'CANCELLED';
 export type WorkerOutcome = 'CONFIRMED' | WorkerFailureClass;
+export type StoredFailureErrorCode = 'invalid_status_reference' | 'USER_CANCELLED';
+
+export interface StoredFailureRecord {
+  failureClass: WorkerFailureClass;
+  errorCode?: StoredFailureErrorCode;
+  errorMessage?: string;
+}
 
 const SESSION_KEY_PREFIX = 'session:';
 const CONSUMED_KEY_PREFIX = 'consumed:';
@@ -107,16 +114,46 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     return 0;
   }
 
-  async recordFailureClass(sessionId: string, failureClass: WorkerFailureClass): Promise<void> {
-    await this.kv.put(OUTCOME_KEY_PREFIX + sessionId, failureClass, {
+  async recordFailure(
+    sessionId: string,
+    failureClass: WorkerFailureClass,
+    errorCode?: StoredFailureErrorCode,
+    errorMessage?: string
+  ): Promise<void> {
+    const record: StoredFailureRecord = {
+      failureClass,
+      ...(errorCode ? { errorCode } : {}),
+      ...(errorMessage ? { errorMessage } : {}),
+    };
+    await this.kv.put(OUTCOME_KEY_PREFIX + sessionId, JSON.stringify(record), {
       expirationTtl: KV_TTL_SECONDS,
     });
   }
 
-  async getFailureClass(sessionId: string): Promise<WorkerFailureClass | undefined> {
+  async getFailure(sessionId: string): Promise<StoredFailureRecord | undefined> {
     const raw = await this.kv.get(OUTCOME_KEY_PREFIX + sessionId);
+    if (!raw) return undefined;
     if (raw === 'NOT_ELIGIBLE' || raw === 'UNVERIFIABLE' || raw === 'CANCELLED') {
-      return raw;
+      return { failureClass: raw };
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<StoredFailureRecord>;
+      if (
+        parsed.failureClass === 'NOT_ELIGIBLE' ||
+        parsed.failureClass === 'UNVERIFIABLE' ||
+        parsed.failureClass === 'CANCELLED'
+      ) {
+        return {
+          failureClass: parsed.failureClass,
+          ...(parsed.errorCode === 'invalid_status_reference' ||
+          parsed.errorCode === 'USER_CANCELLED'
+            ? { errorCode: parsed.errorCode }
+            : {}),
+          ...(typeof parsed.errorMessage === 'string' ? { errorMessage: parsed.errorMessage } : {}),
+        };
+      }
+    } catch {
+      return undefined;
     }
     return undefined;
   }
@@ -160,7 +197,7 @@ export class KVAskMIConnectSessionStore implements AskMIConnectSessionStore {
     if (!updated.applied || !updated.session) {
       return { ok: false, code: 'SESSION_TERMINAL', message: 'Session is already terminal.' };
     }
-    await this.recordFailureClass(sessionId, 'CANCELLED');
+    await this.recordFailure(sessionId, 'CANCELLED', 'USER_CANCELLED');
     return { ok: true, session: updated.session };
   }
 }

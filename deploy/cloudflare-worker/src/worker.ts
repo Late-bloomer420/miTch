@@ -18,9 +18,12 @@ import {
 import {
   KVAskMIConnectSessionStore,
   type KVLike,
+  type StoredFailureRecord,
   type WorkerFailureClass,
   type WorkerOutcome,
 } from './kv-store';
+
+export { verifySdJwtPresentationWebCrypto, checkStatusIndex };
 
 export interface WorkerVersionMetadata {
   id?: string;
@@ -212,8 +215,9 @@ function outcomeFor(
 
 function sessionResponseBody(
   session: AskMIConnectSession,
-  failureClass?: WorkerFailureClass
+  failure?: StoredFailureRecord
 ): Record<string, unknown> {
+  const failureClass = failure?.failureClass;
   const base: Record<string, unknown> = {
     sessionId: session.sessionId,
     status: session.status,
@@ -228,10 +232,14 @@ function sessionResponseBody(
     base.provenance = session.provenance;
   } else if (session.status === 'failed') {
     const category = failureClass ?? 'UNVERIFIABLE';
+    const code =
+      failure?.errorCode ??
+      (category === 'CANCELLED' ? 'USER_CANCELLED' : (session.errorCode ?? 'INTERNAL_ERROR'));
     base.failureClass = category;
     base.error = {
-      code: category === 'CANCELLED' ? 'USER_CANCELLED' : (session.errorCode ?? 'INTERNAL_ERROR'),
+      code,
       category,
+      ...(failure?.errorMessage ? { message: failure.errorMessage } : {}),
     };
   }
   return base;
@@ -725,14 +733,9 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           noStore
         );
       }
-      const failureClass =
-        result.session.status === 'failed' ? await store.getFailureClass(sessionId) : undefined;
-      return jsonResponse(
-        sessionResponseBody(result.session, failureClass),
-        200,
-        corsHeaders,
-        noStore
-      );
+      const failure =
+        result.session.status === 'failed' ? await store.getFailure(sessionId) : undefined;
+      return jsonResponse(sessionResponseBody(result.session, failure), 200, corsHeaders, noStore);
     }
 
     // GET /askmi/connect/sessions/:sessionId/request
@@ -813,7 +816,12 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           ? 'NOT_ELIGIBLE'
           : 'UNVERIFIABLE';
       if (result.code !== 'REPLAY_DETECTED' && result.code !== 'SESSION_TERMINAL') {
-        await store.recordFailureClass(sessionId, failureClass);
+        await store.recordFailure(
+          sessionId,
+          failureClass,
+          isInvalidStatusRef ? 'invalid_status_reference' : undefined,
+          isInvalidStatusRef ? errorMessage : undefined
+        );
       }
       logEvent({
         event: 'connect_failed',
@@ -871,7 +879,10 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
           outcome: 'CANCELLED',
         });
         return jsonResponse(
-          sessionResponseBody(result.session, 'CANCELLED'),
+          sessionResponseBody(result.session, {
+            failureClass: 'CANCELLED',
+            errorCode: 'USER_CANCELLED',
+          }),
           200,
           corsHeaders,
           noStore

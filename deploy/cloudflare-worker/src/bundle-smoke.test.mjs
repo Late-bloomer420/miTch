@@ -1,7 +1,11 @@
 /* global atob, btoa, console, crypto, Request, TextEncoder */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import workerDefault, { handleWorkerRequest } from '../dist/worker.js';
+import workerDefault, {
+  checkStatusIndex,
+  handleWorkerRequest,
+  verifySdJwtPresentationWebCrypto,
+} from '../dist/worker.js';
 
 const BASE = 'https://askmi-live-api.askmi.workers.dev';
 const ORIGIN = 'https://late-bloomer420.github.io';
@@ -564,40 +568,86 @@ test('negative crypto checks: tampered signature, wrong aud, wrong nonce, and no
   assert.ok(!JSON.stringify(rCorrupt.body).includes('Signature verify threw'));
 });
 
-test('negative VC claim checks: missing exp, expired exp, wrong vct, wrong kid, duplicate disclosures', async () => {
+test('negative VC claim checks (HTTP + direct bundled validator exact reasons): missing exp, expired exp, wrong vct, wrong kid, duplicate disclosures', async () => {
   const env = makeEnv();
   const nowSec = Math.floor(Date.now() / 1000);
 
+  async function loadIssuerPublicKey() {
+    await workerDefault.fetch(new Request(`${BASE}/health`), env);
+    const stored = JSON.parse(await env.SESSIONS.get('issuer:ecdsa-p256:key-1'));
+    return crypto.subtle.importKey(
+      'jwk',
+      stored.publicJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      true,
+      ['verify']
+    );
+  }
+
+  async function runDirectValidator(crafted) {
+    const issuerPublicKey = await loadIssuerPublicKey();
+    return verifySdJwtPresentationWebCrypto({
+      vpTokenString: crafted.vpToken,
+      issuerPublicKey,
+      expectedAud: crafted.authRequest.client_id,
+      expectedNonce: crafted.authRequest.nonce,
+      expectedVct: 'https://askmi.demo/vct/age-credential',
+      expectedKid: 'key-1',
+      expectedStatusListUri: `${BASE}/status-list/1`,
+      checkStatusIndex,
+    });
+  }
+
   const noExp = await buildCraftedPresentation(env, { omitExp: true });
+  const directNoExp = await runDirectValidator(noExp);
+  assert.equal(directNoExp.ok, false);
+  assert.equal(directNoExp.errors[0], 'Missing or invalid exp claim');
   const rNoExp = await submitVp(env, noExp.sessionId, noExp.authRequest, noExp.vpToken);
   assert.equal(rNoExp.status, 403);
   assert.equal(rNoExp.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rNoExp.body.error.code, 'SIGNATURE_INVALID');
 
   const expired = await buildCraftedPresentation(env, { vcPayload: { exp: nowSec - 10 } });
+  const directExp = await runDirectValidator(expired);
+  assert.equal(directExp.ok, false);
+  assert.equal(directExp.errors[0], 'Credential expired');
   const rExp = await submitVp(env, expired.sessionId, expired.authRequest, expired.vpToken);
   assert.equal(rExp.status, 403);
   assert.equal(rExp.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rExp.body.error.code, 'SIGNATURE_INVALID');
 
   const wrongVct = await buildCraftedPresentation(env, {
     vcPayload: { vct: 'https://askmi.demo/vct/other-credential' },
   });
+  const directVct = await runDirectValidator(wrongVct);
+  assert.equal(directVct.ok, false);
+  assert.equal(directVct.errors[0], 'Unexpected credential vct');
   const rVct = await submitVp(env, wrongVct.sessionId, wrongVct.authRequest, wrongVct.vpToken);
   assert.equal(rVct.status, 403);
   assert.equal(rVct.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rVct.body.error.code, 'SIGNATURE_INVALID');
 
   const wrongKid = await buildCraftedPresentation(env, { vcHeader: { kid: 'key-old' } });
+  const directKid = await runDirectValidator(wrongKid);
+  assert.equal(directKid.ok, false);
+  assert.equal(directKid.errors[0], 'Unexpected or missing issuer kid');
   const rKid = await submitVp(env, wrongKid.sessionId, wrongKid.authRequest, wrongKid.vpToken);
   assert.equal(rKid.status, 403);
   assert.equal(rKid.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rKid.body.error.code, 'UNTRUSTED_ISSUER');
 
   const ageDisc = b64urlJson(['salt-dup', 'age', 24]);
   const dupSeg = await buildCraftedPresentation(env, {
     disclosures: [ageDisc, ageDisc],
     sdDisclosures: [ageDisc],
   });
+  const directDupSeg = await runDirectValidator(dupSeg);
+  assert.equal(directDupSeg.ok, false);
+  assert.equal(directDupSeg.errors[0], 'Duplicate SD-JWT disclosure segment');
   const rDupSeg = await submitVp(env, dupSeg.sessionId, dupSeg.authRequest, dupSeg.vpToken);
   assert.equal(rDupSeg.status, 403);
   assert.equal(rDupSeg.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rDupSeg.body.error.code, 'SIGNATURE_INVALID');
 
   const ageDiscA = b64urlJson(['salt-a', 'age', 24]);
   const ageDiscB = b64urlJson(['salt-b', 'age', 24]);
@@ -605,13 +655,34 @@ test('negative VC claim checks: missing exp, expired exp, wrong vct, wrong kid, 
     disclosures: [ageDiscA, ageDiscB],
     sdDisclosures: [ageDiscA, ageDiscB],
   });
+  const directDupName = await runDirectValidator(dupName);
+  assert.equal(directDupName.ok, false);
+  assert.equal(directDupName.errors[0], 'Duplicate claim name in SD-JWT disclosures');
   const rDupName = await submitVp(env, dupName.sessionId, dupName.authRequest, dupName.vpToken);
   assert.equal(rDupName.status, 403);
   assert.equal(rDupName.body.outcome, 'UNVERIFIABLE');
+  assert.equal(rDupName.body.error.code, 'SIGNATURE_INVALID');
+
+  const corruptSig = await buildCraftedPresentation(env, { corruptSigBase64: true });
+  const directCorrupt = await runDirectValidator(corruptSig);
+  assert.equal(directCorrupt.ok, false);
+  assert.equal(
+    directCorrupt.errors[0],
+    'Signature verification failed: ECDSA signature verification error'
+  );
 });
 
-test('out-of-range and malformed status_list references fail closed with invalid_status_reference (not revoked)', async () => {
+test('out-of-range and malformed status_list references fail closed with invalid_status_reference on BOTH POST and GET (not revoked)', async () => {
   const env = makeEnv();
+
+  async function getSession(sessionId) {
+    const res = await workerDefault.fetch(
+      new Request(`${BASE}/askmi/connect/sessions/${sessionId}`, { headers: { Origin: ORIGIN } }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return res.json();
+  }
 
   const outOfRange = await buildCraftedPresentation(env, {
     vcPayload: { status: { status_list: { idx: 9999, uri: `${BASE}/status-list/1` } } },
@@ -626,6 +697,11 @@ test('out-of-range and malformed status_list references fail closed with invalid
   assert.equal(rOor.body.outcome, 'UNVERIFIABLE');
   assert.equal(rOor.body.error.code, 'invalid_status_reference');
   assert.ok(!/revoked/i.test(rOor.body.error.message));
+  const gOor = await getSession(outOfRange.sessionId);
+  assert.equal(gOor.status, 'failed');
+  assert.equal(gOor.outcome, 'UNVERIFIABLE');
+  assert.equal(gOor.error.code, 'invalid_status_reference');
+  assert.ok(!/revoked/i.test(JSON.stringify(gOor.error)));
 
   const negIdx = await buildCraftedPresentation(env, {
     vcPayload: { status: { status_list: { idx: -1, uri: `${BASE}/status-list/1` } } },
@@ -634,6 +710,10 @@ test('out-of-range and malformed status_list references fail closed with invalid
   assert.equal(rNeg.status, 403);
   assert.equal(rNeg.body.outcome, 'UNVERIFIABLE');
   assert.equal(rNeg.body.error.code, 'invalid_status_reference');
+  const gNeg = await getSession(negIdx.sessionId);
+  assert.equal(gNeg.outcome, 'UNVERIFIABLE');
+  assert.equal(gNeg.error.code, 'invalid_status_reference');
+  assert.ok(!/revoked/i.test(JSON.stringify(gNeg.error)));
 
   const malformedStatus = await buildCraftedPresentation(env, {
     vcPayload: { status: {} },
@@ -647,4 +727,8 @@ test('out-of-range and malformed status_list references fail closed with invalid
   assert.equal(rMal.status, 403);
   assert.equal(rMal.body.outcome, 'UNVERIFIABLE');
   assert.equal(rMal.body.error.code, 'invalid_status_reference');
+  const gMal = await getSession(malformedStatus.sessionId);
+  assert.equal(gMal.outcome, 'UNVERIFIABLE');
+  assert.equal(gMal.error.code, 'invalid_status_reference');
+  assert.ok(!/revoked/i.test(JSON.stringify(gMal.error)));
 });
