@@ -371,18 +371,29 @@ test('missing, malformed, wrong-curve, or public-only ISSUER_PRIVATE_JWK fails c
     'verify',
   ]);
   const p384PrivateJwk = await crypto.subtle.exportKey('jwk', p384Pair.privateKey);
-  const validPair = await generateThrowawayIssuerKeyPair();
+  const validPairA = await generateThrowawayIssuerKeyPair();
+  const validPairB = await generateThrowawayIssuerKeyPair();
+  const parsedA = JSON.parse(validPairA.secretJson);
+  const parsedB = JSON.parse(validPairB.secretJson);
+  const mismatchedKeyPairJson = JSON.stringify({
+    kty: 'EC',
+    crv: 'P-256',
+    x: parsedB.x,
+    y: parsedB.y,
+    d: parsedA.d,
+  });
 
   const invalidSecrets = [
     { name: 'missing secret', value: undefined },
     { name: 'empty secret', value: '   ' },
     { name: 'malformed JSON', value: '{not-json' },
     { name: 'wrong curve P-384', value: JSON.stringify(p384PrivateJwk) },
-    { name: 'public-only JWK (missing d)', value: JSON.stringify(validPair.publicJwk) },
+    { name: 'public-only JWK (missing d)', value: JSON.stringify(validPairA.publicJwk) },
     {
       name: 'invalid EC coordinates',
       value: JSON.stringify({ kty: 'EC', crv: 'P-256', x: 'bad', y: 'bad', d: 'bad' }),
     },
+    { name: 'mismatched d (key A) with x/y (key B)', value: mismatchedKeyPairJson },
   ];
 
   for (const tc of invalidSecrets) {

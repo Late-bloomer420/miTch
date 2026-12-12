@@ -355,6 +355,9 @@ function logEvent(fields: {
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
 }
 
+// On Cloudflare Workers edge requests, CF-Connecting-IP is always set by Cloudflare.
+// If absent (e.g. local/test harnesses), requests share the single fallback counter
+// 'missing-client-ip' rather than bypassing the limiter.
 function clientIpKeyFor(request: Request): string {
   const cfIp = request.headers.get('cf-connecting-ip')?.trim();
   return cfIp && cfIp.length > 0 ? cfIp : 'missing-client-ip';

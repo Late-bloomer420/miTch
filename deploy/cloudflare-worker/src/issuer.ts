@@ -3,6 +3,7 @@ import { createSdDisclosures, signEs256Jwt } from './webcrypto-sdjwt';
 export const ACTIVE_ISSUER_KID = 'key-2026-12';
 const REVOKED_STATUS_INDEX = 42;
 export const AGE_VCT = 'https://askmi.demo/vct/age-credential';
+const SELF_TEST_MESSAGE = new TextEncoder().encode('askmi-issuer-key-self-test');
 
 export type DemoCredentialProfile = 'adult' | 'minor' | 'revoked';
 export type StatusIndexCheck = 'valid' | 'revoked' | 'invalid_status_reference';
@@ -98,6 +99,20 @@ export async function loadIssuerKeysFromSecret(
       typeof verifiedPub.x !== 'string' ||
       typeof verifiedPub.y !== 'string'
     ) {
+      return { ok: false, code: 'issuer_key_unavailable' };
+    }
+    const selfTestSig = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      privateKey,
+      SELF_TEST_MESSAGE
+    );
+    const selfTestOk = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      publicKey,
+      selfTestSig,
+      SELF_TEST_MESSAGE
+    );
+    if (!selfTestOk) {
       return { ok: false, code: 'issuer_key_unavailable' };
     }
     return {
