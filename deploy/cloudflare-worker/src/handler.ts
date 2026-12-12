@@ -17,12 +17,13 @@ import {
   type DemoCredentialProfile,
 } from './issuer';
 import {
-  KVAskMIConnectSessionStore,
-  type KVLike,
+  DurableObjectAskMIConnectSessionStore,
+  hasSessionStoreBinding,
+  type DurableObjectNamespaceLike,
   type StoredFailureRecord,
   type WorkerFailureClass,
   type WorkerOutcome,
-} from './kv-store';
+} from './session-do';
 
 export interface WorkerVersionMetadata {
   id?: string;
@@ -35,7 +36,7 @@ export interface RateLimiterBinding {
 }
 
 export interface WorkerEnv {
-  SESSIONS: KVLike;
+  SESSION_STORE?: DurableObjectNamespaceLike;
   ISSUER_PRIVATE_JWK?: string;
   RATE_LIMITER?: RateLimiterBinding;
   PUBLIC_BASE_URL?: string;
@@ -407,7 +408,11 @@ async function checkRateLimit(
   }
 }
 
-export async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
+export async function handleWorkerRequest(
+  request: Request,
+  env: WorkerEnv,
+  options?: { now?: () => number }
+): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   const routeTemplate = routeTemplateFor(path);
@@ -451,6 +456,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       issuerDid,
       verifierDid,
       issuerKey: hasIssuerSecretConfigured(env.ISSUER_PRIVATE_JWK) ? 'configured' : 'missing',
+      sessionStore: hasSessionStoreBinding(env.SESSION_STORE) ? 'configured' : 'missing',
       deployment: {
         versionId: env.CF_VERSION_METADATA?.id ?? null,
         tag: env.CF_VERSION_METADATA?.tag || null,
@@ -736,7 +742,27 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
 
   // ── @askmi/connect Verifier Routes ──────────────────────────────────────────
   if (path.startsWith('/askmi/connect/sessions')) {
-    const store = new KVAskMIConnectSessionStore(env.SESSIONS);
+    if (!hasSessionStoreBinding(env.SESSION_STORE)) {
+      logEvent({
+        event: 'session_store_unavailable',
+        method: logMethodFor(request.method),
+        path: routeTemplate,
+        status: 503,
+        errorCode: 'session_store_unavailable',
+      });
+      return jsonResponse(
+        {
+          error: {
+            code: 'session_store_unavailable',
+            message: 'Session store unavailable.',
+          },
+        },
+        503,
+        corsHeaders,
+        noStore
+      );
+    }
+    const store = new DurableObjectAskMIConnectSessionStore(env.SESSION_STORE, options?.now);
     let lastValidationFailureReason: 'invalid_status_reference' | 'revoked' | undefined;
     let verifiedPublicKeyForRequest: CryptoKey | null = null;
     const connect = createAskMIConnect({
@@ -744,6 +770,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
       audienceBaseUrl: baseUrl,
       walletBaseUrl,
       store,
+      ...(options?.now ? { now: options.now } : {}),
       issuerKeyResolver: async (iss: string, kid?: string) => {
         // Strict trust-gated lookup: only our active Cloudflare demo issuer DID + kid are trusted.
         if (iss !== issuerDid) return null;
@@ -972,7 +999,11 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
         result.message === CONNECT_NOT_ELIGIBLE_MESSAGE
           ? 'NOT_ELIGIBLE'
           : 'UNVERIFIABLE';
-      if (result.code !== 'REPLAY_DETECTED' && result.code !== 'SESSION_TERMINAL') {
+      if (
+        result.code !== 'REPLAY_DETECTED' &&
+        result.code !== 'SESSION_TERMINAL' &&
+        result.code !== 'SESSION_EXPIRED'
+      ) {
         await store.recordFailure(
           sessionId,
           failureClass,

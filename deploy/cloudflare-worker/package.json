@@ -7,7 +7,7 @@
     "build": "node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit && eslint --config ../../eslint.config.js src scripts",
-    "test": "node scripts/bundle.mjs && node --test src/bundle-smoke.test.mjs src/cross-verify.test.mjs"
+    "test": "node scripts/bundle.mjs && node --test src/bundle-smoke.test.mjs src/session-do.test.mjs src/cross-verify.test.mjs"
   },
   "dependencies": {
     "@askmi/connect": "workspace:*",

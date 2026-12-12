@@ -20,10 +20,18 @@
     "PUBLIC_BASE_URL": "https://askmi-live-api.askmi.workers.dev",
     "WALLET_BASE_URL": "https://late-bloomer420.github.io/miTch/wallet/",
   },
-  "kv_namespaces": [
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SESSION_STORE",
+        "class_name": "SessionDurableObject",
+      },
+    ],
+  },
+  "migrations": [
     {
-      "binding": "SESSIONS",
-      "id": "ebda78f060064f34a46e76b5cdac4464",
+      "tag": "v1",
+      "new_sqlite_classes": ["SessionDurableObject"],
     },
   ],
   "ratelimits": [

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import * as workerModule from '../dist/worker.js';
 import {
@@ -15,29 +16,61 @@ import {
 } from '../dist/test-exports.js';
 
 const workerDefault = workerModule.default;
+const SessionDurableObjectClass = workerModule.SessionDurableObject;
 const BASE = 'https://askmi-live-api.askmi.workers.dev';
 const ORIGIN = 'https://late-bloomer420.github.io';
-const ALLOWED_KV_PREFIXES = ['session:', 'consumed:', 'outcome:'];
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-class StrictSessionMemoryKV {
+class SqliteDurableObjectNamespace {
   constructor() {
-    this.map = new Map();
-    this.writtenKeys = [];
+    this.instances = new Map();
+    this.accessCount = 0;
   }
-  async get(k) {
-    return this.map.get(k) ?? null;
+  idFromName(name) {
+    return String(name);
   }
-  async put(k, v) {
-    assert.ok(
-      ALLOWED_KV_PREFIXES.some((prefix) => k.startsWith(prefix)),
-      `KV must only store session keys, got: ${k}`
-    );
-    this.writtenKeys.push(k);
-    this.map.set(k, v);
-  }
-  async delete(k) {
-    this.map.delete(k);
+  get(id) {
+    const key = String(id);
+    this.accessCount += 1;
+    let entry = this.instances.get(key);
+    if (!entry) {
+      let db = new DatabaseSync(':memory:');
+      const alarms = [];
+      const ctx = {
+        storage: {
+          sql: {
+            exec(query, ...bindings) {
+              const stmt = db.prepare(query);
+              if (/^\s*SELECT\b/i.test(query)) {
+                const rows = stmt.all(...bindings);
+                return { toArray: () => rows };
+              }
+              stmt.run(...bindings);
+              return { toArray: () => [] };
+            },
+          },
+          async setAlarm(when) {
+            alarms.push(when);
+          },
+          async deleteAll() {
+            db.close();
+            db = new DatabaseSync(':memory:');
+          },
+        },
+        async blockConcurrencyWhile(fn) {
+          return await fn();
+        },
+      };
+      const instance = new SessionDurableObjectClass(ctx, {});
+      entry = { instance, alarms };
+      this.instances.set(key, entry);
+    }
+    return {
+      fetch(input, init) {
+        const req = input instanceof Request ? input : new Request(input, init);
+        return entry.instance.fetch(req);
+      },
+    };
   }
 }
 
@@ -73,11 +106,12 @@ async function generateThrowawayIssuerKeyPair() {
 
 async function makeEnv(overrides = {}) {
   const issuer = overrides.issuer ?? (await generateThrowawayIssuerKeyPair());
-  const kv = overrides.SESSIONS ?? new StrictSessionMemoryKV();
+  const sessionStore =
+    'SESSION_STORE' in overrides ? overrides.SESSION_STORE : new SqliteDurableObjectNamespace();
   const seenRateLimitKeys = [];
   return {
     env: {
-      SESSIONS: kv,
+      SESSION_STORE: sessionStore,
       ISSUER_PRIVATE_JWK:
         'ISSUER_PRIVATE_JWK' in overrides ? overrides.ISSUER_PRIVATE_JWK : issuer.secretJson,
       RATE_LIMITER:
@@ -91,7 +125,7 @@ async function makeEnv(overrides = {}) {
         : {}),
     },
     issuer,
-    kv,
+    sessionStore,
     seenRateLimitKeys,
   };
 }
@@ -297,13 +331,14 @@ async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
   };
 }
 
-test('deployed Worker bundle exports only default (no test-only named exports)', () => {
-  assert.deepEqual(Object.keys(workerModule), ['default']);
+test('deployed Worker bundle exports only default and SessionDurableObject (no test-only named exports)', () => {
+  assert.deepEqual(Object.keys(workerModule).sort(), ['SessionDurableObject', 'default']);
   assert.equal(typeof workerModule.default?.fetch, 'function');
+  assert.equal(typeof workerModule.SessionDurableObject, 'function');
 });
 
-test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing keys to KV', async () => {
-  const { env, kv } = await makeEnv();
+test('health, JWKS (no private d), DID doc, and CORS fail-closed without touching SessionDurableObject', async () => {
+  const { env, sessionStore } = await makeEnv();
 
   const healthRes = await handleWorkerRequest(new Request(`${BASE}/health`), env);
   assert.equal(healthRes.status, 200);
@@ -311,6 +346,7 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(health.status, 'ok');
   assert.equal(health.issuerDid, 'did:web:askmi-live-api.askmi.workers.dev');
   assert.equal(health.issuerKey, 'configured');
+  assert.equal(health.sessionStore, 'configured');
 
   const jwksRes = await handleWorkerRequest(new Request(`${BASE}/.well-known/jwks.json`), env);
   assert.equal(jwksRes.status, 200);
@@ -327,7 +363,7 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(didDoc.verificationMethod[0].id, `${didDoc.id}#${ACTIVE_ISSUER_KID}`);
   assert.equal(didDoc.verificationMethod[0].publicKeyJwk.d, undefined);
 
-  assert.equal(kv.writtenKeys.length, 0);
+  assert.equal(sessionStore.accessCount, 0);
 
   const badCors = await handleWorkerRequest(
     new Request(`${BASE}/health`, { headers: { Origin: 'https://evil.example' } }),
@@ -336,33 +372,32 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(badCors.status, 403);
 });
 
-test('/health succeeds without KV access and without key import (configured vs missing)', async () => {
-  const throwingKv = {
-    async get() {
-      throw new Error('KV must not be read on /health');
+test('/health succeeds without Durable Object access and without key import (configured vs missing)', async () => {
+  const throwingSessionStore = {
+    idFromName() {
+      throw new Error('DO must not be addressed on /health');
     },
-    async put() {
-      throw new Error('KV must not be written on /health');
-    },
-    async delete() {
-      throw new Error('KV must not be deleted on /health');
+    get() {
+      throw new Error('DO must not be accessed on /health');
     },
   };
 
-  const { env: configuredEnv } = await makeEnv({ SESSIONS: throwingKv });
+  const { env: configuredEnv } = await makeEnv({ SESSION_STORE: throwingSessionStore });
   const r1 = await workerDefault.fetch(new Request(`${BASE}/health`), configuredEnv);
   assert.equal(r1.status, 200);
   const b1 = await r1.json();
   assert.equal(b1.issuerKey, 'configured');
+  assert.equal(b1.sessionStore, 'configured');
 
   const { env: missingEnv } = await makeEnv({
-    SESSIONS: throwingKv,
+    SESSION_STORE: undefined,
     ISSUER_PRIVATE_JWK: undefined,
   });
   const r2 = await workerDefault.fetch(new Request(`${BASE}/health`), missingEnv);
   assert.equal(r2.status, 200);
   const b2 = await r2.json();
   assert.equal(b2.issuerKey, 'missing');
+  assert.equal(b2.sessionStore, 'missing');
 });
 
 test('missing, malformed, wrong-curve, or public-only ISSUER_PRIVATE_JWK fails closed with 503 issuer_key_unavailable on all key routes', async () => {
@@ -435,14 +470,14 @@ test('missing, malformed, wrong-curve, or public-only ISSUER_PRIVATE_JWK fails c
   }
 });
 
-test('adult SD-JWT + browser WebCrypto KB-JWT -> CONFIRMED + replay blocked (409) + no issuer key in KV', async () => {
-  const { env, kv } = await makeEnv();
+test('adult SD-JWT + browser WebCrypto KB-JWT -> CONFIRMED + replay blocked (409) + per-session DO only', async () => {
+  const { env, sessionStore } = await makeEnv();
   const { submitRes, body, sessionId, authRequest, vpToken } = await runFullFlow(env, 'adult');
   assert.equal(submitRes.status, 200);
   assert.equal(body.outcome, 'CONFIRMED');
   assert.equal(body.result.eligible, true);
   assert.deepEqual(body.provenance.claimsShared, ['age']);
-  assert.ok(kv.writtenKeys.every((k) => !k.startsWith('issuer:')));
+  assert.deepEqual([...sessionStore.instances.keys()], [sessionId]);
 
   const replayRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/presentation`, {
@@ -624,12 +659,17 @@ test('positive-list logging redacts session IDs on cors_denied and raw error mes
 
     const brokenEnv = {
       ...env,
-      SESSIONS: {
-        async get() {
-          throw new Error('sensitive-session-999-token-in-message');
+      SESSION_STORE: {
+        idFromName(name) {
+          return name;
         },
-        async put() {},
-        async delete() {},
+        get() {
+          return {
+            async fetch() {
+              throw new Error('sensitive-session-999-token-in-message');
+            },
+          };
+        },
       },
     };
     const errRes = await workerDefault.fetch(

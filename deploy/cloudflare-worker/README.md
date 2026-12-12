@@ -4,7 +4,7 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 
 ## Endpoints
 
-- `GET /health` — live edge status, DID metadata, `issuerKey` (`configured` | `missing`), and Cloudflare `CF_VERSION_METADATA` deployment version/tag (zero KV access, zero key import, zero PII). Note: `issuerKey: "configured"` only indicates that the `ISSUER_PRIVATE_JWK` secret is present (non-empty), **not** that the key is valid; cryptographic validity is verified by `GET /.well-known/jwks.json` (`200` vs `503 issuer_key_unavailable`).
+- `GET /health` — live edge status, DID metadata, `issuerKey` (`configured` | `missing`), `sessionStore` (`configured` | `missing`), and Cloudflare `CF_VERSION_METADATA` deployment version/tag (zero Durable Object access, zero key import, zero PII). Note: `issuerKey: "configured"` only indicates that the `ISSUER_PRIVATE_JWK` secret is present (non-empty), **not** that the key is valid; cryptographic validity is verified by `GET /.well-known/jwks.json` (`200` vs `503 issuer_key_unavailable`).
 - `GET /.well-known/jwks.json` — ECDSA P-256 public JWK derived from `ISSUER_PRIVATE_JWK` (`kid: key-2026-12`, `alg: ES256`, never exposes `d`; `503 issuer_key_unavailable` if secret missing/invalid)
 - `GET /.well-known/did.json` — W3C DID document (`did:web:askmi-live-api.askmi.workers.dev`; `503 issuer_key_unavailable` if secret missing/invalid)
 - `GET /status-list/1` — StatusList2021 revocation list (index `42` revoked for testing)
@@ -14,7 +14,7 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 
 ## Key Custody & Rotation
 
-- The issuer ECDSA P-256 signing key is read exclusively from the Cloudflare Worker secret `ISSUER_PRIVATE_JWK`. The `SESSIONS` KV namespace is used **only for sessions** (`session:`, `consumed:`, `outcome:`) and never stores signing keys.
+- The issuer ECDSA P-256 signing key is read exclusively from the Cloudflare Worker secret `ISSUER_PRIVATE_JWK` and is never stored in Durable Objects or KV.
 - Generate a fresh key offline and pipe it directly to Cloudflare (never commit or write the private JWK to disk):
   ```bash
   node deploy/cloudflare-worker/scripts/generate-issuer-key.mjs | npx wrangler secret put ISSUER_PRIVATE_JWK
@@ -25,6 +25,16 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
   - `WalletService.ts` (`keyCache`, 15-minute TTL) caches **verifier** public keys only, not issuer keys.
   - Standard HTTP caching applies to `/.well-known/jwks.json` and `/.well-known/did.json` (`Cache-Control: public, max-age=300`, 5 minutes). Previously issued credentials stored in the browser's IndexedDB vault remain stored until cleared and will fail verification against the rotated key.
 
+## Session Store (Per-Session SQLite Durable Object)
+
+- Verifier sessions (`/askmi/connect/sessions/*`) are stored in a **SQLite-backed Cloudflare Durable Object** (`SessionDurableObject`, binding `SESSION_STORE`, migration `new_sqlite_classes` — supported on both Workers Free and Paid plans).
+- **Routing & Atomicity:** Each `sessionId` maps deterministically via `SESSION_STORE.idFromName(sessionId)` to its own single-threaded Durable Object instance. State transitions (`create`, `get`, `update`, `consume`, `cancel`, `record-failure`) read and mutate SQLite synchronously without an `await` between check and write, so concurrent `POST .../presentation` and `POST .../cancel` requests against the same `sessionId` serialize atomically: at most one succeeds and subsequent attempts fail closed (`409 REPLAY_DETECTED` or `409 SESSION_TERMINAL`).
+- **What this guarantees — and what it does not:**
+  - **Guaranteed:** Strong consistency and atomic one-shot consumption **per `sessionId`** across edge PoPs; expired sessions fail closed (`410 SESSION_EXPIRED`) on access and are purged via a per-object alarm (`deleteAll()`) 10 minutes after `expiresAt`.
+  - **Not guaranteed:** No global cross-session serialization, no global rate limiting (rate limiting remains per-PoP via `RATE_LIMITER`), and no cross-credential unlinkability or replay tracking across distinct `sessionId` values.
+- **Fail-closed:** If the `SESSION_STORE` binding is missing or invalid, all `/askmi/connect/sessions*` routes return HTTP `503` (`session_store_unavailable`) with **no fallback to KV**.
+- **Data minimization:** Each Durable Object stores only `session_json`, a `consumed` flag (`0`/`1`), and an optional `failure_json` record — identical to the former KV payload, with zero client IPs or extra metadata.
+
 ## Rate Limiting
 
 - `POST /credential` and `POST /askmi/connect/sessions` are guarded by the Cloudflare Workers Rate Limiting binding (`RATE_LIMITER`, keyed by `CF-Connecting-IP`, never logged). If `CF-Connecting-IP` is absent (e.g. outside Cloudflare edge), requests share a single fallback bucket (`missing-client-ip`); on Cloudflare Workers edge the header is always set by Cloudflare.
@@ -34,18 +44,17 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 ## Build & Local E2E Test
 
 ```bash
-pnpm --filter @askmi/connect... build
-pnpm exec tsc -p deploy/cloudflare-worker/tsconfig.json --noEmit
-node deploy/cloudflare-worker/scripts/bundle.mjs
-node --test deploy/cloudflare-worker/src/bundle-smoke.test.mjs
+pnpm --filter @askmi/live-api-worker... build
+pnpm --filter @askmi/live-api-worker lint
+pnpm --filter @askmi/live-api-worker test
 ```
 
 ## Deployment Note
 
-Merging changes to `master` does **not** automatically deploy the Cloudflare Worker; deploy changes explicitly via `wrangler deploy` and verify `GET /health` (`issuerKey: "configured"` and `deployment.versionId`).
+Merging changes to `master` does **not** automatically deploy the Cloudflare Worker; deploy changes via the manual `.github/workflows/deploy-worker.yml` workflow (`cloudflare-production` environment) and verify `GET /health` (`issuerKey: "configured"`, `sessionStore: "configured"`, and `deployment.versionId`). Switching from KV to Durable Objects invalidates any in-flight sessions previously stored in KV (acceptable for the demo).
 
 ## Known Limitations
 
 - Uses a self-asserted / demo-signed ECDSA P-256 issuer (not a national eID / EUDI PID).
 - Active `age-liquor-store-v1` Connect profile discloses numeric `age` to the verifier (omitted from checkout result).
-- Sessions are persisted in Cloudflare KV (eventually consistent across edge PoPs); pilot/production upgrades to per-session SQLite Durable Objects.
+- Atomic one-shot serialization applies per `sessionId` inside its Durable Object (not globally across independent sessions).
