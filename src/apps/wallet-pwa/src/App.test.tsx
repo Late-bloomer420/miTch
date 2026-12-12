@@ -808,6 +808,37 @@ describe('G-03 — Wallet App', () => {
     expect(document.getElementById(buttonId)).toHaveAttribute('aria-current', 'true');
   });
 
+  it.each(['btn-doctor-login', 'btn-ehds-er', 'btn-pharmacy'])(
+    'tells the user when %s cannot be evaluated, instead of failing silently',
+    async (buttonId) => {
+      await bootstrapFetchMocks('PROMPT');
+      walletServiceMockState.evaluateRequest.mockRejectedValue(new Error('signing unavailable'));
+      render(<App />);
+      await openWalletPage('Requests');
+
+      fireEvent.click(document.getElementById(buttonId)!);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/could not be evaluated/i);
+      expect(alert).toHaveTextContent(/nothing was shared/i);
+      expect(screen.queryByText(/consent/i, { selector: '[role="dialog"] *' })).toBeNull();
+    }
+  );
+
+  it('drops the evaluation error once another request starts, so it cannot go stale', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    walletServiceMockState.evaluateRequest.mockRejectedValueOnce(new Error('signing unavailable'));
+    render(<App />);
+    await openWalletPage('Requests');
+
+    fireEvent.click(document.getElementById('btn-doctor-login')!);
+    await screen.findByRole('alert');
+
+    fireEvent.click(document.getElementById('btn-liquor-store')!);
+
+    await waitFor(() => expect(screen.queryByText(/could not be evaluated/i)).toBeNull());
+  });
+
   it('frames requested, allowed and sent evidence as one disclosure trace section', async () => {
     render(<App />);
     await openWalletPage('Trace');

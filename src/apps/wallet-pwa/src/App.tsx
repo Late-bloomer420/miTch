@@ -156,6 +156,11 @@ function WalletApp() {
   }, []);
 
   const [status, setStatus] = useState<WalletStatus>('LOCKED');
+  const [requestError, setRequestError] = useState<string | null>(null);
+  // The notice belongs to the request that failed: drop it once any other request is under way.
+  useEffect(() => {
+    if (status !== 'IDLE') setRequestError(null);
+  }, [status]);
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
@@ -316,6 +321,23 @@ function WalletApp() {
   const addLog = (msg: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
     const time = new Date().toLocaleTimeString();
     setLogs((prev) => [...prev, `${type.toUpperCase()}|${time} | ${msg}`]);
+  };
+
+  /**
+   * Request handlers whose only awaited step is the policy evaluation. If that throws
+   * (for example when the decision cannot be signed), nothing has been sent: tell the
+   * user so, rather than leaving a click that appears to do nothing.
+   */
+  const guardEvaluation = (handler: () => Promise<void>) => async () => {
+    setRequestError(null);
+    try {
+      await handler();
+    } catch (e) {
+      console.error(e);
+      addLog(`❌ Evaluation Error: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      setRequestError('This request could not be evaluated, so nothing was shared.');
+      setStatus('IDLE');
+    }
   };
 
   /**
@@ -743,7 +765,7 @@ function WalletApp() {
     await proceedWithProof(evaluationResult || undefined);
   };
 
-  const handleMultiProofDemo = async () => {
+  const handleMultiProofDemo = guardEvaluation(async () => {
     addLog('🏥 DEMO: Doctor Login (Multi-VC Bundle)...', 'warning');
     addLog('📥 Request: "Provide ID (Age>=18) AND Medical License"', 'info');
 
@@ -780,7 +802,7 @@ function WalletApp() {
     } else {
       addLog(`🚫 Policy BLOCKED Multi-VC Request: ${result.reasonCodes.join(', ')}`, 'error');
     }
-  };
+  });
 
   const handleWebAuthnDemo = async () => {
     addLog('🔐 DEMO: Simulating High-Risk Request (Requires Presence)...', 'warning');
@@ -811,7 +833,7 @@ function WalletApp() {
     addLog('🏁 DEMO COMPLETE: Wallet access restored via Social Recovery.', 'success');
   };
 
-  const handleHealthAccessDemo = async () => {
+  const handleHealthAccessDemo = guardEvaluation(async () => {
     addLog('🚑 EHDS: Simulating Hospital Emergency Access...', 'warning');
     addLog('📥 Request: "Provide Blood Type & Allergies"', 'info');
 
@@ -843,9 +865,9 @@ function WalletApp() {
     } else {
       addLog(`🚫 Policy BLOCKED Health Request: ${result.reasonCodes.join(', ')}`, 'error');
     }
-  };
+  });
 
-  const handlePharmacyDemo = async () => {
+  const handlePharmacyDemo = guardEvaluation(async () => {
     addLog('💊 PHARMACY: Simulating Prescription Dispense...', 'warning');
     addLog('📥 Request: "Provide Medication & Dosage"', 'info');
 
@@ -877,9 +899,9 @@ function WalletApp() {
     } else {
       addLog(`🚫 Policy BLOCKED Pharmacy Request: ${result.reasonCodes.join(', ')}`, 'error');
     }
-  };
+  });
 
-  const handleResearchDemo = async () => {
+  const handleResearchDemo = guardEvaluation(async () => {
     addLog('🔬 RESEARCH: Simulating Secondary-Use Data Request...', 'warning');
     addLog('📥 Request: "Provide Blood Group & Allergies for research"', 'info');
 
@@ -917,9 +939,9 @@ function WalletApp() {
     }
     addLog(`✅ Research Access ALLOWED`, 'success');
     await proceedWithProof(result);
-  };
+  });
 
-  const handleCrossBorderDemo = async () => {
+  const handleCrossBorderDemo = guardEvaluation(async () => {
     addLog('🇪🇸 CROSS-BORDER: Spanish Hospital Emergency...', 'warning');
     addLog('📥 Request: "Provide Blood Type & Allergies (Cross-Border EU)"', 'info');
 
@@ -951,7 +973,7 @@ function WalletApp() {
     } else {
       addLog(`🚫 Cross-Border BLOCKED: ${result.reasonCodes.join(', ')}`, 'error');
     }
-  };
+  });
 
   // UX-05: Render log with slide-in animation (key includes index for animation re-trigger)
   const renderLogLine = (l: string, i: number) => {
@@ -2116,6 +2138,12 @@ function WalletApp() {
                   <span className="scenario-launcher__hint">Choose request</span>
                 )}
               </div>
+
+              {requestError && (
+                <p role="alert" className="scenario-launcher__error">
+                  {requestError}
+                </p>
+              )}
 
               <div className="demo-primary-grid scenario-launcher__grid">
                 <button
