@@ -159,6 +159,24 @@ capabilities:
     tests: [src/apps/wallet-pwa/src/__tests__/WalletService.test.ts]
     decisions: [docs/03-architecture/mvp/ADR-013_WalletService_Monolith_Decomposition_Strategy.md]
 
+  - id: public-demo-wallet-window
+    title: Public Wallet launch-mode hint and separate browser simulation
+    area: presentation
+    status: active
+    does: >-
+      The home-screen manifest requests a standalone window. The wallet labels
+      the current window locally without probing installed apps; this is not
+      authorization or installation attestation. The explicit test simulation
+      shares the demo issuer and verifier but does not exercise QR or the app.
+    code:
+      - { path: src/apps/wallet-pwa/src/runtime.ts, symbol: walletWindowMode }
+      - { path: site/index.html, symbol: publicDemoTestReport }
+    used_by: [src/apps/wallet-pwa/src/App.tsx, site/index.html]
+    tests:
+      - src/apps/wallet-pwa/src/__tests__/runtime.test.ts
+      - src/apps/wallet-pwa/src/__tests__/wallet-manifest.test.ts
+      - site/tests/cost-assumptions.test.mjs
+
   - id: wallet-service-core
     title: WalletService in the wallet-core package
     area: presentation

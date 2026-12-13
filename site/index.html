@@ -2028,11 +2028,21 @@
       </p>
 
       <div class="live-edge-actions">
-        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Start Cross-Device QR Check (Real Wallet PWA)</button>
-        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 Open Hosted Wallet PWA ↗</a>
+        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Test mit Wallet per QR starten</button>
+        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 miTch-Wallet öffnen ↗</a>
       </div>
 
+      <p style="font-size:0.86rem;color:var(--text-dim)">
+        QR testet die Wallet-App, auch wenn sie im Browser öffnet. Ob sie im App-Fenster läuft,
+        zeigt die Wallet selbst an. Bei Problemen startet keine Simulation automatisch.
+      </p>
       <div id="live-qr-panel" style="display:none"></div>
+
+      <h3 style="font-size:1rem;margin-top:1.2rem">Wallet-Simulation im Browser</h3>
+      <p style="font-size:0.86rem;color:var(--text-dim)">
+        Kein QR-Scan und keine Wallet-Installation nötig. Der Browser spielt die Wallet-Rolle
+        mit Testdaten. Der Verifier prüft die Signaturen trotzdem live.
+      </p>
 
       <p id="live-data-flow-note" role="note" style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
         <strong>Fictional test data only.</strong> The Cloudflare demo issuer uses a fictional preset. The verifier receives the test credential's Boolean <code>age_over_18</code>, not an exact age or birth date; checkout receives the decision. This is not a national eID or an official age check.
@@ -2048,7 +2058,7 @@
       <div id="live-edge-verdict"></div>
 
       <details id="live-edge-raw-wrap" style="display:none;margin-top:0.8rem">
-        <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Inspect real SD-JWT VC, Key-Binding JWT &amp; Cloudflare Verifier JSON</summary>
+        <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Testprotokoll ansehen (ohne Kennungen oder Proof-Tokens)</summary>
         <pre class="rb" id="live-edge-raw" style="margin-top:0.5rem;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all"></pre>
       </details>
 
@@ -5735,6 +5745,20 @@
       return 'UNVERIFIABLE';
     }
 
+    function publicDemoTestReport(path, outcome, httpStatus, body) {
+      const reportedClaims = body?.provenance?.claimsShared;
+      const expectedClaims = Array.isArray(reportedClaims) && reportedClaims.length === 1 &&
+        reportedClaims[0] === 'age_over_18';
+      const report = {
+        test: path,
+        outcome,
+        httpStatus,
+        reportedClaims: expectedClaims ? 'age_over_18 only'
+          : Array.isArray(reportedClaims) && reportedClaims.length > 0 ? 'unexpected claim set' : 'none reported',
+      };
+      return report;
+    }
+
     async function startLiveWalletQrSession() {
       stopLiveQrPolling();
       const panel = document.getElementById('live-qr-panel');
@@ -5786,11 +5810,7 @@
         metaRow.style.fontSize = '0.8rem';
         metaRow.style.color = 'var(--text-dim)';
         metaRow.style.marginBottom = '8px';
-        metaRow.appendChild(document.createTextNode('Session: '));
-        const sidCode = document.createElement('code');
-        sidCode.textContent = String(created.sessionId);
-        metaRow.appendChild(sidCode);
-        metaRow.appendChild(document.createTextNode(' · Live status: '));
+        metaRow.appendChild(document.createTextNode('Live status: '));
         const statusStrong = document.createElement('strong');
         statusStrong.id = 'live-qr-status';
         statusStrong.style.color = 'var(--accent)';
@@ -5855,24 +5875,19 @@
               stopLiveQrPolling();
               const out = liveAgeOutcome(pollRes.ok, state);
               const map = {
-                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Real Wallet PWA' },
+                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Wallet QR (test credential)' },
                 NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt — Age threshold not met (<18)' },
                 CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Abgebrochen — User declined in Wallet PWA' },
                 UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar — Proof could not be verified' },
               };
               const ui = map[out] || map.UNVERIFIABLE;
-              const detailParts = ['Live Cloudflare session ' + sid, 'outcome: ' + out];
-              if (state.provenance && Array.isArray(state.provenance.claimsShared)) {
-                detailParts.push('claimsShared: [' + state.provenance.claimsShared.join(', ') + ']');
-              }
-              if (state.error && state.error.code) {
-                detailParts.push('error: ' + state.error.code);
-              }
+              const report = publicDemoTestReport('wallet-qr', out, pollRes.status, state);
               renderLiveVerdict(panel, {
                 bg: ui.bg,
                 border: ui.border,
                 title: ui.title,
-                detail: detailParts.join(' · '),
+                detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
+                  ' · Altersangaben laut Verifier: ' + report.reportedClaims,
               });
               if (out === 'CONFIRMED') launchConfetti();
             }
@@ -5904,6 +5919,8 @@
       const rawWrap = document.getElementById('live-edge-raw-wrap');
       const rawEl = document.getElementById('live-edge-raw');
       const steps = [];
+      rawWrap.style.display = 'none';
+      rawEl.textContent = '';
 
       try {
         // Step 1: Browser-side ECDSA P-256 holder keypair
@@ -5939,7 +5956,7 @@
         const { authRequest } = await reqRes.json();
         steps.push({
           title: '2. Connect Session (Cloudflare)',
-          detail: 'Session ' + String(sessBody.sessionId).slice(0, 18) + '… · fresh 32-byte nonce issued.',
+          detail: 'Connect session created with a fresh verifier challenge.',
           cls: 'done',
         });
         renderLiveSteps(steps);
@@ -5976,7 +5993,7 @@
               '. No credential was disclosed and no age verdict was stored.',
           });
           rawWrap.style.display = 'block';
-          rawEl.textContent = JSON.stringify({ session: sessBody, cancelResponse: cancelBody }, null, 2);
+          rawEl.textContent = JSON.stringify(publicDemoTestReport('browser-simulation', 'CANCELLED', cancelRes.status, cancelBody), null, 2);
           return;
         }
 
@@ -6073,34 +6090,17 @@
         });
         renderLiveSteps(steps);
 
-        const detailParts = ['Live Cloudflare Edge response (HTTP ' + verifyRes.status + '): outcome: ' + outcome];
-        if (verifyBody.provenance && Array.isArray(verifyBody.provenance.claimsShared)) {
-          detailParts.push('claimsShared: [' + verifyBody.provenance.claimsShared.join(', ') + ']');
-        }
-        if (verifyBody.error && verifyBody.error.code) {
-          detailParts.push('error: ' + String(verifyBody.error.code) + ' (' + String(verifyBody.error.category || outcome) + ')');
-        }
+        const report = publicDemoTestReport('browser-simulation', outcome, verifyRes.status, verifyBody);
         renderLiveVerdict(verdictEl, {
           bg: ui.bg,
           border: ui.border,
           title: ui.title,
-          detail: detailParts.join(' · '),
+          detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
+            ' · Altersangaben laut Verifier: ' + report.reportedClaims,
         });
 
         rawWrap.style.display = 'block';
-        rawEl.textContent = JSON.stringify(
-          {
-            endpoint: LIVE_API_BASE,
-            sessionId: sessBody.sessionId,
-            httpStatus: verifyRes.status,
-            verifierResponse: verifyBody,
-            sdJwtHeader: liveDecodeDisclosure(issuerJwt.split('.')[0]),
-            kbJwtHeader: liveDecodeDisclosure(kbJwt.split('.')[0]),
-            disclosedTuple: ageTuple,
-          },
-          null,
-          2
-        );
+        rawEl.textContent = JSON.stringify(report, null, 2);
         if (outcome === 'CONFIRMED') launchConfetti();
       } catch (err) {
         renderLiveVerdict(verdictEl, {

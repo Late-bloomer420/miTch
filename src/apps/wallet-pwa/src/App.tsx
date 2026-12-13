@@ -2,7 +2,13 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
 import './wallet.css';
 import { VisibilityPanel } from './components/VisibilityPanel';
-import { identityUserHandle, isDemoRuntime, runtimeOriginAllowed, walletRoute } from './runtime';
+import {
+  identityUserHandle,
+  isDemoRuntime,
+  runtimeOriginAllowed,
+  walletRoute,
+  walletWindowMode,
+} from './runtime';
 import {
   isPublicDemoAgeRequest,
   PUBLIC_DEMO_ISSUER,
@@ -56,6 +62,14 @@ import { isSingleUsePresentation } from './utils/single-use';
 
 const traceFlowService = new DataFlowService();
 const isPublicDemoIssuer = CONFIG.ISSUER_ENDPOINT === PUBLIC_DEMO_ISSUER;
+
+function publicWalletWindowLabel(): string {
+  const mode = walletWindowMode(
+    window.matchMedia?.('(display-mode: standalone)').matches === true,
+    (navigator as Navigator & { standalone?: boolean }).standalone
+  );
+  return mode === 'standalone' ? 'Wallet im App-Fenster' : 'Wallet im Browser';
+}
 
 const PASSKEY_PROMPT_DISMISSED_KEY = 'askmi.passkeyReRegisterPromptDismissed';
 
@@ -1535,6 +1549,12 @@ function WalletApp() {
           <div style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8', marginBottom: 6 }}>
             📲 Incoming Verification Request
           </div>
+          {isPublicDemoIssuer && incomingOID4VP.requestUri && (
+            <p style={{ fontSize: 12, margin: '0 0 8px', color: '#cbd5e1' }}>
+              {publicWalletWindowLabel()}
+              {' · Synthetischer QR-Test'}
+            </p>
+          )}
           <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
             Verifier: <code style={{ color: '#7dd3fc' }}>{incomingOID4VP.verifier}</code>
           </div>
@@ -2673,6 +2693,7 @@ export default function App() {
 
   return (
     <LandingPage
+      walletWindowLabel={isPublicDemoIssuer ? publicWalletWindowLabel() : undefined}
       onLaunchDemo={() => {
         const url = new URL(window.location.href);
         url.searchParams.set('demo', 'wallet');

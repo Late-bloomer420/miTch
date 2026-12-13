@@ -26,3 +26,20 @@ the dedicated Wallet origin, real-phone QR, platform logs, and government eID
 interoperability. The Wallet address returned HTTP 503 from the check
 environment and the GitHub Wallet deployment workflow had no runs.
 No deploy, live handoff switch, or statement of production approval.
+
+## Follow-up: Wallet window and browser simulation
+
+On top of draft head `7ab55cb3be92877db1fa65eef029d9d6c2bf521c` (same
+Node/pnpm runtime), the UI now separates a QR Wallet handoff from the
+browser taking the Wallet's role. The Wallet labels only the current window.
+Both paths use fictional data. The visible test report is not a trace of
+network, proxy, or platform retention.
+
+- Worker 36/36, including the four actual page-runner scenarios in the VM.
+- Wallet 338/338, including window-mode inputs and manifest scope.
+- Site 12/12, including test-report field disclosure; capability guard passed.
+- Built both `/` and `/miTch/wallet/` production variants. Verified the manifest
+  link and built manifest/icon artifact in each. Still not proof that iOS
+  installs or routes the Camera scan to the standalone window.
+- As checked externally, the dedicated Wallet returned 503 and the legacy
+  Worker reported `9a7e0af`. No live change or physical phone test performed.

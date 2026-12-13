@@ -162,6 +162,7 @@ test('direct browser route sends preset names only; old custom mode and cancelle
     document: { getElementById() { return { style: {}, textContent: '' }; } },
     renderLiveSteps() {},
     renderLiveVerdict() {},
+    publicDemoTestReport() {},
     fetch: async (url, options) => {
       calls.push({ url, body: options?.body ? JSON.parse(options.body) : undefined });
       const reply = (value) => ({ ok: true, status: 200, json: async () => value });
@@ -226,4 +227,21 @@ test('public demo never shows confirmed without the explicit Boolean-profile dec
   }
   assert.equal(outcome(false, { status: 'failed', outcome: 'NOT_ELIGIBLE' }), 'NOT_ELIGIBLE');
   assert.equal(outcome(true, { status: 'failed', outcome: 'CANCELLED' }), 'CANCELLED');
+});
+
+test('test report does not echo session data, unexpected fields or claim names', () => {
+  const start = html.indexOf('    function publicDemoTestReport(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const report = vm.runInNewContext(html.slice(start, end) + '; publicDemoTestReport');
+  const body = {
+    sessionId: 'private-id', vp_token: 'private-token', nonce: 'private-challenge',
+    provenance: { claimsShared: ['age', 'birth_date'], credentialId: 'private-credential' },
+  };
+  assert.deepEqual({ ...report('wallet-qr', 'UNVERIFIABLE', 422, body) }, {
+    test: 'wallet-qr', outcome: 'UNVERIFIABLE', httpStatus: 422, reportedClaims: 'unexpected claim set',
+  });
+  assert.equal(report('browser-simulation', 'CONFIRMED', 200, {
+    provenance: { claimsShared: ['age_over_18'] },
+  }).reportedClaims, 'age_over_18 only');
+  assert.equal(report('browser-simulation', 'CANCELLED', 200, {}).reportedClaims, 'none reported');
 });
