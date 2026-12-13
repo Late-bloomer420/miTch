@@ -83,7 +83,9 @@ capabilities:
     does: >-
       Pure WebCrypto ES256 SD-JWT VC issuance (`issueDemoSdJwtCredential`,
       `createSdDisclosures`, `signEs256Jwt`) in `@askmi/live-api-worker` for the
-      Cloudflare Workers runtime without Node.js dependencies. Cross-verified
+      Cloudflare Workers runtime without Node.js dependencies. The public
+      age-over-18-v1 profile issues only an issuer-signed Boolean disclosure.
+      Cross-verified
       against `sdjwt-vc-issue` / `verifier-sdjwt-active` in `cross-verify.test.mjs`.
     code:
       - { path: deploy/cloudflare-worker/src/issuer.ts, symbol: issueDemoSdJwtCredential }
@@ -239,7 +241,9 @@ capabilities:
     does: >-
       Pure WebCrypto ES256 SD-JWT VC + KB-JWT presentation verifier
       (`verifySdJwtPresentationWebCrypto`) injected into `@askmi/connect` by
-      `@askmi/live-api-worker` for the Cloudflare Workers runtime. Cross-verified
+      `@askmi/live-api-worker` for the Cloudflare Workers runtime. The public
+      Connect policy accepts only the Boolean age_over_18 application claim.
+      Cross-verified
       against `@askmi/oid4vp` and `@askmi/shared-crypto` in `cross-verify.test.mjs`.
     code:
       - { path: deploy/cloudflare-worker/src/webcrypto-sdjwt.ts, symbol: verifySdJwtPresentationWebCrypto }

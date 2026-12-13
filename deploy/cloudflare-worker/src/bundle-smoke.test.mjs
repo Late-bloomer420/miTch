@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import * as workerModule from '../dist/worker.js';
 import {
   ACTIVE_ISSUER_KID,
@@ -200,17 +202,17 @@ async function sha256B64(input) {
   return b64urlBytes(new Uint8Array(digest));
 }
 
-async function createSessionWithRequest(env) {
+async function createSessionWithRequest(env, policyId = 'age-liquor-store-v1') {
   const createRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-      body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+      body: JSON.stringify({ policyId }),
     }),
     env
   );
   assert.equal(createRes.status, 201);
-  const { sessionId } = await createRes.json();
+  const { sessionId, handoff } = await createRes.json();
   const reqRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/request`, {
       headers: { Origin: ORIGIN },
@@ -218,7 +220,7 @@ async function createSessionWithRequest(env) {
     env
   );
   const { authRequest } = await reqRes.json();
-  return { sessionId, authRequest };
+  return { sessionId, authRequest, handoff };
 }
 
 async function submitVp(env, sessionId, authRequest, vpToken) {
@@ -241,34 +243,40 @@ async function submitVp(env, sessionId, authRequest, vpToken) {
   return { status: res.status, body: await res.json() };
 }
 
-async function runFullFlow(env, profile) {
+async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosure = true, legacyCredential = false } = {}) {
+  const policyId = booleanOnly ? 'age-over-18-v1' : 'age-liquor-store-v1';
+  const claimName = booleanOnly && !legacyCredential ? 'age_over_18' : 'age';
   const holder = await generateHolder();
   const issueRes = await workerDefault.fetch(
     new Request(`${BASE}/credential`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-      body: JSON.stringify({ proof: { jwk: holder.publicJwk }, profile }),
+      body: JSON.stringify({
+        proof: { jwk: holder.publicJwk },
+        profile,
+        ...(booleanOnly && !legacyCredential ? { policyId } : {}),
+      }),
     }),
     env
   );
   assert.equal(issueRes.status, 200);
   const { credential } = await issueRes.json();
 
-  const { sessionId, authRequest } = await createSessionWithRequest(env);
+  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId);
 
   const parts = credential.split('~').filter(Boolean);
   const issuerJwt = parts[0];
-  const ageDisclosure = parts.slice(1).find((d) => decodeDisclosure(d)[1] === 'age');
+  const ageDisclosure = parts.slice(1).find((d) => decodeDisclosure(d)[1] === claimName);
   assert.ok(ageDisclosure, 'age disclosure must be present');
 
-  const sdJwtWithDisclosures = `${issuerJwt}~${ageDisclosure}~`;
+  const sdJwtWithDisclosures = includeDisclosure ? `${issuerJwt}~${ageDisclosure}~` : `${issuerJwt}~`;
   const kbJwt = await createBrowserKbJwt(
     { aud: authRequest.client_id, nonce: authRequest.nonce, sdJwtWithDisclosures },
     holder.privateKey
   );
   const vpToken = `${sdJwtWithDisclosures}${kbJwt}`;
   const { status, body } = await submitVp(env, sessionId, authRequest, vpToken);
-  return { submitRes: { status }, body, sessionId, authRequest, vpToken };
+  return { submitRes: { status }, body, sessionId, authRequest, vpToken, credential, handoff };
 }
 
 async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
@@ -1056,4 +1064,109 @@ test('generate-issuer-key.mjs writes a valid ECDSA P-256 private JWK to stdout t
   const loaded = await loadIssuerKeysFromSecret(stdout);
   assert.equal(loaded.ok, true);
   assert.equal(loaded.keys.publicJwk.d, undefined);
+});
+
+test('public Boolean profile: signed test credential and VP carry only age_over_18', async (t) => {
+  const logger = t.mock.method(console, 'log', () => {});
+  const { env } = await makeEnv();
+  for (const [fixture, value, outcome] of [
+    ['adult', true, 'CONFIRMED'],
+    ['minor', false, 'NOT_ELIGIBLE'],
+    ['revoked', true, 'UNVERIFIABLE'],
+  ]) {
+    const { submitRes, body, authRequest, credential, vpToken, handoff } = await runFullFlow(
+      env, fixture, { booleanOnly: true }
+    );
+    assert.equal(body.outcome, outcome);
+    assert.equal(submitRes.status, fixture === 'adult' ? 200 : 403);
+    assert.deepEqual(authRequest.presentation_definition.input_descriptors[0].constraints.fields, [
+      { path: ['$.age_over_18'], filter: { type: 'boolean' } },
+    ]);
+    const [jwt, disclosure, end] = credential.split('~');
+    assert.equal(end, '');
+    assert.equal(credential.split('~').length, 3);
+    const payload = decodeDisclosure(jwt.split('.')[1]);
+    for (const key of ['age', 'dateOfBirth', 'birthDate', 'birth_date', 'isOver18', 'age_over_18']) {
+      assert(!Object.hasOwn(payload, key), 'No clear application claim: ' + key);
+    }
+    assert.equal(payload._sd.length, 1);
+    assert.deepEqual(decodeDisclosure(disclosure).slice(1), ['age_over_18', value]);
+    assert.deepEqual(vpToken.split('~').slice(1, -1), [disclosure]);
+    assert.equal(new URL(handoff.url).origin, 'https://askmi-wallet.pages.dev');
+    if (fixture === 'adult') {
+      assert.deepEqual(body.provenance.claimsShared, ['age_over_18']);
+      assert.deepEqual(body.result, { eligible: true });
+    } else {
+      assert.equal(body.result, undefined);
+    }
+  }
+  const logs = logger.mock.calls.map(({ arguments: [line] }) => JSON.parse(line));
+  const issuanceLogs = logs.filter((log) => log.event === 'credential_issued');
+  assert.equal(issuanceLogs.length, 3);
+  assert(issuanceLogs.every((log) => !Object.hasOwn(log, 'outcome')));
+  assert(logs.every((log) => Object.keys(log).every((key) =>
+    ['ts', 'event', 'method', 'path', 'status', 'outcome', 'errorCode'].includes(key)
+  )));
+
+});
+
+test('public Boolean policy does not turn a missing claim or a legacy credential into an age verdict', async () => {
+  const { env } = await makeEnv();
+  for (const options of [{ includeDisclosure: false }, { legacyCredential: true }]) {
+    const { body } = await runFullFlow(env, 'adult', { booleanOnly: true, ...options });
+    assert.equal(body.outcome, 'UNVERIFIABLE');
+    assert.equal(body.result, undefined);
+  }
+});
+
+test('public Boolean session can be declined without requesting a credential', async () => {
+  const { env } = await makeEnv();
+  const { sessionId, authRequest } = await createSessionWithRequest(env, 'age-over-18-v1');
+  const response = await workerDefault.fetch(new Request(`${BASE}/askmi/connect/sessions/${sessionId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: JSON.stringify({ state: sessionId, nonce: authRequest.nonce }),
+  }), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.outcome, 'CANCELLED');
+  assert.equal(body.result, undefined);
+});
+
+test('actual public page proof runner talks to the bundled Worker for each fictional scenario', async () => {
+  const page = readFileSync(path.resolve(__dirname, '../../../site/index.html'), 'utf8');
+  function source(name) {
+    const start = page.indexOf('    function ' + name + '(');
+    const index = start >= 0 ? start : page.indexOf('    async function ' + name + '(');
+    assert.ok(index >= 0, name + ' must be present in the real site');
+    return page.slice(index, page.indexOf('\n    }', index) + '\n    }'.length);
+  }
+  const realFunctions = [
+    'liveB64UrlBytes', 'liveB64UrlJson', 'liveDecodeDisclosure',
+    'liveSignKbJwt', 'liveAgeOutcome', 'runLiveCryptoProof',
+  ].map(source).join('\n');
+  const { env } = await makeEnv();
+  for (const [mode, verdict] of [
+    ['adult', 'Bestätigt'], ['minor', 'Nicht erfüllt'],
+    ['revoked', 'Nicht prüfbar'], ['cancel', 'Abgebrochen'],
+  ]) {
+    const rendered = [];
+    const calledPaths = [];
+    const run = runInNewContext(realFunctions + '\nrunLiveCryptoProof', {
+      LIVE_API_BASE: BASE,
+      crypto, atob, btoa, TextEncoder,
+      document: { getElementById: () => ({ style: {}, textContent: '' }) },
+      renderLiveSteps() {},
+      renderLiveVerdict(_el, data) { rendered.push(data.title); },
+      launchConfetti() {},
+      async fetch(url, init) {
+        const headers = { ...init?.headers, Origin: ORIGIN };
+        calledPaths.push(new URL(url).pathname);
+        return workerDefault.fetch(new Request(url, { ...init, headers }), env);
+      },
+    });
+    await run(mode);
+    assert(rendered.at(-1)?.includes(verdict), `${mode}: ${rendered.join(', ')}`);
+    if (mode === 'cancel') assert(!calledPaths.includes('/credential'));
+  }
 });

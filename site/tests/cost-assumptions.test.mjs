@@ -143,8 +143,8 @@ const liveEnd = html.indexOf('\n    }', liveStart) + '\n    }'.length;
 assert(liveStart >= 0 && liveEnd > liveStart, 'live proof runner must be available');
 
 test('public browser demo presents only fictional scenarios and identifies the data boundary', () => {
-  assert.match(liveSection, /Cloudflare demo issuer uses a preset birth date/);
-  assert.match(liveSection, /verifier receives the test credential's numeric age/);
+  assert.match(liveSection, /Cloudflare demo issuer uses a fictional preset/);
+  assert.match(liveSection, /verifier receives the test credential's Boolean/);
   assert.match(liveSection, /not a national eID or an official age check/);
   assert.doesNotMatch(liveSection, /<input[^>]*type="date"|Your Birth Date|live-dob-input/);
   assert.deepEqual([...liveSection.matchAll(/runLiveCryptoProof\('([^']+)'\)/g)].map(m => m[1]),
@@ -165,7 +165,7 @@ test('direct browser route sends preset names only; old custom mode and cancelle
     fetch: async (url, options) => {
       calls.push({ url, body: options?.body ? JSON.parse(options.body) : undefined });
       const reply = (value) => ({ ok: true, status: 200, json: async () => value });
-      if (url.endsWith('/sessions')) return reply({ sessionId: 'fixture' });
+      if (url.endsWith('/sessions')) return reply({ sessionId: 'fixture', policy: { id: 'age-over-18-v1' } });
       if (url.endsWith('/request')) return reply({ authRequest: { nonce: 'fixture' } });
       if (url.endsWith('/cancel')) return reply({ outcome: 'CANCELLED' });
       if (url.endsWith('/credential')) return { ok: false, status: 400, json: async () => ({}) };
@@ -177,9 +177,10 @@ test('direct browser route sends preset names only; old custom mode and cancelle
 
   for (const mode of ['adult', 'minor', 'revoked']) {
     await vm.runInContext(`runLiveCryptoProof('${mode}')`, context);
+    assert.deepEqual(calls.find(({url}) => url.endsWith('/sessions')).body, { policyId: 'age-over-18-v1' });
     assert.deepEqual(calls.at(-1), {
       url: 'https://fixture.invalid/credential',
-      body: { proof: { jwk: { kty: 'EC' } }, profile: mode },
+      body: { proof: { jwk: { kty: 'EC' } }, profile: mode, policyId: 'age-over-18-v1' },
     });
   }
   calls.length = 0;
@@ -188,4 +189,41 @@ test('direct browser route sends preset names only; old custom mode and cancelle
   await vm.runInContext("runLiveCryptoProof('cancel')", context);
   assert.equal(calls.at(-1).url, 'https://fixture.invalid/askmi/connect/sessions/fixture/cancel');
   assert(!calls.some(({url}) => url.endsWith('/credential')));
+});
+
+test('only the two exact published wallet paths can become QR targets', () => {
+  const start = html.indexOf('    function sanitizeWalletHandoffUrl(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const parse = vm.runInNewContext(html.slice(start, end) + '; sanitizeWalletHandoffUrl', { URL });
+  for (const target of [
+    'https://late-bloomer420.github.io/miTch/wallet',
+    'https://askmi-wallet.pages.dev/',
+  ]) {
+    const u = new URL(parse(target + '?state=fixture&nonce=test'));
+    assert.equal(u.pathname.endsWith('/'), true);
+    assert.equal(u.searchParams.get('state'), 'fixture');
+  }
+  for (const target of [
+    'https://late-bloomer420.github.io/other/wallet/',
+    'https://askmi-wallet.pages.dev/other',
+    'https://askmi-wallet.pages.dev.example.org/',
+    'https://user@askmi-wallet.pages.dev/',
+    'http://askmi-wallet.pages.dev/',
+  ]) assert.equal(parse(target), null, target);
+});
+
+test('public demo never shows confirmed without the explicit Boolean-profile decision', () => {
+  const start = html.indexOf('    function liveAgeOutcome(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const outcome = vm.runInNewContext(html.slice(start, end) + '; liveAgeOutcome');
+  const body = { status: 'verified', outcome: 'CONFIRMED', result: { eligible: true },
+    policy: { id: 'age-over-18-v1' }, provenance: { claimsShared: ['age_over_18'] } };
+  assert.equal(outcome(true, body), 'CONFIRMED');
+  assert.equal(outcome(false, body), 'UNVERIFIABLE');
+  for (const change of [{ result: undefined }, { result: { eligible: false } },
+    { policy: { id: 'age-liquor-store-v1' } }, { provenance: { claimsShared: ['age'] } }]) {
+    assert.equal(outcome(true, { ...body, ...change }), 'UNVERIFIABLE');
+  }
+  assert.equal(outcome(false, { status: 'failed', outcome: 'NOT_ELIGIBLE' }), 'NOT_ELIGIBLE');
+  assert.equal(outcome(true, { status: 'failed', outcome: 'CANCELLED' }), 'CANCELLED');
 });

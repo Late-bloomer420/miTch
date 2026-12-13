@@ -336,6 +336,7 @@ export function classifyUnhandledError(err: unknown): UnhandledErrorClass {
 const ALLOWED_CREDENTIAL_FIELDS: ReadonlySet<string> = new Set([
   'proof',
   'profile',
+  'policyId',
   'credential_definition',
 ]);
 const ALLOWED_PROFILES: ReadonlySet<DemoCredentialProfile> = new Set(['adult', 'minor', 'revoked']);
@@ -662,6 +663,15 @@ export async function handleWorkerRequest(
       );
     }
     const profile = rawProfile as DemoCredentialProfile;
+    const issuancePolicy = parsed.data.policyId;
+    if (issuancePolicy !== undefined && issuancePolicy !== 'age-over-18-v1') {
+      return jsonResponse(
+        { error: 'invalid_policy', message: 'Unsupported demo issuance policy.' },
+        400,
+        corsHeaders,
+        noStore
+      );
+    }
 
     const proof = parsed.data.proof as Record<string, unknown> | undefined;
     if (
@@ -719,6 +729,7 @@ export async function handleWorkerRequest(
       issuerDid,
       holderJwk,
       profile,
+      ageOver18Only: issuancePolicy === 'age-over-18-v1',
     });
     if (!issued.ok) {
       const status = issued.code === 'issuer_key_unavailable' ? 503 : 400;
@@ -747,7 +758,6 @@ export async function handleWorkerRequest(
       method: 'POST',
       path: '/credential',
       status: 200,
-      outcome: profile,
     });
     return jsonResponse(issued.body, 200, corsHeaders, noStore);
   }
