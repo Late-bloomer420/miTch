@@ -1177,6 +1177,6 @@ test('staged rollout preserves the old QR target only for the numeric profile', 
   const current = await createSessionWithRequest(env, 'age-over-18-v1');
   const numeric = new URL(legacy.handoff.url);
   const boolean = new URL(current.handoff.url);
-  assert.equal(numeric.origin + numeric.pathname, 'https://late-bloomer420.github.io/miTch/wallet/');
+  assert.equal(numeric.origin + numeric.pathname, 'https://late-bloomer420.github.io/miTch/wallet');
   assert.equal(boolean.origin + boolean.pathname, 'https://askmi-wallet.pages.dev/');
 });
