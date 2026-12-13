@@ -1170,3 +1170,13 @@ test('actual public page proof runner talks to the bundled Worker for each ficti
     if (mode === 'cancel') assert(!calledPaths.includes('/credential'));
   }
 });
+
+test('staged rollout preserves the old QR target only for the numeric profile', async () => {
+  const { env } = await makeEnv();
+  const legacy = await createSessionWithRequest(env, 'age-liquor-store-v1');
+  const current = await createSessionWithRequest(env, 'age-over-18-v1');
+  const numeric = new URL(legacy.handoff.url);
+  const boolean = new URL(current.handoff.url);
+  assert.equal(numeric.origin + numeric.pathname, 'https://late-bloomer420.github.io/miTch/wallet/');
+  assert.equal(boolean.origin + boolean.pathname, 'https://askmi-wallet.pages.dev/');
+});

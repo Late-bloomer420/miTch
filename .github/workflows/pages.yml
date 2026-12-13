@@ -45,6 +45,9 @@ jobs:
           node-version: 22
           cache: 'pnpm'
 
+      - name: Verify live public Boolean demo dependencies
+        run: node deploy/cloudflare-worker/scripts/check-pages-release.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

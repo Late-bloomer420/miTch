@@ -43,3 +43,24 @@ network, proxy, or platform retention.
   installs or routes the Camera scan to the standalone window.
 - As checked externally, the dedicated Wallet returned 503 and the legacy
   Worker reported `9a7e0af`. No live change or physical phone test performed.
+
+## Rollout order and compatibility gate
+
+1. Deploy the dedicated Wallet from the merged revision. Confirm the canonical
+   URL, served app and security headers; do not route sessions there before this.
+2. Deploy the Worker. Only `age-over-18-v1` is routed to the dedicated Wallet.
+   Numeric sessions from the old public frontend still point to the legacy
+   Pages wallet during the transition. No proof is downgraded.
+3. Deploy GitHub Pages last. The workflow refuses to publish unless the live
+   Worker advertises the expected Boolean contract, session store and key status,
+   and the dedicated Wallet advertises the same profile and passes its header
+   checks. The gate uses read-only requests, not live proof/session identifiers.
+4. Verify the served site and the four fictional verdicts. For a live regression,
+   hold Pages publication; if the Worker already changed, use the previously
+   approved Cloudflare deployment only if compatible with the storage migration.
+   Do not roll back the database or disable protection rules.
+5. The iPhone Camera test is a separate physical-device acceptance check.
+
+The release guard was checked against matching and mismatched fixtures and
+refused publication against the old live Worker even though /health was HTTP 200.
+No new service or dependency is required.
