@@ -1869,6 +1869,35 @@
       font-size: 0.86rem;
       line-height: 1.55;
     }
+    .live-tour-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+      gap: 0.75rem;
+    }
+    .live-tour-path {
+      min-width: 0;
+      padding: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface2);
+    }
+    .live-tour-path h4 { margin: 0 0 0.35rem; font-size: 0.98rem; }
+    .live-tour-path p { margin: 0.35rem 0 0.65rem; }
+    .live-tour-copy { color: var(--text-dim); font-size: 0.86rem; line-height: 1.55; }
+    .live-tour-step-title { margin: 1.15rem 0 0.55rem; font-size: 1rem; }
+    .live-tour-path .live-scenario-row {
+      margin-top: 0.65rem;
+      padding: 0;
+      border: 0;
+    }
+    .live-tour-outcome {
+      display: block;
+      margin-bottom: 0.2rem;
+      color: var(--text-dim);
+      font-size: 0.76rem;
+    }
+    .live-tour-context { margin-top: 0.35rem; }
+
     .live-edge-links {
       display: flex;
       flex-wrap: wrap;
@@ -2010,56 +2039,83 @@
   </div>
 
   <!-- ══ LIVE CLOUDFLARE EDGE CRYPTOGRAPHIC PROOF ════════════════════════ -->
-  <section class="live-edge-wrap" id="live-crypto-proof" aria-label="Live Cloudflare Edge Cryptographic Proof">
+  <section class="live-edge-wrap" id="live-crypto-proof" lang="de" aria-labelledby="live-tour-title">
     <div class="live-edge-card">
       <div class="live-edge-hdr">
         <div>
-          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Fictional Identity Scenarios</span>
-          <h2 style="font-size:1.35rem;margin:0;color:var(--text)">Live SD-JWT + Key-Binding Proof on Cloudflare Edge</h2>
+          <span class="vsec-label" style="margin-bottom:0.4rem">Interaktive Demo · fiktive Testdaten</span>
+          <h2 id="live-tour-title" style="font-size:1.55rem;margin:0;color:var(--text)">18 oder älter? Mehr muss der Dienst nicht wissen.</h2>
         </div>
         <div class="live-edge-pill" id="live-edge-status">
           <span class="live-edge-dot"></span>
-          <span>Checking Cloudflare Edge…</span>
+          <span>Live-Dienst wird geprüft …</span>
         </div>
       </div>
 
-      <p style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
-        Your browser generates a fresh <strong>ECDSA P-256 holder keypair</strong> locally in <code>window.crypto.subtle</code>, requests a real ES256-signed <code>vc+sd-jwt</code> from our live Cloudflare Worker (<code>askmi-live-api.askmi.workers.dev</code>), selectively discloses only the issuer-signed Boolean <code>age_over_18</code>, signs a real <code>kb+jwt</code> bound to the verifier’s fresh <code>nonce</code>, and verifies it live via <code>@askmi/connect</code>.
+      <p class="live-tour-copy" id="live-data-flow-note">
+        Ein Dienst fragt die Altersgrenze ab. Du entscheidest, ob du den Testnachweis sendest.
+        Der Nachweis enthält als einzige Altersangabe das signierte Ja oder Nein
+        (<code>age_over_18</code>). Im Testprofil werden weder das genaue Alter noch das
+        Geburtsdatum ausgestellt. Verwende nur die vorgegebenen Testprofile.
       </p>
 
-      <div class="live-edge-actions">
-        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Test mit Wallet per QR starten</button>
-        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 miTch-Wallet öffnen ↗</a>
+      <h3 class="live-tour-step-title">1. Selbst ausprobieren</h3>
+      <div class="live-tour-grid">
+        <div class="live-tour-path">
+          <h4>Echte Wallet per QR</h4>
+          <p class="live-tour-copy" id="live-tour-qr-help">
+            Zeig den QR-Code auf einem zweiten Bildschirm und scanne ihn mit dem Handy.
+            Am selben Gerät kannst du stattdessen den Wallet-Link im QR-Feld öffnen.
+            In der Wallet wählst du ein Testprofil und entscheidest selbst.
+          </p>
+          <button type="button" class="live-edge-btn primary" id="live-btn-qr" aria-describedby="live-tour-qr-help" onclick="startLiveWalletQrSession()">📱 Test mit Wallet per QR starten</button>
+        </div>
+        <div class="live-tour-path">
+          <h4>Wallet-Simulation im Browser</h4>
+          <p class="live-tour-copy" id="live-tour-browser-help">
+            Ohne Kamera oder Wallet: Der Browser übernimmt die Wallet-Rolle. Der Live-Verifier
+            prüft trotzdem den signierten Testnachweis. Probier zuerst „18+“, dann „Unter 18“ oder „Abbrechen“.
+          </p>
+          <div class="live-scenario-row" role="group" aria-label="Fiktives Testszenario wählen" aria-describedby="live-tour-browser-help">
+            <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('adult')">✅ 18+</button>
+            <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Unter 18</button>
+            <button type="button" class="live-edge-btn" id="live-btn-revoked" onclick="runLiveCryptoProof('revoked')">⚠️ Widerrufen</button>
+            <button type="button" class="live-edge-btn" id="live-btn-cancel" onclick="runLiveCryptoProof('cancel')">✕ Abbrechen</button>
+          </div>
+        </div>
       </div>
 
-      <p style="font-size:0.86rem;color:var(--text-dim)">
-        QR testet die Wallet-App, auch wenn sie im Browser öffnet. Ob sie im App-Fenster läuft,
-        zeigt die Wallet selbst an. Bei Problemen startet keine Simulation automatisch.
+      <h3 class="live-tour-step-title">2. Ergebnis vergleichen</h3>
+      <p class="live-tour-copy">
+        Ein gültiges Nein ist etwas anderes als ein ungültiger Nachweis. Beim Abbruch gibt es keine Altersentscheidung.
       </p>
-      <div id="live-qr-panel" style="display:none"></div>
-
-      <h3 style="font-size:1rem;margin-top:1.2rem">Wallet-Simulation im Browser</h3>
-      <p style="font-size:0.86rem;color:var(--text-dim)">
-        Kein QR-Scan und keine Wallet-Installation nötig. Der Browser spielt die Wallet-Rolle
-        mit Testdaten. Der Verifier prüft die Signaturen trotzdem live.
-      </p>
-
-      <p id="live-data-flow-note" role="note" style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
-        <strong>Fictional test data only.</strong> The Cloudflare demo issuer uses a fictional preset. The verifier receives the test credential's Boolean <code>age_over_18</code>, not an exact age or birth date; checkout receives the decision. This is not a national eID or an official age check.
-      </p>
-      <div class="live-scenario-row" role="group" aria-label="Fictional age verification scenarios" aria-describedby="live-data-flow-note">
-        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('adult')">✅ Test fictional adult (18+)</button>
-        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test fictional minor (under 18)</button>
-        <button type="button" class="live-edge-btn" id="live-btn-revoked" onclick="runLiveCryptoProof('revoked')">⚠️ Test Revoked (#42)</button>
-        <button type="button" class="live-edge-btn" id="live-btn-cancel" onclick="runLiveCryptoProof('cancel')">✕ Test Decline</button>
-      </div>
-
+      <div id="live-qr-panel" aria-live="polite" style="display:none"></div>
+      <div id="live-edge-verdict" role="status" aria-atomic="true"></div>
       <div class="live-edge-steps" id="live-edge-steps" style="display:none"></div>
-      <div id="live-edge-verdict"></div>
 
       <details id="live-edge-raw-wrap" style="display:none;margin-top:0.8rem">
         <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Testprotokoll ansehen (ohne Kennungen oder Proof-Tokens)</summary>
         <pre class="rb" id="live-edge-raw" style="margin-top:0.5rem;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all"></pre>
+      </details>
+
+      <div class="live-tour-path" style="margin-top:1rem">
+        <h3 class="live-tour-step-title" style="margin-top:0">3. Auf einen eigenen Ablauf übertragen</h3>
+        <p class="live-tour-copy">
+          Denk an einen Vorgang, bei dem du heute ein ganzes Dokument zeigen oder hochladen musst.
+          Welche einzelne Frage muss der Dienst wirklich beantworten?
+          Was müsste er danach noch speichern? Und was soll passieren, wenn die Prüfung nicht möglich ist?
+        </p>
+      </div>
+
+      <details class="live-limits-box">
+        <summary>Was diese Demo belegt und was offen bleibt</summary>
+        <ul>
+          <li>Signatur und Bindung an die konkrete Anfrage werden live geprüft. Der Aussteller ist ein Demo-Dienst, keine Behörde.</li>
+          <li>Das Testprofil fordert nur <code>age-over-18-v1</code> an. Ein numerisches Alter wird nicht als Ersatz verwendet.</li>
+          <li>Die Anzeige zu Altersangaben beruht auf der Rückmeldung des Verifiers. Technische Kennungen und Netzwerkdaten sind davon nicht erfasst.</li>
+          <li>Kein amtlicher ID-Austria- oder EUDI-Nachweis, kein Zero-Knowledge-Beweis, kein Beleg für Unverknüpfbarkeit oder vollständige Löschung.</li>
+          <li>Die weiteren Szenarien auf der Seite sind Illustrationen, keine bestätigten Integrationen.</li>
+        </ul>
       </details>
 
       <div class="live-edge-links">
@@ -2070,15 +2126,6 @@
         <span>Trust List: <a href="https://askmi-live-api.askmi.workers.dev/v1/eudi-lotl.json" target="_blank" rel="noopener noreferrer"><code>/v1/eudi-lotl.json</code> ↗</a></span>
       </div>
 
-      <div class="live-limits-box">
-        <strong style="color:var(--text)">Known Limitations (Honest Live Status):</strong>
-        <ul>
-          <li><strong>Issuer Trust:</strong> Signed live with real ECDSA P-256 keys by our Cloudflare Edge self-asserted issuer (<code>did:web:askmi-live-api.askmi.workers.dev</code>) — <em>not</em> a government eID (ID Austria / EUDI PID) yet.</li>
-          <li><strong>Claim Granularity:</strong> This demo requests <code>age-over-18-v1</code> only; it will not fall back to numeric age. This is an issuer assertion, not a zero-knowledge proof.</li>
-          <li><strong>Edge Session Storage:</strong> Sessions are stored in Cloudflare KV (eventually consistent across global edge PoPs); closed pilot/production upgrades to per-session SQLite Durable Objects.</li>
-          <li><strong>Device &amp; Network Boundary:</strong> Selective disclosure prevents excess payload claims, but does not erase browser/JS runtime copies or hide network/IP metadata. Sections below remain illustrative scenarios.</li>
-        </ul>
-      </div>
     </div>
   </section>
 
@@ -5628,7 +5675,19 @@
       if (opts.border) box.style.borderColor = opts.border;
       const strong = document.createElement('strong');
       strong.textContent = opts.title;
+      if (opts.path) {
+        const path = document.createElement('span');
+        path.className = 'live-tour-outcome';
+        path.textContent = opts.path;
+        box.appendChild(path);
+      }
       box.appendChild(strong);
+      if (opts.explanation) {
+        const explanation = document.createElement('div');
+        explanation.className = 'live-tour-context';
+        explanation.textContent = opts.explanation;
+        box.appendChild(explanation);
+      }
       if (opts.detail) {
         const sub = document.createElement('div');
         sub.style.marginTop = '4px';
@@ -5648,7 +5707,7 @@
         const data = await res.json();
         renderLiveStatusPill(pill, true, 'Cloudflare Edge Live · ' + (data.issuerDid || 'ES256 ready'));
       } catch (_err) {
-        renderLiveStatusPill(pill, false, 'Cloudflare Edge unreachable from this browser');
+        renderLiveStatusPill(pill, false, 'Live-Dienst in diesem Browser nicht erreichbar');
       }
     }
 
@@ -5730,8 +5789,9 @@
       renderLiveVerdict(panel, {
         bg: 'var(--surface2)',
         border: 'var(--border)',
-        title: '✕ Abgebrochen — Cross-device check cancelled locally',
-        detail: 'Polling stopped. Start a new QR session anytime.',
+        path: 'Echte Wallet per QR',
+        title: 'Anzeige lokal beendet',
+        detail: 'Diese Seite fragt das Ergebnis nicht mehr ab. Das ist kein bestätigter Abbruch in der Wallet.',
       });
     }
 
@@ -5743,6 +5803,15 @@
           body.provenance.claimsShared[0] === 'age_over_18') return 'CONFIRMED';
       if (body.status === 'failed' && ['NOT_ELIGIBLE', 'CANCELLED'].includes(body.outcome)) return body.outcome;
       return 'UNVERIFIABLE';
+    }
+
+    function liveTourExplanation(outcome) {
+      switch (outcome) {
+        case 'CONFIRMED': return 'Der Verifier hat den signierten Testnachweis für 18+ akzeptiert.';
+        case 'NOT_ELIGIBLE': return 'Ein gültiger Testnachweis sagt Nein zur Altersgrenze.';
+        case 'CANCELLED': return 'Die Anfrage wurde abgebrochen. Es gibt keine Altersentscheidung.';
+        default: return 'Der Verifier konnte den Nachweis nicht bestätigen. Das sagt nichts über das Alter aus.';
+      }
     }
 
     function publicDemoTestReport(path, outcome, httpStatus, body) {
@@ -5769,7 +5838,8 @@
       renderLiveVerdict(panel, {
         bg: 'var(--surface2)',
         border: 'var(--border)',
-        title: '⏳ Creating real @askmi/connect session on Cloudflare Edge…',
+        path: 'Echte Wallet per QR',
+        title: '⏳ QR-Anfrage wird erstellt …',
       });
 
       try {
@@ -5803,18 +5873,18 @@
         heading.style.fontSize = '0.95rem';
         heading.style.color = 'var(--text)';
         heading.style.marginBottom = '4px';
-        heading.textContent = 'Scan with Smartphone or Open Hosted Wallet PWA';
+        heading.textContent = 'Mit der Handykamera scannen oder Wallet-Link öffnen';
         infoCol.appendChild(heading);
 
         const metaRow = document.createElement('div');
         metaRow.style.fontSize = '0.8rem';
         metaRow.style.color = 'var(--text-dim)';
         metaRow.style.marginBottom = '8px';
-        metaRow.appendChild(document.createTextNode('Live status: '));
+        metaRow.appendChild(document.createTextNode('Live-Status: '));
         const statusStrong = document.createElement('strong');
         statusStrong.id = 'live-qr-status';
         statusStrong.style.color = 'var(--accent)';
-        statusStrong.textContent = 'Waiting for Wallet…';
+        statusStrong.textContent = 'Warte auf die Wallet …';
         metaRow.appendChild(statusStrong);
         infoCol.appendChild(metaRow);
 
@@ -5830,13 +5900,13 @@
         openLink.rel = 'noopener noreferrer';
         openLink.className = 'live-edge-btn primary';
         openLink.style.textDecoration = 'none';
-        openLink.textContent = '🔐 Open in Wallet PWA ↗';
+        openLink.textContent = '🔐 In der Wallet öffnen ↗';
         actionRow.appendChild(openLink);
 
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'live-edge-btn';
-        cancelBtn.textContent = '✕ Cancel Session';
+        cancelBtn.textContent = '✕ Warten beenden';
         cancelBtn.addEventListener('click', cancelLiveQrSession);
         actionRow.appendChild(cancelBtn);
         infoCol.appendChild(actionRow);
@@ -5845,7 +5915,7 @@
         hint.style.fontSize = '0.74rem';
         hint.style.color = 'var(--text-dim)';
         hint.textContent =
-          'Real cross-device flow: scan QR on your phone → choose a fictional age profile and get a signed test credential → approve or decline → this page updates live from Cloudflare Edge.';
+          'In der Wallet ein fiktives Profil wählen und den Nachweis freigeben oder ablehnen. Das Ergebnis erscheint hier.';
         infoCol.appendChild(hint);
 
         grid.appendChild(infoCol);
@@ -5860,25 +5930,26 @@
               renderLiveVerdict(panel, {
                 bg: 'var(--yellow-dim)',
                 border: 'var(--yellow)',
-                title: '⚠️ Nicht prüfbar — Session expired (HTTP ' + pollRes.status + ')',
-                detail: 'Start a fresh QR session to retry.',
+                path: 'Echte Wallet per QR',
+                title: '⚠️ Nicht prüfbar: Anfrage abgelaufen (HTTP ' + pollRes.status + ')',
+                detail: 'Starte bei Bedarf einen neuen QR-Test.',
               });
               return;
             }
             const state = await pollRes.json();
             const stEl = document.getElementById('live-qr-status');
             if (state.status === 'wallet_opened' && stEl) {
-              stEl.textContent = 'Wallet opened — awaiting user consent…';
+              stEl.textContent = 'Wallet geöffnet. Warte auf deine Entscheidung …';
               return;
             }
             if (state.status === 'verified' || state.status === 'failed' || state.status === 'expired') {
               stopLiveQrPolling();
               const out = liveAgeOutcome(pollRes.ok, state);
               const map = {
-                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Wallet QR (test credential)' },
-                NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt — Age threshold not met (<18)' },
-                CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Abgebrochen — User declined in Wallet PWA' },
-                UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar — Proof could not be verified' },
+                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt (18+)' },
+                NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt' },
+                CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ In der Wallet abgebrochen' },
+                UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar' },
               };
               const ui = map[out] || map.UNVERIFIABLE;
               const report = publicDemoTestReport('wallet-qr', out, pollRes.status, state);
@@ -5886,6 +5957,8 @@
                 bg: ui.bg,
                 border: ui.border,
                 title: ui.title,
+                path: 'Echte Wallet per QR',
+                explanation: liveTourExplanation(out),
                 detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
                   ' · Altersangaben laut Verifier: ' + report.reportedClaims,
               });
@@ -5899,7 +5972,8 @@
         renderLiveVerdict(panel, {
           bg: 'var(--red-dim)',
           border: 'var(--red)',
-          title: '⚠️ Could not start live QR session',
+          path: 'Echte Wallet per QR',
+          title: '⚠️ QR-Test konnte nicht starten',
           detail: String(err && err.message ? err.message : err),
         });
       } finally {
@@ -5920,7 +5994,12 @@
       const rawEl = document.getElementById('live-edge-raw');
       const steps = [];
       rawWrap.style.display = 'none';
+      rawWrap.open = false;
       rawEl.textContent = '';
+      const stepsEl = document.getElementById('live-edge-steps');
+      stepsEl.style.display = 'none';
+      stepsEl.textContent = '';
+      renderLiveVerdict(verdictEl, { path: 'Wallet-Simulation im Browser', title: '⏳ Test läuft …' });
 
       try {
         // Step 1: Browser-side ECDSA P-256 holder keypair
@@ -5984,13 +6063,15 @@
           renderLiveVerdict(verdictEl, {
             bg: 'var(--surface2)',
             border: 'var(--border)',
-            title: '✕ Abgebrochen — Vorgang abgebrochen (HTTP ' + cancelRes.status + ')',
+            title: '✕ Abgebrochen',
+            path: 'Wallet-Simulation im Browser',
+            explanation: liveTourExplanation('CANCELLED'),
             detail:
               'Live Cloudflare verdict: outcome: ' +
               String(cancelBody.outcome || 'CANCELLED') +
               ' · error.code: ' +
               String((cancelBody.error && cancelBody.error.code) || 'USER_CANCELLED') +
-              '. No credential was disclosed and no age verdict was stored.',
+              '. In diesem Testlauf wurde kein Testnachweis angefordert oder gesendet.',
           });
           rawWrap.style.display = 'block';
           rawEl.textContent = JSON.stringify(publicDemoTestReport('browser-simulation', 'CANCELLED', cancelRes.status, cancelBody), null, 2);
@@ -6095,6 +6176,8 @@
           bg: ui.bg,
           border: ui.border,
           title: ui.title,
+          path: 'Wallet-Simulation im Browser',
+          explanation: liveTourExplanation(outcome),
           detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
             ' · Altersangaben laut Verifier: ' + report.reportedClaims,
         });
@@ -6106,7 +6189,8 @@
         renderLiveVerdict(verdictEl, {
           bg: 'var(--red-dim)',
           border: 'var(--red)',
-          title: '⚠️ Live Cloudflare Proof Error',
+          path: 'Wallet-Simulation im Browser',
+          title: '⚠️ Browser-Test nicht abgeschlossen',
           detail: String(err && err.message ? err.message : err),
         });
       } finally {
