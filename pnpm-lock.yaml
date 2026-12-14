@@ -83,6 +83,25 @@ importers:
         specifier: ^4.59.0
         version: 4.59.0
 
+  deploy/cloudflare-worker:
+    dependencies:
+      '@askmi/connect':
+        specifier: workspace:*
+        version: link:../../src/packages/connect
+      '@askmi/shared-types':
+        specifier: workspace:*
+        version: link:../../src/packages/shared-types
+    devDependencies:
+      '@askmi/oid4vp':
+        specifier: workspace:*
+        version: link:../../src/packages/oid4vp
+      '@askmi/shared-crypto':
+        specifier: workspace:*
+        version: link:../../src/packages/shared-crypto
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
+
   src/apps/issuer-mock:
     dependencies:
       '@askmi/mdoc':
