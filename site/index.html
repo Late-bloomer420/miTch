@@ -1932,7 +1932,7 @@
     .live-limits-box ul {
       margin: 0.4rem 0 0 1.15rem;
     }
-    .live-dob-row {
+    .live-scenario-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -1944,22 +1944,14 @@
       border: 1px solid var(--border);
       font-size: 0.8rem;
     }
-    .live-dob-row input[type="date"] {
-      padding: 0.4rem 0.65rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-family: var(--mono);
-      font-size: 0.82rem;
-    }
+
   </style>
 </head>
 
 <body>
   <aside id="repository-evidence-notice" role="note">
     <strong>Synthetic reference demo — not production or certification evidence.</strong>
-    UI proofs and policy scenarios illustrate intended behavior. The real SD-JWT path currently shares numeric age;
+    UI proofs and policy scenarios illustrate intended behavior. The legacy/local SD-JWT profile can share numeric age; the public demo only requests an issuer-signed age threshold;
     request binding, eligibility/scope, single-use and audit/evidence findings remain open.
     The goals remain prevention of fingerprinting and cross-service tracking, control of every disclosure, and a complete, inspectable transaction history. ZK derivation, end-to-end unlinkability and all-runtime erasure are not established; these gaps do not retire the goals.
     <a href="https://github.com/Late-bloomer420/miTch/blob/master/docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md">Current GitHub evidence and open findings</a>.
@@ -2022,7 +2014,7 @@
     <div class="live-edge-card">
       <div class="live-edge-hdr">
         <div>
-          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Real Backend (No Simulation)</span>
+          <span class="vsec-label" style="margin-bottom:0.4rem">Live Cryptography · Fictional Identity Scenarios</span>
           <h2 style="font-size:1.35rem;margin:0;color:var(--text)">Live SD-JWT + Key-Binding Proof on Cloudflare Edge</h2>
         </div>
         <div class="live-edge-pill" id="live-edge-status">
@@ -2032,21 +2024,32 @@
       </div>
 
       <p style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
-        Your browser generates a fresh <strong>ECDSA P-256 holder keypair</strong> locally in <code>window.crypto.subtle</code>, requests a real ES256-signed <code>vc+sd-jwt</code> from our live Cloudflare Worker (<code>askmi-live-api.askmi.workers.dev</code>), selectively discloses only <code>age</code> (withholding <code>dateOfBirth</code> &amp; <code>isOver18</code>), signs a real <code>kb+jwt</code> bound to the verifier’s fresh <code>nonce</code>, and verifies it live via <code>@askmi/connect</code>.
+        Your browser generates a fresh <strong>ECDSA P-256 holder keypair</strong> locally in <code>window.crypto.subtle</code>, requests a real ES256-signed <code>vc+sd-jwt</code> from our live Cloudflare Worker (<code>askmi-live-api.askmi.workers.dev</code>), selectively discloses only the issuer-signed Boolean <code>age_over_18</code>, signs a real <code>kb+jwt</code> bound to the verifier’s fresh <code>nonce</code>, and verifies it live via <code>@askmi/connect</code>.
       </p>
 
       <div class="live-edge-actions">
-        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Start Cross-Device QR Check (Real Wallet PWA)</button>
-        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 Open Hosted Wallet PWA ↗</a>
+        <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Test mit Wallet per QR starten</button>
+        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 miTch-Wallet öffnen ↗</a>
       </div>
 
+      <p style="font-size:0.86rem;color:var(--text-dim)">
+        QR testet die Wallet-App, auch wenn sie im Browser öffnet. Ob sie im App-Fenster läuft,
+        zeigt die Wallet selbst an. Bei Problemen startet keine Simulation automatisch.
+      </p>
       <div id="live-qr-panel" style="display:none"></div>
 
-      <div class="live-dob-row">
-        <label for="live-dob-input" style="font-weight:700;color:var(--text)">Direct Browser Proof — Birth date:</label>
-        <input type="date" id="live-dob-input" value="1998-06-15" aria-label="Birth date for real SD-JWT issuance">
-        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('custom')">✅ Run Live Proof (Your Birth Date)</button>
-        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test Under 18 (16)</button>
+      <h3 style="font-size:1rem;margin-top:1.2rem">Wallet-Simulation im Browser</h3>
+      <p style="font-size:0.86rem;color:var(--text-dim)">
+        Kein QR-Scan und keine Wallet-Installation nötig. Der Browser spielt die Wallet-Rolle
+        mit Testdaten. Der Verifier prüft die Signaturen trotzdem live.
+      </p>
+
+      <p id="live-data-flow-note" role="note" style="font-size:0.86rem;color:var(--text-dim);line-height:1.55">
+        <strong>Fictional test data only.</strong> The Cloudflare demo issuer uses a fictional preset. The verifier receives the test credential's Boolean <code>age_over_18</code>, not an exact age or birth date; checkout receives the decision. This is not a national eID or an official age check.
+      </p>
+      <div class="live-scenario-row" role="group" aria-label="Fictional age verification scenarios" aria-describedby="live-data-flow-note">
+        <button type="button" class="live-edge-btn primary" id="live-btn-adult" onclick="runLiveCryptoProof('adult')">✅ Test fictional adult (18+)</button>
+        <button type="button" class="live-edge-btn" id="live-btn-minor" onclick="runLiveCryptoProof('minor')">⛔ Test fictional minor (under 18)</button>
         <button type="button" class="live-edge-btn" id="live-btn-revoked" onclick="runLiveCryptoProof('revoked')">⚠️ Test Revoked (#42)</button>
         <button type="button" class="live-edge-btn" id="live-btn-cancel" onclick="runLiveCryptoProof('cancel')">✕ Test Decline</button>
       </div>
@@ -2055,7 +2058,7 @@
       <div id="live-edge-verdict"></div>
 
       <details id="live-edge-raw-wrap" style="display:none;margin-top:0.8rem">
-        <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Inspect real SD-JWT VC, Key-Binding JWT &amp; Cloudflare Verifier JSON</summary>
+        <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--accent)">Testprotokoll ansehen (ohne Kennungen oder Proof-Tokens)</summary>
         <pre class="rb" id="live-edge-raw" style="margin-top:0.5rem;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all"></pre>
       </details>
 
@@ -2071,7 +2074,7 @@
         <strong style="color:var(--text)">Known Limitations (Honest Live Status):</strong>
         <ul>
           <li><strong>Issuer Trust:</strong> Signed live with real ECDSA P-256 keys by our Cloudflare Edge self-asserted issuer (<code>did:web:askmi-live-api.askmi.workers.dev</code>) — <em>not</em> a government eID (ID Austria / EUDI PID) yet.</li>
-          <li><strong>Claim Granularity:</strong> Active <code>age-liquor-store-v1</code> Connect profile currently discloses numeric <code>age</code> to the verifier (omitted from the checkout outcome), not yet a zero-knowledge <code>age_over_18</code> boolean predicate.</li>
+          <li><strong>Claim Granularity:</strong> This demo requests <code>age-over-18-v1</code> only; it will not fall back to numeric age. This is an issuer assertion, not a zero-knowledge proof.</li>
           <li><strong>Edge Session Storage:</strong> Sessions are stored in Cloudflare KV (eventually consistent across global edge PoPs); closed pilot/production upgrades to per-session SQLite Durable Objects.</li>
           <li><strong>Device &amp; Network Boundary:</strong> Selective disclosure prevents excess payload claims, but does not erase browser/JS runtime copies or hide network/IP metadata. Sections below remain illustrative scenarios.</li>
         </ul>
@@ -5704,10 +5707,18 @@
     function sanitizeWalletHandoffUrl(rawUrl) {
       try {
         const parsed = new URL(String(rawUrl));
-        if (parsed.protocol !== 'https:' || parsed.origin !== 'https://late-bloomer420.github.io') {
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
           return null;
         }
-        return parsed.toString().replace(/\/wallet\?/, '/wallet/?');
+        if (parsed.origin === 'https://late-bloomer420.github.io' &&
+            ['/miTch/wallet/', '/miTch/wallet'].includes(parsed.pathname)) {
+          parsed.pathname = '/miTch/wallet/';
+          return parsed.href;
+        }
+        if (parsed.origin === 'https://askmi-wallet.pages.dev' && parsed.pathname === '/') {
+          return parsed.href;
+        }
+        return null;
       } catch (_e) {
         return null;
       }
@@ -5722,6 +5733,30 @@
         title: '✕ Abgebrochen — Cross-device check cancelled locally',
         detail: 'Polling stopped. Start a new QR session anytime.',
       });
+    }
+
+    function liveAgeOutcome(httpOk, body) {
+      if (!body) return 'UNVERIFIABLE';
+      if (httpOk && body.status === 'verified' && body.outcome === 'CONFIRMED' &&
+          body.result?.eligible === true && body.policy?.id === 'age-over-18-v1' &&
+          Array.isArray(body.provenance?.claimsShared) && body.provenance.claimsShared.length === 1 &&
+          body.provenance.claimsShared[0] === 'age_over_18') return 'CONFIRMED';
+      if (body.status === 'failed' && ['NOT_ELIGIBLE', 'CANCELLED'].includes(body.outcome)) return body.outcome;
+      return 'UNVERIFIABLE';
+    }
+
+    function publicDemoTestReport(path, outcome, httpStatus, body) {
+      const reportedClaims = body?.provenance?.claimsShared;
+      const expectedClaims = Array.isArray(reportedClaims) && reportedClaims.length === 1 &&
+        reportedClaims[0] === 'age_over_18';
+      const report = {
+        test: path,
+        outcome,
+        httpStatus,
+        reportedClaims: expectedClaims ? 'age_over_18 only'
+          : Array.isArray(reportedClaims) && reportedClaims.length > 0 ? 'unexpected claim set' : 'none reported',
+      };
+      return report;
     }
 
     async function startLiveWalletQrSession() {
@@ -5741,10 +5776,10 @@
         const res = await fetch(LIVE_API_BASE + '/askmi/connect/sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+          body: JSON.stringify({ policyId: 'age-over-18-v1' }),
         });
         const created = await res.json();
-        if (!res.ok || !created.sessionId || !created.handoff || !created.handoff.url) {
+        if (!res.ok || created.policy?.id !== 'age-over-18-v1' || !created.sessionId || !created.handoff?.url) {
           throw new Error('Could not create live session (HTTP ' + res.status + ')');
         }
 
@@ -5775,11 +5810,7 @@
         metaRow.style.fontSize = '0.8rem';
         metaRow.style.color = 'var(--text-dim)';
         metaRow.style.marginBottom = '8px';
-        metaRow.appendChild(document.createTextNode('Session: '));
-        const sidCode = document.createElement('code');
-        sidCode.textContent = String(created.sessionId);
-        metaRow.appendChild(sidCode);
-        metaRow.appendChild(document.createTextNode(' · Live status: '));
+        metaRow.appendChild(document.createTextNode('Live status: '));
         const statusStrong = document.createElement('strong');
         statusStrong.id = 'live-qr-status';
         statusStrong.style.color = 'var(--accent)';
@@ -5814,7 +5845,7 @@
         hint.style.fontSize = '0.74rem';
         hint.style.color = 'var(--text-dim)';
         hint.textContent =
-          'Real cross-device flow: scan QR on your phone → issue a real ES256 credential with your birth date → approve or decline → this page updates live from Cloudflare Edge.';
+          'Real cross-device flow: scan QR on your phone → choose a fictional age profile and get a signed test credential → approve or decline → this page updates live from Cloudflare Edge.';
         infoCol.appendChild(hint);
 
         grid.appendChild(infoCol);
@@ -5842,26 +5873,21 @@
             }
             if (state.status === 'verified' || state.status === 'failed' || state.status === 'expired') {
               stopLiveQrPolling();
-              const out = state.outcome || (state.status === 'verified' && state.result && state.result.eligible === true ? 'CONFIRMED' : 'UNVERIFIABLE');
+              const out = liveAgeOutcome(pollRes.ok, state);
               const map = {
-                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Real Wallet PWA' },
+                CONFIRMED: { bg: 'var(--green-dim)', border: 'var(--green)', title: '✅ Bestätigt — Age eligibility confirmed (18+) via Wallet QR (test credential)' },
                 NOT_ELIGIBLE: { bg: 'var(--red-dim)', border: 'var(--red)', title: '⛔ Nicht erfüllt — Age threshold not met (<18)' },
                 CANCELLED: { bg: 'var(--surface2)', border: 'var(--border)', title: '✕ Abgebrochen — User declined in Wallet PWA' },
                 UNVERIFIABLE: { bg: 'var(--yellow-dim)', border: 'var(--yellow)', title: '⚠️ Nicht prüfbar — Proof could not be verified' },
               };
               const ui = map[out] || map.UNVERIFIABLE;
-              const detailParts = ['Live Cloudflare session ' + sid, 'outcome: ' + out];
-              if (state.provenance && Array.isArray(state.provenance.claimsShared)) {
-                detailParts.push('claimsShared: [' + state.provenance.claimsShared.join(', ') + ']');
-              }
-              if (state.error && state.error.code) {
-                detailParts.push('error: ' + state.error.code);
-              }
+              const report = publicDemoTestReport('wallet-qr', out, pollRes.status, state);
               renderLiveVerdict(panel, {
                 bg: ui.bg,
                 border: ui.border,
                 title: ui.title,
-                detail: detailParts.join(' · '),
+                detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
+                  ' · Altersangaben laut Verifier: ' + report.reportedClaims,
               });
               if (out === 'CONFIRMED') launchConfetti();
             }
@@ -5882,6 +5908,7 @@
     }
 
     async function runLiveCryptoProof(mode) {
+      if (!['adult', 'minor', 'revoked', 'cancel'].includes(mode)) return;
       const btns = ['adult', 'minor', 'revoked', 'cancel'].map((k) =>
         document.getElementById('live-btn-' + k)
       );
@@ -5892,6 +5919,8 @@
       const rawWrap = document.getElementById('live-edge-raw-wrap');
       const rawEl = document.getElementById('live-edge-raw');
       const steps = [];
+      rawWrap.style.display = 'none';
+      rawEl.textContent = '';
 
       try {
         // Step 1: Browser-side ECDSA P-256 holder keypair
@@ -5912,19 +5941,22 @@
         const sessRes = await fetch(LIVE_API_BASE + '/askmi/connect/sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+          body: JSON.stringify({ policyId: 'age-over-18-v1' }),
         });
         const sessBody = await sessRes.json();
-        if (!sessRes.ok) throw new Error('Session creation failed: HTTP ' + sessRes.status);
+        if (!sessRes.ok || sessBody.policy?.id !== 'age-over-18-v1' || !sessBody.sessionId) {
+          throw new Error('Boolean-profile session unavailable: HTTP ' + sessRes.status);
+        }
 
         const reqRes = await fetch(
           LIVE_API_BASE + '/askmi/connect/sessions/' + encodeURIComponent(sessBody.sessionId) + '/request',
           { cache: 'no-store' }
         );
+        if (!reqRes.ok) throw new Error('Verifier request unavailable: HTTP ' + reqRes.status);
         const { authRequest } = await reqRes.json();
         steps.push({
           title: '2. Connect Session (Cloudflare)',
-          detail: 'Session ' + String(sessBody.sessionId).slice(0, 18) + '… · fresh 32-byte nonce issued.',
+          detail: 'Connect session created with a fresh verifier challenge.',
           cls: 'done',
         });
         renderLiveSteps(steps);
@@ -5940,8 +5972,11 @@
             }
           );
           const cancelBody = await cancelRes.json();
+          if (!cancelRes.ok || cancelBody.outcome !== 'CANCELLED') {
+            throw new Error('Verifier did not confirm cancellation (HTTP ' + cancelRes.status + ').');
+          }
           steps.push({
-            title: '3. Signed Nonce Cancel',
+            title: '3. Cancel with session nonce',
             detail: 'User declined before proof release; verifier marked CANCELLED.',
             cls: 'warn',
           });
@@ -5958,17 +5993,12 @@
               '. No credential was disclosed and no age verdict was stored.',
           });
           rawWrap.style.display = 'block';
-          rawEl.textContent = JSON.stringify({ session: sessBody, cancelResponse: cancelBody }, null, 2);
+          rawEl.textContent = JSON.stringify(publicDemoTestReport('browser-simulation', 'CANCELLED', cancelRes.status, cancelBody), null, 2);
           return;
         }
 
         // Step 3: Issue real ES256 SD-JWT VC bound to browser holderPublicJwk
-        const dobInput = document.getElementById('live-dob-input');
-        const rawDob = mode === 'custom' && dobInput && dobInput.value ? dobInput.value : '';
-        const customDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : undefined;
-        const apiProfile = mode === 'custom' ? 'adult' : mode;
-        const issuePayload = { proof: { jwk: holderPublicJwk }, profile: apiProfile };
-        if (customDob) issuePayload.dateOfBirth = customDob;
+        const issuePayload = { proof: { jwk: holderPublicJwk }, profile: mode, policyId: 'age-over-18-v1' };
 
         const issueRes = await fetch(LIVE_API_BASE + '/credential', {
           method: 'POST',
@@ -5979,16 +6009,21 @@
         if (!issueRes.ok) throw new Error('Issuance failed: HTTP ' + issueRes.status);
         steps.push({
           title: '3. Issuer ES256 SD-JWT VC',
-          detail: 'Holder-bound credential issued (' + (customDob ? 'DOB ' + customDob : apiProfile) + ') for ' + String(issued.issuerDid || '') + '.',
+          detail: 'Holder-bound test credential issued (fictional ' + mode + ' profile) for ' + String(issued.issuerDid || '') + '.',
           cls: 'done',
         });
         renderLiveSteps(steps);
 
-        // Step 4: Selective disclosure (ONLY `age`) + real ES256 KB-JWT
+        // Step 4: Selective disclosure (ONLY `age_over_18`) + real ES256 KB-JWT
         const parts = issued.credential.split('~').filter(Boolean);
         const issuerJwt = parts[0];
         const disclosures = parts.slice(1);
-        const ageDisclosure = disclosures.find((d) => liveDecodeDisclosure(d)[1] === 'age');
+        const ageDisclosure = disclosures[0];
+        const ageTuple = ageDisclosure && liveDecodeDisclosure(ageDisclosure);
+        if (!issuerJwt || disclosures.length !== 1 || !Array.isArray(ageTuple) ||
+            ageTuple[1] !== 'age_over_18' || typeof ageTuple[2] !== 'boolean') {
+          throw new Error('Issuer did not return an age_over_18-only test credential.');
+        }
         const sdJwtWithDisclosures = issuerJwt + '~' + ageDisclosure + '~';
         const kbJwt = await liveSignKbJwt(
           authRequest.client_id,
@@ -5999,7 +6034,7 @@
         const vpToken = sdJwtWithDisclosures + kbJwt;
         steps.push({
           title: '4. Selective Disclosure + KB-JWT',
-          detail: 'Disclosed: age · Withheld: dateOfBirth, isOver18 · ES256 kb+jwt signed.',
+          detail: 'Disclosed: age_over_18 · No exact age or birth date issued in this profile · ES256 kb+jwt signed.',
           cls: 'done',
         });
         renderLiveSteps(steps);
@@ -6026,7 +6061,7 @@
         );
         const verifyBody = await verifyRes.json();
 
-        const outcome = String(verifyBody.outcome || 'UNVERIFIABLE');
+        const outcome = liveAgeOutcome(verifyRes.ok, verifyBody);
         const styles = {
           CONFIRMED: {
             bg: 'var(--green-dim)',
@@ -6050,40 +6085,22 @@
         const ui = styles[outcome] || styles.UNVERIFIABLE;
         steps.push({
           title: '5. Cloudflare Verifier (HTTP ' + verifyRes.status + ')',
-          detail: 'Outcome: ' + outcome + (verifyBody.error ? ' (' + String(verifyBody.error.code) + ')' : ' (eligible: true)'),
+          detail: 'Outcome: ' + outcome + (verifyBody.error ? ' (' + String(verifyBody.error.code) + ')' : ''),
           cls: ui.stepCls,
         });
         renderLiveSteps(steps);
 
-        const detailParts = ['Live Cloudflare Edge response (HTTP ' + verifyRes.status + '): outcome: ' + outcome];
-        if (verifyBody.provenance && Array.isArray(verifyBody.provenance.claimsShared)) {
-          detailParts.push('claimsShared: [' + verifyBody.provenance.claimsShared.join(', ') + ']');
-        }
-        if (verifyBody.error && verifyBody.error.code) {
-          detailParts.push('error: ' + String(verifyBody.error.code) + ' (' + String(verifyBody.error.category || outcome) + ')');
-        }
+        const report = publicDemoTestReport('browser-simulation', outcome, verifyRes.status, verifyBody);
         renderLiveVerdict(verdictEl, {
           bg: ui.bg,
           border: ui.border,
           title: ui.title,
-          detail: detailParts.join(' · '),
+          detail: 'outcome: ' + report.outcome + ' · Verifier: HTTP ' + report.httpStatus +
+            ' · Altersangaben laut Verifier: ' + report.reportedClaims,
         });
 
         rawWrap.style.display = 'block';
-        rawEl.textContent = JSON.stringify(
-          {
-            endpoint: LIVE_API_BASE,
-            sessionId: sessBody.sessionId,
-            httpStatus: verifyRes.status,
-            verifierResponse: verifyBody,
-            sdJwtHeader: liveDecodeDisclosure(issuerJwt.split('.')[0]),
-            kbJwtHeader: liveDecodeDisclosure(kbJwt.split('.')[0]),
-            disclosedTuple: liveDecodeDisclosure(ageDisclosure),
-            withheldClaims: ['dateOfBirth', 'isOver18'],
-          },
-          null,
-          2
-        );
+        rawEl.textContent = JSON.stringify(report, null, 2);
         if (outcome === 'CONFIRMED') launchConfetti();
       } catch (err) {
         renderLiveVerdict(verdictEl, {
