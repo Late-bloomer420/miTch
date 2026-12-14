@@ -44,4 +44,17 @@ Der am besten eingrenzbare nächste Versuch ist die **Erstfreischaltung bei eine
 2. **Nur bei bestätigtem Aufwand** den offiziell verfügbaren Nachweispfad und die minimal nötigen Felder mit dem Betreiber klären. Gelangen z. B. Führerscheinnummer, Bilder oder eine kontobezogene Kennung zum Betreiber, Dienstleister oder in Logs? Dauer, Zugriff und Löschprozess je Station dokumentieren. Mit synthetischen Daten prüfen, dass ein fehlender, nicht aktueller oder nicht zur Anfrage passender Nachweis nicht automatisch freigibt. Kein echter Dokumentupload.
 3. **Entscheidung:** Direkt anbinden, wenn ein bestehender Weg das Problem löst. Nur den fehlenden Schritt ergänzen, wenn der Betreiber dessen Nutzen bestätigt und der amtliche Pfad zugänglich ist. Abbrechen, wenn weder Aufwand noch Datenübertragung messbar sinkt oder der rechtliche/technische Zugang fehlt.
 
+## Attributübergreifender Vergleich: Alter und Partner-Mitgliedertarif
+
+**Research-These:** Der interessante Teil von miTch könnte die Übergabe einer gezielten, überprüfbaren Berechtigung an den jeweiligen Dienst sein. Alter ist dafür der bereits getestete Referenzfall, aber keine Festlegung auf einen Markt. Carsharing und Lieferung bleiben recherchierte Kandidaten; der frühere Vorschlag zur Betreiberklärung ist keine getroffene Pilotentscheidung.
+
+| Fall | Konkrete Entscheidung | Wer bestätigt was? | Was braucht der prüfende Dienst? | Stand |
+| --- | --- | --- | --- | --- |
+| 18+ bei Übergabe | Erfüllt der Empfänger die Altersgrenze für diese Bestellung? | In der Live-Demo bestätigt der Demo-Aussteller `age_over_18` für fiktive Profile. | Für die Altersentscheidung das geprüfte Ja/Nein; eine Bestellung darf nur mit ihrem eigenen Prüfergebnis verknüpft werden. Einen nötigen Empfängerabgleich ersetzt das nicht. | Signierte Demo-Aussage getestet. Kein Nachweis aus einer amtlichen Wallet und kein Betreiber-Pilot. |
+| Mitgliedertarif bei einem externen Partner | Gilt die Tarifberechtigung jetzt für dieses Angebot? | Hypothese: Ein Verein oder Programmträger bestätigt die aktuelle, angebotsbezogene Berechtigung. | Für den reinen Tarifentscheid genügt als Ziel ein gültiger, zur Anfrage passender Berechtigungsnachweis. Mitgliedsnummer, Mitgliederliste und Geburtsdatum werden dafür nicht vorausgesetzt; was Partner für Abrechnung oder Missbrauchsschutz tatsächlich brauchen, ist offen. | Beispiel für den Vergleich. Kein ausgestellter Nachweis, kein Test mit einem Partner und keine geprüfte Nachfrage. |
+
+**Vergleichskriterien:** Entscheidung, vertrauenswürdige Quelle und verbleibende Daten getrennt erfassen. Zwischen einem geprüften Nein, fehlender Prüfbarkeit und Abbruch unterscheiden. Bei zeitlich begrenzter Berechtigung darf ein abgelaufener oder nicht ausreichend aktueller Nachweis nicht automatisch freigeben. Ein Ergebnis an einer Bestellung oder Buchung bleibt zuordenbar; ein knapper Nachweis ist keine Anonymitätsgarantie.
+
+**Widerlegung:** Wenn Sichtprüfung, Mitgliedsausweis, vorhandene Schnittstelle oder eine einfache Liste den Ablauf bereits ausreichend lösen, wird nichts nachgebaut. Der zweite Fall rechtfertigt eine technische Anbindung erst, wenn derselbe Entscheidungsablauf wiederverwendbar ist und ein realer Partner zeigt, dass damit ein konkreter Arbeitsschritt oder eine zusätzliche Datenkopie entfällt.
+
 Diese Notiz ergänzt die bestehenden Issues; sie ändert keine Roadmap, Release-Freigabe oder Akzeptanzkriterien.
