@@ -494,9 +494,8 @@
       padding: 0.6rem 1rem;
       background: var(--surface);
       border-top: 1px solid var(--border);
-      position: sticky;
-      bottom: calc(40px + env(safe-area-inset-bottom, 0px));
-      z-index: 15;
+      /* Keep the legacy carousel controls beside their own panels. */
+      position: relative;
     }
 
     .carousel-dots {
@@ -2111,7 +2110,7 @@
         <summary>Was diese Demo belegt und was offen bleibt</summary>
         <ul>
           <li>Signatur und Bindung an die konkrete Anfrage werden live geprüft. Der Aussteller ist ein Demo-Dienst, keine Behörde.</li>
-          <li>Das Testprofil fordert nur <code>age-over-18-v1</code> an. Ein numerisches Alter wird nicht als Ersatz verwendet.</li>
+          <li>Die Demo nutzt nur das Altersprofil <code>age-over-18-v1</code>. Ein numerisches Alter wird nicht als Ersatz verwendet.</li>
           <li>Die Anzeige zu Altersangaben beruht auf der Rückmeldung des Verifiers. Technische Kennungen und Netzwerkdaten sind davon nicht erfasst.</li>
           <li>Kein amtlicher ID-Austria- oder EUDI-Nachweis, kein Zero-Knowledge-Beweis, kein Beleg für Unverknüpfbarkeit oder vollständige Löschung.</li>
           <li>Die weiteren Szenarien auf der Seite sind Illustrationen, keine bestätigten Integrationen.</li>
@@ -5047,7 +5046,7 @@
       grid.insertBefore(track, panels[0]);
       panels.forEach(p => track.appendChild(p));
 
-      // Append nav to body (fixed at bottom) or grid? In original it was after track.
+      // Keep navigation next to the legacy carousel, not over the live demo.
       const nav = document.createElement('div');
       nav.className = 'carousel-nav';
       nav.innerHTML =
