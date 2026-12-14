@@ -4,10 +4,10 @@
 > (`4d4cc604337a88738ec51d9f1ce448d5330e0f56`) onto executable baseline `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 > This imports no #141 security code and closes no technical/market gate. #170–#173 and EV-05 must be dispositioned.
 > [Current findings](security/REPO_EVIDENCE_STATUS_2026-10-14.md) and [dated evidence](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md)
-> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 7 December section below; they are not a newly run interop matrix.
+> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 14 December section below; they are not a newly run interop matrix.
 
 **Status:** Active, evidence-gated integrated plan  
-**Baseline date:** 2026-12-07  
+**Baseline date:** 2026-12-14  
 **Technical/readiness tracker:** [GitHub issue #142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM sprint tracker:** [GitHub issue #143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Complete 26-sprint GTM plan:** [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md)  
@@ -15,6 +15,35 @@
 **Official-source lock:** [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)
 
 > AskMI is development/evaluation software. This roadmap does not claim EUDI certification, LoA High, production readiness, customers, revenue, or European Commission endorsement. Dates and commercial targets are planning hypotheses; a gate closes only with revision-bound technical evidence or anonymised, auditable market evidence.
+
+## Acceptance update — 2026-12-14
+
+The [source baseline](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-14) records all classified changes and primary sources. Keep released build 44/core 1.0.0 separate from independent iOS core 1.3.2. New service anchors require profile-specific revalidation, not automatic evidence carry-forward.
+
+- **Wave 1:** test wrong-type issuance, preserve original documents on reissuance mismatch, explicitly enable required-claim validation, handle short batches and bounded nonce recovery. Separate atomic disclosure from selectable descendants.
+- **Wave 2:** test absent issuer chains, status-list signatures and trust-owner contexts, authenticated expiry, registration legacy rows and typed paths. Registration main fixes are not a new v0.2.2 release; EJBCA TLS and identity/lifecycle issues remain open.
+- **Wave 3:** pin released UI/core/service coordinates and scanner entry points; eu-eaap reports require OS-camera and in-wallet tests. Keep actual DCQL/native-device evidence separate from the Boolean browser demo.
+- **Wave 4/product:** use Q4 artifacts with their tested profile/revision, reconcile FCAF certificate/errata assumptions, and treat reference history/deletion-request/DPA-reporting as baseline features. Audit must reflect approved claims and successful retry without retaining unnecessary IDs. No new product scope or gate closure.
+
+### AskMI reconciliation and next work
+
+Reviewed master [3f5fbfad1f1c886ab49496536ab53f74b8e146af](https://github.com/Late-bloomer420/miTch/commit/3f5fbfad1f1c886ab49496536ab53f74b8e146af), canonical baseline/roadmap, [backlog](https://github.com/Late-bloomer420/miTch/blob/3f5fbfad1f1c886ab49496536ab53f74b8e146af/docs/BACKLOG.md), capability catalog, relevant implementation and #142. Master still carries the November 9 source lock; #322 contains the later proposals. This update extends that dedicated branch, not master.
+
+The active public demo now uses an issuer-signed Boolean age claim in merged [#406](https://github.com/Late-bloomer420/miTch/pull/406). Its [December 13 QA](https://github.com/Late-bloomer420/miTch/blob/3f5fbfad1f1c886ab49496536ab53f74b8e146af/docs/qa/PUBLIC_DEMO_AGE_THRESHOLD_2026-12-13.md) records local Worker/signature/page-runner and wallet tests, distinguishes browser simulation from QR wallet handoff, and defines a dependency gate for publication. It explicitly does not establish paired hosted deployment, real-phone QR or government-eID interoperability. The [active request parser](https://github.com/Late-bloomer420/miTch/blob/3f5fbfad1f1c886ab49496536ab53f74b8e146af/src/packages/oid4vp/src/presentation-request.ts) still requires Presentation Exchange; current DCQL parity is not established.
+
+The [status-list package](https://github.com/Late-bloomer420/miTch/blob/3f5fbfad1f1c886ab49496536ab53f74b8e146af/src/packages/revocation-statuslist/src/index.ts) has live-mode signature and issuer-key checks, while the public Worker uses its own demo route. Preserve these distinctions; no upstream report is asserted as a reproduced AskMI defect. Draft [#352](https://github.com/Late-bloomer420/miTch/pull/352) remains at b67501f7962b205a715ee01a0ddc923839633393 with separate VeriCred browser/HTTPS evidence; do not confuse that branch with the newly merged public demo.
+
+**Smallest next working step:** verify the deployed Wallet → Worker → Pages pairing against #406's documented gate, then capture the four fictional outcomes and OS-camera handoff on a physical phone. For the separate EUDI assurance lane, first add missing-chain/status-owner and parent-versus-child disclosure negatives using real serialized fixtures. Reuse the existing cataloged implementation; @askmi/oid4vci is an unused issuer-side package, not evidence of an integrated wallet issuance client.
+
+Product direction is not decided by this watch: newer [#390](https://github.com/Late-bloomer420/miTch/pull/390) records an age-restricted-commerce discovery kit, while the canonical backlog still describes hospitality. Reconcile that planning difference through #143/#284; do not silently rewrite product priority or infer buyer validation from EC feature completion. AskMI remains middleware/reference tooling, not a certified EUDI Wallet Solution. No readiness gate or date advances.
+
+### Gemini migration / retirement — 2026-12-14
+
+**0 days remaining; 55 days past October 20, 2026.** No project-level completion evidence was found in the inspected repository and #142. The repository's Gemini bot removal (#303) remains distinct from Cloud project retirement; the current root GEMINI.md is empty, not migration evidence.
+
+[Google's current lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions) still lists October 20 retirement for Gemini 2.5 Flash. Biggest blocker: no redacted Cloud workload/usage inventory proving zero consumers or the replacement provider/model. Next action: attach that inventory to #142 and either document formal retirement or a pinned supported model plus successful execution. No need to restart the removed bot.
+
+Keep the January 28, 2027 pricing watch **unverified** until the actual account notice is available. Google's lifecycle uses that date for Gemini 3.6/3.7 Flash retirement. The [current public pricing page](https://aistudio.google.com/docs/pricing) instead announces Gemini 4 cache-write pricing changes for January 12, 2027; applicability depends on the actual replacement route/model. Do not substitute either event for the unverified account notice.
 
 ## Acceptance update — 2026-12-07
 
