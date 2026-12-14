@@ -11,8 +11,8 @@
 **Problem:** Online-Dienste (Alkohol, Tabak, Glücksspiel, Pornografie) brauchen Altersnachweise. Aktuell: Ausweiskopie hochladen oder VideoIdent = massiver Daten-Overkill.  
 **miTch:** "Ist über 18" als Ja/Nein-Proof. Kein Name, kein Geburtsdatum, keine Adresse.  
 **Regulierung:** EU Verordnung zur Altersverifikation kommt. UK Online Safety Act. Deutschland: JuSchG.  
-**Machbarkeit:** ⭐⭐⭐⭐⭐ — Bereits implementiert.  
-**Markt:** Milliarden-Markt. Yoti, Veriff, IDnow sind die Incumbents — alle sammeln zu viele Daten. *(Unbelegte These; Differenzierung, Ersetzen/Ergänzen-Grenzen und Beleg-TODOs: [05-business/COMPETITIVE_POSITIONING.md](../05-business/COMPETITIVE_POSITIONING.md))*
+**Machbarkeit:** Öffentliche Demo mit fiktiven Daten: signiertes `age_over_18`, kein Zero-Knowledge-Beweis ([#406](https://github.com/Late-bloomer420/miTch/pull/406)); kein Nachweis einer Pilot- oder Marktintegration.  
+**Markt:** Offene Frage: Welche Daten benötigen bestehende Anbieter je Verfahren und wo bleibt ein überprüfbarer Integrationsvorteil? Siehe [Wettbewerbspositionierung](../05-business/COMPETITIVE_POSITIONING.md).
 
 ### 2. Gesundheitswesen / EHDS
 **Problem:** Patienten haben keine Kontrolle über ihre Gesundheitsdaten. Arzt A weiß was Arzt B verschrieben hat. Forschung braucht Daten, aber Patienten wollen nicht gläsern sein.  
