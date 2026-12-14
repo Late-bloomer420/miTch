@@ -1,6 +1,8 @@
 # Pre-login "What websites can already see" panel: design note
 
-**Status:** Designed 2026-10-27; implemented in #346 (2026-12-11), pending review and merge. Where this note and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
+**Status:** Designed 2026-10-27; the Wallet panel was merged in [#346](https://github.com/Late-bloomer420/miTch/pull/346) (`af34ff7`). This design note is not deployment or release evidence. Where it and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
+
+**Scope:** This is the Wallet’s local `observed` / `potential` / `unknown` panel, not the standalone Transparency Layer browser extension and not the conceptual `VISIBILITY_LAYER_MAP`. It does not audit infrastructure network traffic or provider-side retention.
 **Decisions (2026-12-03):** D1 as recommended (Welcome, Locked, Settings). D2: `PrivacyAuditService` stays out of this track, to be handled in a separate issue.  
 **Tracking:** #220
 **Reference design (not a dependency):** [miTch-Transparency-Layer](https://github.com/Late-bloomer420/miTch-Transparency-Layer) v0.3, `popup.js` `renderReport()`.
