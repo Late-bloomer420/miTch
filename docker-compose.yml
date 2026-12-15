@@ -13,6 +13,8 @@ services:
       - ASKMI_TRUST_MODE=live
       - ASKMI_TSL_URL=https://trust.askmi.demo/v1/eudi-lotl.json
       - VERIFIER_BASE_URL=https://verifier.askmi.demo
+      # Public issuer origin: status-list URIs in credentials and the issuer JWKS (#293).
+      - ISSUER_BASE_URL=https://issuer.askmi.demo
     networks:
       - mitch-network
     restart: always
@@ -25,6 +27,8 @@ services:
     environment:
       - PORT=4000
       - ISSUER_DID=did:web:issuer.askmi.demo
+      # Embedded as status-list URI in every credential; must be reachable by verifiers (#293).
+      - ISSUER_BASE_URL=https://issuer.askmi.demo
     networks:
       - mitch-network
     restart: always

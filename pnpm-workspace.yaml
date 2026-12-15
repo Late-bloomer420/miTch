@@ -2,3 +2,4 @@ packages:
   - "src/apps/*"
   - "src/packages/*"
   - "src/apps/verifier-demo/*"
+  - "deploy/cloudflare-worker"

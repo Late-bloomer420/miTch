@@ -10,6 +10,7 @@ import { app, setIssuerKeyResolver } from '../app';
 import { buildSDJWTPresentation, SCENARIO_VCT } from '@askmi/oid4vp';
 import { statusResolver, trustListResolver } from '@askmi/shared-crypto';
 import { ASKMI_DEMO, ASKMI_ENV, ASKMI_SCENARIO_VCT } from '@askmi/shared-types';
+import { stubSignedStatusList } from './helpers/signed-status-list';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -55,6 +56,15 @@ describe('/oid4vp-present endpoint', () => {
     });
     trustListResolver.setFetch(fetchFn as any);
     trustListResolver.clearCache();
+
+    // #293: the active path revocation-checks every credential (fail closed on a
+    // missing status claim), so stub a signed VC-JWT status list (index 0 active).
+    await stubSignedStatusList(
+      issuerKeys,
+      ASKMI_DEMO.issuerUri,
+      undefined,
+      'https://example.com/status-list/happy'
+    );
   });
 
   beforeEach(async () => {
@@ -98,6 +108,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
     // Issuer untrusted / JWKS unresolvable → the verifier must not accept it.
     setIssuerKeyResolver(async () => null);
@@ -123,6 +135,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
     // Resolver (beforeEach) returns the REAL issuer key. Send an ATTACKER key as
     // issuer_jwk — it must be ignored; verification uses the resolved key → 200.
@@ -158,6 +172,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
 
     // Step 3: Export issuer public key as JWK
@@ -267,6 +283,8 @@ describe('/oid4vp-present endpoint', () => {
         vct: SCENARIO_VCT['doctor-login'] ?? ASKMI_SCENARIO_VCT['doctor-login'],
         issuerDid: ASKMI_DEMO.issuerUri,
         revoked: false,
+        statusIdx: 0,
+        statusListUri: 'https://example.com/status-list/happy',
       }
     );
 
@@ -320,6 +338,8 @@ describe('/oid4vp-present endpoint', () => {
       vct: SCENARIO_VCT['liquor-store'] ?? ASKMI_SCENARIO_VCT['liquor-store'],
       issuerDid: ASKMI_DEMO.issuerUri,
       revoked: false,
+      statusIdx: 0,
+      statusListUri: 'https://example.com/status-list/happy',
     });
 
     const issuerJwk = await globalThis.crypto.subtle.exportKey('jwk', issuerKeys.publicKey);

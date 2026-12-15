@@ -1,8 +1,18 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
 import './wallet.css';
-import { identityUserHandle, isDemoRuntime, runtimeOriginAllowed, walletRoute } from './runtime';
+import { VisibilityPanel } from './components/VisibilityPanel';
 import {
+  identityUserHandle,
+  isDemoRuntime,
+  runtimeOriginAllowed,
+  walletRoute,
+  walletWindowMode,
+} from './runtime';
+import {
+  isPublicDemoAgeRequest,
+  PUBLIC_DEMO_ISSUER,
+  PUBLIC_DEMO_AGE_POLICY_ID,
   isWalletDeepLink,
   parseConnectHandoff,
   loadConnectRequest,
@@ -51,6 +61,15 @@ import { padPayload, UNIFORM_HEADERS, applyJitter } from './utils/anti-fingerpri
 import { isSingleUsePresentation } from './utils/single-use';
 
 const traceFlowService = new DataFlowService();
+const isPublicDemoIssuer = CONFIG.ISSUER_ENDPOINT === PUBLIC_DEMO_ISSUER;
+
+function publicWalletWindowLabel(): string {
+  const mode = walletWindowMode(
+    window.matchMedia?.('(display-mode: standalone)').matches === true,
+    (navigator as Navigator & { standalone?: boolean }).standalone
+  );
+  return mode === 'standalone' ? 'Wallet im App-Fenster' : 'Wallet im Browser';
+}
 
 const PASSKEY_PROMPT_DISMISSED_KEY = 'askmi.passkeyReRegisterPromptDismissed';
 
@@ -191,6 +210,9 @@ function WalletApp() {
   const [credentialStatus, setCredentialStatus] = useState<'idle' | 'fetching' | 'done' | 'error'>(
     'idle'
   );
+  const [issueBirthDate, setIssueBirthDate] = useState('1998-06-15');
+  const [demoAgeProfile, setDemoAgeProfile] = useState<'adult' | 'minor' | 'revoked'>('adult');
+  const [publicDemoCredentialId, setPublicDemoCredentialId] = useState<string>();
   const [credentials, setCredentials] = useState<StoredCredentialMetadata[]>([]);
   // G-130.1 Task 2 — dedicated status for the user-facing Refresh control, kept separate
   // from `credentialStatus` so refreshing never disturbs the demo issuance button's label.
@@ -1134,6 +1156,12 @@ function WalletApp() {
     if (!data) return;
     pendingOid4vp.current = null;
     const { scenario, endpoint, verifier, sessionId } = data;
+    if (isPublicDemoIssuer && data.requestUri && endpoint !== CONFIG.ISSUER_ENDPOINT) {
+      addLog('❌ Unknown public demo verifier origin. No presentation sent.', 'error');
+      return;
+    }
+    const publicHandoff = isPublicDemoIssuer && Boolean(data.requestUri);
+    if (publicHandoff && !publicDemoCredentialId) return;
     const sessionHeaders = { 'X-AskMI-Session-Id': sessionId };
 
     // G-110: Notify verifier that we scanned the QR (robust handoff feedback)
@@ -1175,12 +1203,23 @@ function WalletApp() {
         'info'
       );
 
+      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
+        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
+      );
+      // Do not fall back to numeric age on an old Worker or with a saved policy.
+      if (
+        isPublicDemoIssuer && data.requestUri &&
+        !isPublicDemoAgeRequest(authRequest)
+      ) {
+        setStatus('DENIED');
+        addLog('❌ This public demo requires the age_over_18-only profile. No presentation sent.', 'error');
+        return;
+      }
+
       // Step 2: Policy evaluation (convert OID4VP request to VerifierRequest for policy engine)
       const policyRequest: VerifierRequest = {
         verifierId: authRequest.client_id,
-        requestedClaims: authRequest.presentation_definition.input_descriptors.flatMap(
-          (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
-        ),
+        requestedClaims,
         requestedProvenClaims: [],
         origin: endpoint,
         nonce: authRequest.nonce,
@@ -1195,7 +1234,14 @@ function WalletApp() {
         timestamp: Date.now(),
         userDID: 'did:example:wallet-user',
       };
-      const result = await walletRef.current.evaluateRequest(policyRequest, context, 'sd-jwt-vc');
+      const result = await walletRef.current.evaluateRequest(
+        policyRequest, context, 'sd-jwt-vc', publicHandoff ? publicDemoCredentialId : undefined
+      );
+      // The next demo handoff must explicitly select and issue its own fixture.
+      if (publicHandoff) {
+        setPublicDemoCredentialId(undefined);
+        setCredentialStatus('idle');
+      }
       setEvaluationResult(result);
 
       if (result.verdict === 'DENY') {
@@ -1231,14 +1277,21 @@ function WalletApp() {
   // OID4VCI: fetch a test credential from issuer-mock (ADOPT-0a: real holder PoP + raw SD-JWT VC storage)
   const handleFetchCredential = async () => {
     setCredentialStatus('fetching');
-    addLog('🎫 Fetching credential from issuer-mock (OID4VCI + holder PoP)...', 'info');
+    if (isPublicDemoIssuer) setPublicDemoCredentialId(undefined);
+    addLog(`🎫 Issuing holder-bound SD-JWT VC from ${CONFIG.ISSUER_ENDPOINT}...`, 'info');
     try {
-      const credId = await walletRef.current.fetchAndStoreSdJwtVc();
+      const credId = await walletRef.current.fetchAndStoreSdJwtVc(undefined, {
+        singleUse: mintSingleUse || undefined,
+        ...(isPublicDemoIssuer
+          ? { profile: demoAgeProfile, policyId: PUBLIC_DEMO_AGE_POLICY_ID }
+          : { dateOfBirth: issueBirthDate || undefined }),
+      });
       await loadWalletCredentials();
 
       setCredentialStatus('done');
+      if (isPublicDemoIssuer) setPublicDemoCredentialId(credId);
       addLog(
-        `✅ SD-JWT VC received from issuer-mock and stored with holder binding (${credId})`,
+        `✅ SD-JWT VC received and stored with holder binding (${credId})`,
         'success'
       );
     } catch (e) {
@@ -1496,26 +1549,125 @@ function WalletApp() {
           <div style={{ fontSize: 13, fontWeight: 700, color: '#38bdf8', marginBottom: 6 }}>
             📲 Incoming Verification Request
           </div>
+          {isPublicDemoIssuer && incomingOID4VP.requestUri && (
+            <p style={{ fontSize: 12, margin: '0 0 8px', color: '#cbd5e1' }}>
+              {publicWalletWindowLabel()}
+              {' · Synthetischer QR-Test'}
+            </p>
+          )}
           <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>
             Verifier: <code style={{ color: '#7dd3fc' }}>{incomingOID4VP.verifier}</code>
           </div>
           <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>
             Scenario: <code style={{ color: '#7dd3fc' }}>{incomingOID4VP.scenario}</code>
-            {' · '}Requesting: <code style={{ color: '#7dd3fc' }}>{isDemoRuntime && incomingOID4VP.requestUri ? 'numeric age (verifier checks ≥18)' : 'age ≥ 18'}</code>
+            {' · '}Requesting: <code style={{ color: '#7dd3fc' }}>{isPublicDemoIssuer && incomingOID4VP.requestUri ? 'age_over_18 (true or false)' : isDemoRuntime && incomingOID4VP.requestUri ? 'numeric age (verifier checks ≥18)' : 'age ≥ 18'}</code>
           </div>
-          {isDemoRuntime && (
-            <p>
-              First visit? Get a signed test credential before accepting this request. Sample cards alone cannot complete verification.
-              {' '}
-              <button onClick={handleFetchCredential} disabled={!isWalletReady || credentialStatus === 'fetching'}>
-                {credentialStatus === 'done' ? 'Test credential ready' : credentialStatus === 'fetching' ? 'Getting test credential…' : 'Get demo age credential'}
-              </button>
-              {credentialStatus === 'error' && <span role="alert"> Test issuer unavailable. Retry before accepting.</span>}
-            </p>
+          {(isDemoRuntime || incomingOID4VP.requestUri) && (
+            <div style={{ marginBottom: 10, color: '#e2e8f0' }}>
+              <p style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.45, color: '#cbd5e1' }}>
+                {isPublicDemoIssuer ? (
+                  <>A fictional scenario produces an issuer-signed age_over_18 result, without sending age or date of birth. This is not a national eID or an official age check.</>
+                ) : (
+                  <>
+                    First visit? Issue a signed ES256 credential from{' '}
+                    <code style={{ color: '#7dd3fc' }}>{CONFIG.ISSUER_ENDPOINT}</code> (self-asserted birth date, not a national eID) before accepting.
+                  </>
+                )}
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                {isPublicDemoIssuer ? (
+                  <>
+                    <label
+                      htmlFor="demo-age-profile"
+                      style={{ fontSize: 12, fontWeight: 600, color: '#e2e8f0' }}
+                    >
+                      Fictional age scenario:
+                    </label>
+                    <select
+                      id="demo-age-profile"
+                      value={demoAgeProfile}
+                      disabled={credentialStatus === 'fetching' || status === 'EVALUATING' || status === 'PROVING'}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setDemoAgeProfile(value === 'minor' || value === 'revoked' ? value : 'adult');
+                        setPublicDemoCredentialId(undefined);
+                        setCredentialStatus('idle');
+                      }}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: '1px solid #334155',
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        fontSize: 12,
+                      }}
+                    >
+                      <option value="adult">Fictional adult (18+)</option>
+                      <option value="minor">Fictional minor (under 18)</option>
+                      <option value="revoked">Fictional revoked credential</option>
+                    </select>
+                  </>
+                ) : (
+                  <>
+                    <label
+                      htmlFor="issue-birth-date"
+                      style={{ fontSize: 12, fontWeight: 600, color: '#e2e8f0' }}
+                    >
+                      Birth date:
+                    </label>
+                    <input
+                      id="issue-birth-date"
+                      type="date"
+                      value={issueBirthDate}
+                      onChange={(e) => setIssueBirthDate(e.target.value)}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: '1px solid #334155',
+                        background: '#0f172a',
+                        color: '#f8fafc',
+                        fontSize: 12,
+                      }}
+                    />
+                  </>
+                )}
+                <button
+                  onClick={handleFetchCredential}
+                  disabled={!isWalletReady || credentialStatus === 'fetching' || status === 'EVALUATING' || status === 'PROVING'}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    border: '1px solid #38bdf8',
+                    background: '#1e293b',
+                    color: '#f8fafc',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {credentialStatus === 'done'
+                    ? 'Credential ready'
+                    : credentialStatus === 'fetching'
+                      ? 'Issuing credential…'
+                      : isPublicDemoIssuer
+                        ? 'Get fictional test credential'
+                        : 'Get age credential'}
+                </button>
+              </div>
+              {credentialStatus === 'error' && (
+                <span
+                  role="alert"
+                  style={{ display: 'inline-block', marginTop: 6, color: '#fca5a5', fontSize: 12 }}
+                >
+                  Issuer unavailable. Retry before accepting.
+                </span>
+              )}
+            </div>
           )}
           <button
             onClick={() => handleIncomingOID4VP()}
-            disabled={status === 'EVALUATING' || status === 'PROVING' || !isWalletReady}
+            disabled={status === 'EVALUATING' || status === 'PROVING' || !isWalletReady ||
+              (isPublicDemoIssuer && Boolean(incomingOID4VP.requestUri) && !publicDemoCredentialId)}
             style={{
               background: '#0891b2',
               color: '#fff',
@@ -1531,16 +1683,28 @@ function WalletApp() {
             ✅ Accept &amp; Prove
           </button>
           <button onClick={() => {
+            const req = incomingOID4VP;
             setIncomingOID4VP(null);
+            if (isPublicDemoIssuer) {
+              setPublicDemoCredentialId(undefined);
+              setCredentialStatus('idle');
+            }
             window.history.replaceState({}, '', window.location.pathname);
-            addLog('Request declined. No presentation sent; the store session will expire.', 'info');
+            addLog('Request declined. No presentation sent.', 'info');
+            if (req?.requestUri && req.expectedNonce) {
+              fetch(`${req.endpoint}/askmi/connect/sessions/${encodeURIComponent(req.sessionId)}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ state: req.sessionId, nonce: req.expectedNonce, error: 'access_denied' }),
+              }).catch(() => {});
+            }
           }} disabled={status === 'EVALUATING' || status === 'PROVING'}>Decline request</button>
         </div>
       )}
 
       {/* First-run Welcome / Account Creation (G-130.1 Task 3) */}
       {status === 'WELCOME' && (
-        <div className="secure-backdrop" style={{ display: 'flex' }}>
+        <div className="secure-backdrop secure-backdrop--scroll" style={{ display: 'flex' }}>
           <div
             className="secure-prompt"
             style={{ textAlign: 'center', padding: 40, maxWidth: 420 }}
@@ -1587,13 +1751,14 @@ function WalletApp() {
             <p style={{ color: '#64748b', fontSize: 12, marginTop: 16 }}>
               You&apos;ll be asked for your fingerprint or face once to finish.
             </p>
+            <VisibilityPanel />
           </div>
         </div>
       )}
 
       {/* Passkey Unlock State */}
       {status === 'LOCKED_PASSKEY' && (
-        <div className="secure-backdrop" style={{ display: 'flex' }}>
+        <div className="secure-backdrop secure-backdrop--scroll" style={{ display: 'flex' }}>
           <div className="secure-prompt" style={{ textAlign: 'center', padding: 40 }}>
             <div style={{ fontSize: 64, marginBottom: 20 }}>🔐</div>
             <h2 style={{ fontSize: 24, marginBottom: 12 }}>Wallet Locked</h2>
@@ -1632,6 +1797,7 @@ function WalletApp() {
             >
               Reset Wallet (start over as new device)
             </button>
+            <VisibilityPanel />
           </div>
         </div>
       )}
@@ -1792,8 +1958,9 @@ function WalletApp() {
                 No credentials yet
               </h3>
               <p style={{ color: '#94a3b8', fontSize: 14, lineHeight: 1.5, margin: '0 0 20px' }}>
-                Get your first verifiable credential, then prove things to verifiers without handing
-                over your personal data.
+                {isPublicDemoIssuer
+                  ? 'Get a fictional test credential from the demo issuer. No personal birth date is needed.'
+                  : 'Get your first verifiable credential, then prove things to verifiers without handing over your personal data.'}
               </p>
               <button
                 onClick={handleFetchCredential}
@@ -2240,6 +2407,7 @@ function WalletApp() {
 
       {isWalletReady && activeWalletPage === 'settings' && (
         <div id="settings-section" className="wallet-section wallet-settings-section">
+          <VisibilityPanel permanent />
           {currentPolicy && (
             <PolicyEditor
               policy={currentPolicy}
@@ -2525,6 +2693,7 @@ export default function App() {
 
   return (
     <LandingPage
+      walletWindowLabel={isPublicDemoIssuer ? publicWalletWindowLabel() : undefined}
       onLaunchDemo={() => {
         const url = new URL(window.location.href);
         url.searchParams.set('demo', 'wallet');

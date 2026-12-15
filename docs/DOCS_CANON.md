@@ -11,6 +11,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md); Stage 0 remediation of API-01..05 in [qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md) |
 | API & protocol v2 architecture and 4-stage plan | [tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md](tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) |
 | Slim age-verifier template: scope, open-PR mapping, profile decision (planning, not evidence) | [tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md](tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md) |
+| What code exists, where it lives, what to reuse (reference layer; facts, not evidence) | [reference/capabilities.yaml](reference/capabilities.yaml), rules in [reference/README.md](reference/README.md), #363 |
 | Task state | [BACKLOG.md](BACKLOG.md), linked implementation issues #170–#173 and planning owners #175–#177 |
 | Operating snapshot | [../STATE.md](../STATE.md) |
 | Change history (what merged on master since 2026-10-14) | [../CHANGELOG.md](../CHANGELOG.md); one line per merged PR with links to the PR and its QA record. It holds no test results or status claims; earlier history: [SESSION_HISTORY.md](SESSION_HISTORY.md) |
@@ -33,6 +34,27 @@ Distinguish reproduced defects, integration gaps, externally unvalidated assuran
 This file defines the authoritative document per topic area and serves as navigation entry point.
 
 ---
+
+## Engineering documentation and explainability (Definition of Done)
+
+For every material implementation change, update the affected canonical documentation and link it from the PR. Keep explanations proportional to risk and scope; routine fixes need no new standalone document or ADR.
+
+| Tier | Applies to (examples) | Minimum documentation |
+|---|---|---|
+| Routine | typo, dependency patch within the same major, bug fix that adds no new data flow, storage, trust boundary or failure mode | PR description and a regression test where behavior changed |
+| Material | new or changed data flow, storage, retention or deletion; new dependency or reused third-party code; changed API or error behavior | all points below, in the affected canonical document and the PR; a dated `docs/qa/` record when evidence is claimed |
+| Critical | cryptography, keys, trust decisions, authentication/authorization, unlinkability claims, exceptions to fail-closed (e.g. break-glass) | everything for Material, plus an ADR, a threat-model entry (ADR-009) and negative/failure-path tests before code lands |
+
+When in doubt, use the higher tier.
+
+- **Purpose and implementation:** explain the problem, component responsibility, relevant call/data flow, interfaces, inputs, outputs, side effects, and failure behavior. Use precise code links and explain non-obvious invariants in comments rather than restating syntax.
+- **Design rationale:** explain significant trade-offs and rejected alternatives; use the existing ADR conventions for architectural decisions. Distinguish the intended design from actual implemented behavior.
+- **Technology and provenance:** for new or changed third-party dependencies, copied/adapted code, datasets and standards, record the upstream source and version/revision, applicable license and notices, intended-use restrictions, and update/ownership strategy where relevant. Distinguish project-authored code from reuse. Do not copy or integrate material until its intended-use rights are resolved. Use existing manifests/lockfiles and license records as canonical sources rather than duplicating inventories.
+- **Security and privacy:** identify affected trust boundaries, data categories, storage/retention/deletion, authorization and fail-closed behavior, assumptions, and residual risks. Preserve justified audit retention and integrity; do not make unsupported privacy, security or compliance claims.
+- **Verification:** link dated QA evidence, exact source revision, runtime/profile, executed commands and results, including relevant positive, negative and failure-path tests. Mark unexecuted checks and distinguish planned, implemented, tested and integrated behavior.
+- **Learning and review:** provide a concise explanation of the relevant engineering concept and trade-off in the PR or affected component documentation; a reviewer should be able to understand the implementation without an agent transcript.
+
+Documentation and verification are part of completion, not optional follow-up. Follow the source hierarchy below; do not create a second status tracker, duplicate canonical records, or commit secrets, personal data or raw agent transcripts. A documentation-only change does not establish a runtime or release-gate PASS.
 
 ## Document Hierarchy
 
@@ -62,6 +84,8 @@ This file defines the authoritative document per topic area and serves as naviga
 
 ## Navigation
 
+- **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
+
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
 
@@ -78,6 +102,9 @@ This file defines the authoritative document per topic area and serves as naviga
 - **September 2026 external-style EUDI desk assessment (research, not certification/legal advice):** `docs/compliance/EXTERNAL_DESK_AUDIT_EUDI_2026-09-11.md`
 - **September 2026 use-case and GTM research (proposal, not approved backlog):** `docs/05-business/USE_CASE_LANDSCAPE_AND_SEQUENCED_ROADMAP_2026-09-11.md` and `docs/05-business/USE_CASES_AND_GTM_BRAINSTORM_2026-09-11.md`
 - **Carrier (Rechtsform) and revenue model proposal with Sep/Oct 2026 survey sources (PROPOSED, not decided):** `docs/05-business/CARRIER_AND_REVENUE_MODEL_PROPOSAL_2026-11-03.md`
+- **First paying use case decision brief for #284 (PROPOSED, not decided; not buyer evidence):** `docs/05-business/FIRST_PAYING_USE_CASE_DECISION_BRIEF_2026-11-23.md`; age-verifier baseline vs EU AV solution, official verifier and IDV vendors (#326): `docs/qa/AGE_VERIFIER_BASELINE_COMPARISON_2026-11-23.md`
+- **First-mover options and EU legal variance (PROPOSED research note; trackers #330, #338):** `docs/05-business/FIRST_MOVER_OPTIONS_AND_EU_LEGAL_VARIANCE_2026-11-23.md`
+- **RP-side registration-scope pre-check, discovery for #338 (no code, no decision):** `docs/tasks/RP_SCOPE_PRECHECK_DISCOVERY_2026-11-23.md`; interview kit variant B / module D in `docs/05-business/ASKMI_G1_INTERVIEW_KIT.md`
 - **ADOPT-1 planning gate ("Sign in with AskMI" / `@askmi/connect`):** `docs/tasks/ADOPT_1_CONNECT_PLAN.md`
 - **ADOPT-1.0 product boundary decision:** `docs/tasks/ADOPT_1_PRODUCT_BOUNDARY_DECISION.md`
 - **ADOPT-1.1 minimal session contract:** `docs/tasks/ADOPT_1_MINIMAL_SESSION_CONTRACT.md`
