@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- chore: remove empty `GEMINI.md`, unused `test_wallet_ui.cjs` and the root `REFACTORING_ROADMAP.md` pointer; add VeriCred, AskMI Control, askmi-workspace, `ssi-sdk` and `mitch-conductor` to the repository ecosystem map
 - feat(wallet,worker): move hosted Wallet PWA to dedicated Cloudflare Pages origin with `_headers` CSP/`frame-ancestors 'none'`, add `deploy-wallet.yml` with header smoke, and tighten Worker CORS defaults (PR-D, S2/S9)
 - fix(worker): replace KV session store with per-session SQLite Durable Object (`SessionDurableObject`) for atomic one-shot `consume`/`cancel`, TTL expiry/alarm purge, and fail-closed `503` on missing binding (PR-E, S3)
 - docs(05-business): complete G1 kit re-point for age-restricted commerce — G-ARC gate, selection basis, operator counter-evidence questions (#380, #389) ([#390](https://github.com/Late-bloomer420/miTch/pull/390))
