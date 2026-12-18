@@ -1,0 +1,20 @@
+route:
+  receiver: operator
+  group_by: [alertname, instance, check]
+  group_wait: 5s
+  group_interval: 15s
+  repeat_interval: 4h
+  routes:
+    - matchers: ['alertname="MonitorHeartbeat"']
+      receiver: independent-heartbeat
+      repeat_interval: 1m
+
+receivers:
+  - name: operator
+    webhook_configs:
+      - url_file: /run/secrets/receiver.url
+        send_resolved: true
+  - name: independent-heartbeat
+    webhook_configs:
+      - url_file: /run/secrets/heartbeat.url
+        send_resolved: false
