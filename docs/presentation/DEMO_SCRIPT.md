@@ -1,4 +1,6 @@
-# miTch Live-Demo Script (5-10 Min)
+# miTch Live-Demo Script (historische Präsentationsskizze, 5–10 Min)
+
+> Die Beispiele unten beschreiben Szenarien, keinen aktuellen Liefer- oder Teststand. Die [öffentliche Demo](https://late-bloomer420.github.io/miTch/) und den separaten lokalen Referenzpfad ordnet das [README](../../README.md#what-is-askmi) ein.
 
 Willkommen zur Live-Demonstration von **miTch — The Forgetting Layer**. Wir zeigen heute, wie miTch als Privacy-Middleware funktioniert und wie wir das Prinzip *Verifiable Trust ohne zentralisierte Datenhaltung* in der Praxis umsetzen.
 
@@ -15,11 +17,10 @@ Willkommen zur Live-Demonstration von **miTch — The Forgetting Layer**. Wir ze
 **Was im Hintergrund passiert:**
 - Der Verifier (Liquor Store) fordert über die miTch Protection Layer API den Beweis: `Alter >= 18`.
 - Die **Policy Engine** auf dem Smartphone des Nutzers prüft die Anfrage. Da es sich um eine Low-Risk-Transaktion ohne Weitergabe von Rohdaten handelt, greift die "Auto-Allow"-Policy.
-- Der lokale Predicate-Pfad signiert ein berechnetes Ergebnis; dies ist kein nachgewiesener Zero-Knowledge-Ableitungsbeweis. Der separate echte SD-JWT-Pfad legt derzeit numerisches `age` offen.
-- Ephemere (kurzlebige) Schlüssel werden generiert, verwendet und sofort zerstört (Crypto-Shredding).
+- Ein lokal signiertes Prädikat ist kein Zero-Knowledge-Ableitungsbeweis. Die Szenarioanzeige ist außerdem kein Nachweis für Schlüsselvernichtung.
 
 **Privacy-Aspekt:**
-- Der reale SD-JWT-Demopfad legt im geprüften Happy-Path `age` offen, nicht das Geburtsdatum. Eine reine issuer-authentisierte Age-Boolean-Präsentation ist damit noch nicht belegt.
+- Der [historisch geprüfte lokale SD-JWT-Referenzpfad](../qa/ACTIVE_AGE_PROFILE_2026-10-25.md) legte numerisches `age`, nicht das Geburtsdatum offen. Die öffentliche Demo ([#406](https://github.com/Late-bloomer420/miTch/pull/406)) zeigt stattdessen einen vom Demo-Aussteller signierten `age_over_18`-Boolean als einzigen fachlichen Claim. Das ist Datensparsamkeit, kein Zero-Knowledge-Beweis.
 - Wechselnde Kennungen mindern einzelne Korrelationswege; vollständige Unlinkability ist nicht belegt. Der echte Single-use-Pfad ist unter #171 offen.
 
 ---
