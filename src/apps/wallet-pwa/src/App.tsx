@@ -1,3 +1,4 @@
+import { configuredVeriCredPilot } from './services/VeriCredPilotOffer';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import './App.css';
 import './wallet.css';
@@ -29,7 +30,7 @@ import type {
   StoredCredentialMetadata,
   VerifierReportCard,
 } from '@askmi/shared-types';
-import { ASKMI_DEMO, resolveCorrelationId } from '@askmi/shared-types';
+import { ASKMI_DEMO, resolveCorrelationId, VERICRED_AGE_PILOT } from '@askmi/shared-types';
 import { ReputationSensor } from '@askmi/wallet-core';
 import { WalletService } from './services/WalletService';
 import { ComplianceDashboard } from './components/AuditReportPanel';
@@ -1156,6 +1157,12 @@ function WalletApp() {
     if (!data) return;
     pendingOid4vp.current = null;
     const { scenario, endpoint, verifier, sessionId } = data;
+    const pilotRequest = scenario === VERICRED_AGE_PILOT.scenario;
+    if (pilotRequest && (endpoint !== pilot?.verifierEndpoint ||
+        verifier !== VERICRED_AGE_PILOT.verifierDid || data.requestUri)) {
+      setStatus('DENIED');
+      return;
+    }
     if (isPublicDemoIssuer && data.requestUri && endpoint !== CONFIG.ISSUER_ENDPOINT) {
       addLog('❌ Unknown public demo verifier origin. No presentation sent.', 'error');
       return;
@@ -1198,6 +1205,16 @@ function WalletApp() {
         ({ authRequest } = (await authRes.json()) as { authRequest: AuthorizationRequest });
       }
 
+      if (pilotRequest) {
+        const fields = authRequest.presentation_definition.input_descriptors
+          .flatMap((descriptor) => descriptor.constraints?.fields ?? []);
+        if (authRequest.client_id !== VERICRED_AGE_PILOT.verifierDid ||
+            authRequest.redirect_uri !== endpoint + '/oid4vp-present' ||
+            fields.length !== 1 || fields[0].path.length !== 1 ||
+            fields[0].path[0] !== '$.' + VERICRED_AGE_PILOT.claim) {
+          throw new Error('Unexpected VeriCred pilot authorization request');
+        }
+      }
       addLog(
         `📄 Received PD: ${authRequest.presentation_definition.name ?? authRequest.presentation_definition.id}`,
         'info'
@@ -1275,6 +1292,22 @@ function WalletApp() {
   };
 
   // OID4VCI: fetch a test credential from issuer-mock (ADOPT-0a: real holder PoP + raw SD-JWT VC storage)
+  const [pilotOffer, setPilotOffer] = useState('');
+  const pilot = configuredVeriCredPilot();
+  const importPilotOffer = async () => {
+    if (!pilot) return;
+    const offer = pilotOffer.trim();
+    setPilotOffer('');
+    setCredentialStatus('fetching');
+    try {
+      await walletRef.current.importVeriCredPilotCredential(offer, pilot);
+      await loadWalletCredentials();
+      setCredentialStatus('done');
+    } catch {
+      setCredentialStatus('error');
+    }
+  };
+
   const handleFetchCredential = async () => {
     setCredentialStatus('fetching');
     if (isPublicDemoIssuer) setPublicDemoCredentialId(undefined);
@@ -1562,6 +1595,20 @@ function WalletApp() {
             Scenario: <code style={{ color: '#7dd3fc' }}>{incomingOID4VP.scenario}</code>
             {' · '}Requesting: <code style={{ color: '#7dd3fc' }}>{isPublicDemoIssuer && incomingOID4VP.requestUri ? 'age_over_18 (true or false)' : isDemoRuntime && incomingOID4VP.requestUri ? 'numeric age (verifier checks ≥18)' : 'age ≥ 18'}</code>
           </div>
+          {pilot && incomingOID4VP.scenario === VERICRED_AGE_PILOT.scenario && (
+            <form onSubmit={(event) => { event.preventDefault(); void importPilotOffer(); }}>
+              <label>
+                VeriCred credential offer
+                <input type="password" autoComplete="off" value={pilotOffer}
+                  onChange={(event) => setPilotOffer(event.target.value)} />
+              </label>
+              <button disabled={!isWalletReady || !pilotOffer || credentialStatus === 'fetching'}>
+                Import VeriCred credential
+              </button>
+              {credentialStatus === 'done' && <p role="status">VeriCred credential ready</p>}
+              {credentialStatus === 'error' && <p role="alert">VeriCred credential import failed</p>}
+            </form>
+          )}
           {(isDemoRuntime || incomingOID4VP.requestUri) && (
             <div style={{ marginBottom: 10, color: '#e2e8f0' }}>
               <p style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.45, color: '#cbd5e1' }}>
