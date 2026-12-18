@@ -208,7 +208,9 @@ export interface BuildPresentationOpts {
   issuerDid: string;
   /** If true, embed a status claim to simulate a revoked credential */
   revoked?: boolean;
-  /** StatusList2021 credential URL used when `revoked` is true. */
+  /** Embed a status claim with this list index (default 42 when `revoked`). */
+  statusIdx?: number;
+  /** StatusList2021 credential URL used when a status claim is embedded. */
   statusListUri?: string;
 }
 
@@ -265,10 +267,13 @@ export async function buildSDJWTPresentation(
     ...disclosedClaims,
   };
 
-  // Simulate revocation: embed status claim
-  if (opts.revoked) {
+  // Embed a status claim when requested (`revoked` simulates a revoked credential)
+  if (opts.revoked || opts.statusIdx !== undefined) {
     (payload as SDJWTVCPayload).status = {
-      status_list: { idx: 42, uri: opts.statusListUri ?? 'https://example.com/status-list/1' },
+      status_list: {
+        idx: opts.statusIdx ?? 42,
+        uri: opts.statusListUri ?? 'https://example.com/status-list/1',
+      },
     };
   }
 
@@ -371,11 +376,19 @@ export async function validateSDJWTPresentation(
     }
   }
 
-  // Step 2b: Revocation check (live StatusList check)
+  // Step 2b: Revocation check (live StatusList check). Fail closed (#293):
+  // a credential without a status claim cannot be revocation-checked, so a
+  // requested revocation check rejects it instead of skipping silently.
   if (requireStatus && (!checkRevocation || !payload.status || !payload.exp)) {
     return { ok: false, errors: ['Pilot credential requires status and expiry'] };
   }
-  if (checkRevocation && payload.status) {
+  if (checkRevocation) {
+    if (!payload.status) {
+      return {
+        ok: false,
+        errors: ['Credential has no status claim — revocation cannot be verified (fail closed)'],
+      };
+    }
     const result = await statusResolver.checkStatus(payload.status, 'high', requireStatus ? payload.iss : undefined);
     if (result.decision === 'DENY') {
       return {

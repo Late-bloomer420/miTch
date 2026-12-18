@@ -134,6 +134,48 @@ describe('summarizeTransaction', () => {
     expect(summary.points).toContain('2 Identifier-Zugriffe sichtbar gemacht');
   });
 
+  it('#245: reports heuristic identity accesses as guesses', () => {
+    const heuristic = { actor_label: 'Windows Telemetry', heuristic: true, confidence: 85 };
+    const txn = makeTxn({
+      identityAccessCount: 1,
+      identityAccesses: [heuristic] as unknown as DataFlowTransaction['identityAccesses'],
+    });
+    const summary = summarizeTransaction(txn);
+    expect(summary.points).toContain('1 Identifier-Zugriff vermutet (Heuristik)');
+    expect(summary.points.join(' ')).not.toContain('sichtbar gemacht');
+  });
+
+  it('#245: separates observed and heuristic identity accesses', () => {
+    const accesses = [
+      { actor_label: 'Windows Telemetry', heuristic: true, confidence: 85 },
+      { actor_label: 'OS telemetry', heuristic: true, confidence: 95 },
+      { actor_label: 'Google Chrome', heuristic: false },
+    ];
+    const txn = makeTxn({
+      identityAccessCount: 3,
+      identityAccesses: accesses as unknown as DataFlowTransaction['identityAccesses'],
+    });
+    const summary = summarizeTransaction(txn);
+    expect(summary.points).toContain('1 Identifier-Zugriff sichtbar gemacht');
+    expect(summary.points).toContain('2 Identifier-Zugriffe vermutet (Heuristik)');
+  });
+
+  it('#344: never counts an unmarked (pre-#245) access as made visible', () => {
+    const accesses = [
+      { actor_label: 'Legacy entry A' },
+      { actor_label: 'Legacy entry B' },
+      { actor_label: 'Windows Telemetry', heuristic: true, confidence: 85 },
+    ];
+    const txn = makeTxn({
+      identityAccessCount: 3,
+      identityAccesses: accesses as unknown as DataFlowTransaction['identityAccesses'],
+    });
+    const summary = summarizeTransaction(txn);
+    expect(summary.points).toContain('2 Identifier-Zugriffe ohne Herkunftsangabe (nicht verifiziert)');
+    expect(summary.points).toContain('1 Identifier-Zugriff vermutet (Heuristik)');
+    expect(summary.points.some((p) => p.includes('sichtbar gemacht'))).toBe(false);
+  });
+
   // Single-use credential (Proof-Randomization U-12)
   it('shows single-use credential point when set', () => {
     const txn = makeTxn({ singleUseCredential: true });

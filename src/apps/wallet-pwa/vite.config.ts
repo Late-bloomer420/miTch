@@ -15,10 +15,11 @@ const securityHeaders = {
 
 const pilotIssuerUrl = process.env.VITE_VERICRED_PILOT_ISSUER_URL;
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [
     react(),
-    ...(useBasicSsl && mode !== 'demo' ? [basicSsl()] : []),
+    ...(command === 'serve' && useBasicSsl && mode !== 'demo' ? [basicSsl()] : []),
     ...(mode === 'demo'
       ? [
           {

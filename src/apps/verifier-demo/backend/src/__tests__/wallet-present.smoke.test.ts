@@ -28,11 +28,11 @@ const MOCK_TSL = {
   verifiers: [ASKMI_DEMO.verifierDid],
 };
 
-// StatusList2021 fixture with bit index 42 set (the index demo-flow embeds for
-// the revoked scenario — see demo-flow.ts buildSDJWTPresentation `idx: 42`).
-function buildRevokedStatusList() {
+// StatusList2021 fixture; with `revoked` the bit index 42 is set (the index
+// demo-flow embeds for the revoked scenario — see demo-flow.ts `statusIdx: 42`).
+function buildStatusList(revoked = false) {
   const bitstring = new Uint8Array(64);
-  bitstring[5] = 0b00100000; // bit 42 set
+  if (revoked) bitstring[5] = 0b00100000; // bit 42 set
   return {
     '@context': ['https://www.w3.org/2018/credentials/v1'],
     id: ASKMI_DEMO.statusListUri,
@@ -81,6 +81,13 @@ describe('/wallet-present pilot flow smoke test', () => {
     const tslFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => MOCK_TSL });
     trustListResolver.setFetch(tslFetch as never);
     trustListResolver.clearCache();
+
+    // #293: non-revoked scenarios embed a status claim (idx 0), so serve an
+    // active status list for the happy paths (the revoked case overrides this).
+    const activeFetch = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => buildStatusList(false) });
+    statusResolver.setFetch(activeFetch as never);
   });
 
   beforeEach(async () => {
@@ -119,7 +126,7 @@ describe('/wallet-present pilot flow smoke test', () => {
     beforeEach(() => {
       const statusFetch = vi
         .fn()
-        .mockResolvedValue({ ok: true, json: async () => buildRevokedStatusList() });
+        .mockResolvedValue({ ok: true, json: async () => buildStatusList(true) });
       statusResolver.setFetch(statusFetch as never);
       vi.stubGlobal('fetch', statusFetch);
     });

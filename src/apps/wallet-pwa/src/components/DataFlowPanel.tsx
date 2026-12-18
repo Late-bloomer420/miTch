@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { AuditLogEntry } from '@askmi/shared-types';
-import { DataFlowService, summarizeTransaction } from '@askmi/data-flow';
+import { DataFlowService, summarizeTransaction, countIdentityEvidence } from '@askmi/data-flow';
 import type { DataFlowTransaction } from '@askmi/data-flow';
 import type { Sensitivity } from '@askmi/layer-resolver';
 import { translateClaim } from '../utils/i18n';
@@ -85,6 +85,22 @@ const TransactionCard: React.FC<{
 }> = ({ txn, expanded, onToggle, onAction }) => {
   const timeStr = new Date(txn.startedAt).toLocaleString();
   const summary = useMemo(() => summarizeTransaction(txn), [txn]);
+  // #245/#344: heuristic guesses and unmarked (pre-#245) entries stay distinguishable
+  // from explicitly marked identifier accesses.
+  const evidence = countIdentityEvidence(txn.identityAccesses);
+  const heuristicCount = evidence.heuristic;
+  const unverifiedCount = evidence.unverified;
+  const observedCount = txn.identityAccessCount - heuristicCount - unverifiedCount;
+  const qualifiers = [
+    heuristicCount > 0 ? `${heuristicCount === txn.identityAccessCount ? '' : `${heuristicCount} `}Heuristik` : null,
+    unverifiedCount > 0
+      ? `${unverifiedCount === txn.identityAccessCount ? '' : `${unverifiedCount} `}nicht verifiziert`
+      : null,
+  ].filter(Boolean);
+  const identityBadge =
+    qualifiers.length === 0
+      ? `${txn.identityAccessCount} Identifier`
+      : `${txn.identityAccessCount} Identifier (${qualifiers.join(', ')})`;
 
   const hasErasureEndpoint = txn.events.some(e => e.action === 'VP_SENT' && e.metadata?.erasure_endpoint);
 
@@ -97,8 +113,15 @@ const TransactionCard: React.FC<{
         </div>
         <div className="dataflow-card__status">
           {txn.identityAccessCount > 0 && (
-            <span className="dataflow-card__identity" title="Identifier-Zugriffe sichtbar gemacht">
-              {txn.identityAccessCount} Identifier
+            <span
+              className="dataflow-card__identity"
+              title={
+                heuristicCount > 0 || unverifiedCount > 0
+                  ? 'Enthält vermutete oder nicht verifizierte Zugriffe, nicht als beobachtet bestätigt'
+                  : 'Identifier-Zugriffe sichtbar gemacht'
+              }
+            >
+              {identityBadge}
             </span>
           )}
           {txn.lifecycle.fullyShredded ? (
@@ -140,9 +163,25 @@ const TransactionCard: React.FC<{
               sensitivity={txn.claimSensitivity?.[claim]}
             />
           ))}
-        {txn.identityAccessCount > 0 && (
+        {observedCount > 0 && (
           <span className="dataflow-card__tag dataflow-card__tag--identity">
             Identifier sichtbar gemacht
+          </span>
+        )}
+        {heuristicCount > 0 && (
+          <span
+            className="dataflow-card__tag dataflow-card__tag--identity dataflow-card__tag--heuristic"
+            title="Geschätzt (Heuristik), kein beobachteter Zugriff"
+          >
+            Identifier vermutet (Heuristik)
+          </span>
+        )}
+        {unverifiedCount > 0 && (
+          <span
+            className="dataflow-card__tag dataflow-card__tag--identity dataflow-card__tag--unverified"
+            title="Ohne Herkunftsangabe aufgezeichnet (vor #245), kann eine Heuristik sein"
+          >
+            Identifier nicht verifiziert
           </span>
         )}
         {txn.claimsShared.length === 0 && txn.provenClaims.length === 0 && (
