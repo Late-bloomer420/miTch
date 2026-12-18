@@ -1143,7 +1143,7 @@ test('actual public page proof runner talks to the bundled Worker for each ficti
   }
   const realFunctions = [
     'liveB64UrlBytes', 'liveB64UrlJson', 'liveDecodeDisclosure',
-    'liveSignKbJwt', 'liveAgeOutcome', 'publicDemoTestReport', 'runLiveCryptoProof',
+    'liveSignKbJwt', 'liveAgeOutcome', 'liveTourExplanation', 'publicDemoTestReport', 'runLiveCryptoProof',
   ].map(source).join('\n');
   const { env } = await makeEnv();
   for (const [mode, verdict] of [
