@@ -4,6 +4,7 @@ import {
   type AskMIConnectSession,
 } from '@askmi/connect';
 import { verifySdJwtPresentationWebCrypto } from './webcrypto-sdjwt';
+import { prepareDecisionReceipt } from './decision-receipt';
 import {
   ACTIVE_ISSUER_KID,
   AGE_VCT,
@@ -38,6 +39,9 @@ export interface RateLimiterBinding {
 export interface WorkerEnv {
   SESSION_STORE?: DurableObjectNamespaceLike;
   ISSUER_PRIVATE_JWK?: string;
+  DECISION_RECEIPTS?: string;
+  RECEIPT_PRIVATE_JWK?: string;
+  RECEIPT_KEY_ID?: string;
   RATE_LIMITER?: RateLimiterBinding;
   PUBLIC_BASE_URL?: string;
   WALLET_BASE_URL?: string;
@@ -1027,12 +1031,39 @@ export async function handleWorkerRequest(
           noStore
         );
       }
+      // Prepare before the one-shot consume: signing/configuration failure must not
+      // turn a valid presentation into a consumed session without a receipt.
+      // A prepared candidate is released only after the actual verdict is confirmed.
+      let receipt;
+      if (env.DECISION_RECEIPTS === 'true') {
+        receipt = await prepareDecisionReceipt(
+          env.RECEIPT_PRIVATE_JWK,
+          env.RECEIPT_KEY_ID,
+          loadedKeys.keys.publicJwk
+        );
+        if (!receipt) {
+          logEvent({
+            event: 'receipt_unavailable',
+            method: 'POST',
+            path: '/askmi/connect/sessions/:id/presentation',
+            status: 503,
+            outcome: 'UNVERIFIABLE',
+            errorCode: 'RECEIPT_UNAVAILABLE',
+          });
+          return jsonResponse({ error: { code: 'RECEIPT_UNAVAILABLE' } }, 503, corsHeaders, noStore);
+        }
+      }
+
       const result = await connect.completeSession({
         sessionId,
         body: parsed.data,
       });
       if (result.ok) {
         const body = sessionResponseBody(result.session);
+        // Keep the receipt on the positive application decision, not just cryptographic success.
+        if (receipt && body.outcome !== 'CONFIRMED') {
+          return jsonResponse(body, 403, corsHeaders, noStore);
+        }
         logEvent({
           event: 'connect_verified',
           method: 'POST',
@@ -1040,7 +1071,7 @@ export async function handleWorkerRequest(
           status: 200,
           outcome: String(body.outcome ?? 'CONFIRMED'),
         });
-        return jsonResponse(body, 200, corsHeaders, noStore);
+        return jsonResponse(receipt ?? body, 200, corsHeaders, noStore);
       }
       const status = httpStatusFor(result.code);
       const isInvalidStatusRef = lastValidationFailureReason === 'invalid_status_reference';

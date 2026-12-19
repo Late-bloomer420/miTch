@@ -233,6 +233,22 @@ metadata, the holder public key and hosted service metadata remain observable;
 this does not establish unlinkability. See [the Worker data-flow and rollout
 notes](../../../deploy/cloudflare-worker/README.md#public-boolean-only-age-profile).
 
+### Opt-in verification decision receipt
+
+The Edge MVP reuses the verifier's existing request, eligibility and atomic
+one-shot checks. It does not expose a signing API. Only a verified, policy-eligible
+decision can release a compact receipt; rejected and cancelled attempts do not
+receive one. A pinned and separate receipt signing key limits trust to the intended
+verifier role. Unavailable signing configuration must not yield success on
+the opt-in route.
+
+The receipt does not carry the presentation, a hash of it, claim values, or
+holder/session identifiers. Existing short-lived session and sanitized decision
+state may still correlate activity, and a copied receipt can be correlated with
+itself. There is no evidence of JavaScript memory erasure, provider log/backup
+deletion, or receipt delivery to a separate merchant in a cross-device flow.
+See [ADR-014](ADR-014_Verifier_Decision_Receipt.md).
+
 ## References
 
 - BSI TR-02102-1 (Kryptografische Verfahren)
