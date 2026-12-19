@@ -1,6 +1,7 @@
 /* global atob, btoa, console, crypto, Request, TextEncoder */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
@@ -64,7 +65,7 @@ class SqliteDurableObjectNamespace {
         },
       };
       const instance = new SessionDurableObjectClass(ctx, {});
-      entry = { instance, alarms };
+      entry = { instance, alarms, readRow: () => db.prepare('SELECT * FROM session_state').get() };
       this.instances.set(key, entry);
     }
     return {
@@ -240,7 +241,7 @@ async function submitVp(env, sessionId, authRequest, vpToken) {
     }),
     env
   );
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await res.json(), cacheControl: res.headers.get('cache-control') };
 }
 
 async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosure = true, legacyCredential = false } = {}) {
@@ -275,8 +276,8 @@ async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosur
     holder.privateKey
   );
   const vpToken = `${sdJwtWithDisclosures}${kbJwt}`;
-  const { status, body } = await submitVp(env, sessionId, authRequest, vpToken);
-  return { submitRes: { status }, body, sessionId, authRequest, vpToken, credential, handoff };
+  const { status, body, cacheControl } = await submitVp(env, sessionId, authRequest, vpToken);
+  return { submitRes: { status, cacheControl }, body, sessionId, authRequest, vpToken, credential, handoff };
 }
 
 async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
@@ -1179,4 +1180,91 @@ test('staged rollout preserves the old QR target only for the numeric profile', 
   const boolean = new URL(current.handoff.url);
   assert.equal(numeric.origin + numeric.pathname, 'https://late-bloomer420.github.io/miTch/wallet');
   assert.equal(boolean.origin + boolean.pathname, 'https://askmi-wallet.pages.dev/');
+});
+
+
+test('opt-in receipt signs only the decision and fresh hash; SQLite keeps no proof or receipt', async () => {
+  const { env, issuer, sessionStore } = await makeEnv();
+  const signer = await generateThrowawayIssuerKeyPair();
+  Object.assign(env, {
+    DECISION_RECEIPTS: 'true',
+    RECEIPT_PRIVATE_JWK: signer.secretJson,
+    RECEIPT_KEY_ID: 'receipt-test',
+  });
+  const a = await runFullFlow(env, 'adult', { booleanOnly: true });
+  const b = await runFullFlow(env, 'adult', { booleanOnly: true });
+  assert.equal(a.submitRes.status, 200);
+  assert.equal(a.submitRes.cacheControl, 'no-store');
+  assert.notEqual(a.body.receipt_hash, b.body.receipt_hash);
+  assert.match(a.body.receipt_hash, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(Object.keys(a.body).sort(), ['receipt_hash', 'receipt_jws', 'verified']);
+  assert.equal(a.body.verified, true);
+  const [protectedHeader, payload, signature] = a.body.receipt_jws.split('.');
+  assert.deepEqual(decodeDisclosure(protectedHeader), {
+    alg: 'ES256', typ: 'askmi-decision-receipt+jwt', kid: 'receipt-test',
+  });
+  assert.deepEqual(decodeDisclosure(payload), { verified: true, receipt_hash: a.body.receipt_hash });
+  const input = new TextEncoder().encode(protectedHeader + '.' + payload);
+  const sig = Buffer.from(signature, 'base64url');
+  const algorithm = { name: 'ECDSA', hash: 'SHA-256' };
+  const pub = async (pair) =>
+    crypto.subtle.importKey('jwk', pair.publicJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.equal(await crypto.subtle.verify(algorithm, await pub(signer), sig, input), true);
+  assert.equal(await crypto.subtle.verify(algorithm, await pub(issuer), sig, input), false);
+  const row = sessionStore.instances.get(a.sessionId).readRow();
+  assert.equal(row.consumed, 1);
+  const stored = JSON.stringify(row);
+  for (const forbidden of [a.vpToken, a.credential, a.body.receipt_hash, a.body.receipt_jws, 'receipt_hash']) {
+    assert(!stored.includes(forbidden));
+  }
+  assert(!Object.hasOwn(JSON.parse(row.session_json), 'vp_token'));
+  const poll = await workerDefault.fetch(new Request(BASE + '/askmi/connect/sessions/' + a.sessionId, {
+    headers: { Origin: ORIGIN },
+  }), env);
+  const polled = await poll.json();
+  assert.equal(polled.outcome, 'CONFIRMED');
+  assert(!Object.hasOwn(polled, 'receipt_jws'));
+  assert.equal(poll.headers.get('cache-control'), 'no-store');
+  assert.equal((await submitVp(env, a.sessionId, a.authRequest, a.vpToken)).status, 409);
+});
+
+test('missing, malformed or reused receipt key fails before consumption; retries after repair', async () => {
+  const { env, issuer, sessionStore } = await makeEnv();
+  env.DECISION_RECEIPTS = 'true';
+  env.RECEIPT_KEY_ID = 'different-kid-is-not-a-different-key';
+  for (const key of [undefined, '{}', issuer.secretJson]) {
+    env.RECEIPT_PRIVATE_JWK = key;
+    const flow = await runFullFlow(env, 'adult', { booleanOnly: true });
+    assert.equal(flow.submitRes.status, 503);
+    assert.deepEqual(flow.body, { error: { code: 'RECEIPT_UNAVAILABLE' } });
+    assert.equal(sessionStore.instances.get(flow.sessionId).readRow().consumed, 0);
+    env.RECEIPT_PRIVATE_JWK = (await generateThrowawayIssuerKeyPair()).secretJson;
+    assert.equal((await submitVp(env, flow.sessionId, flow.authRequest, flow.vpToken)).body.verified, true);
+  }
+});
+
+test('opt-in does not return a signed candidate on refusal or cancellation', async () => {
+  const { env, sessionStore } = await makeEnv();
+  Object.assign(env, {
+    DECISION_RECEIPTS: 'true',
+    RECEIPT_PRIVATE_JWK: (await generateThrowawayIssuerKeyPair()).secretJson,
+    RECEIPT_KEY_ID: 'receipt-test',
+  });
+  for (const [mode, outcome] of [['minor', 'NOT_ELIGIBLE'], ['revoked', 'UNVERIFIABLE']]) {
+    const flow = await runFullFlow(env, mode, { booleanOnly: true });
+    assert.equal(flow.body.outcome, outcome);
+    assert(!JSON.stringify(flow.body).includes('receipt'));
+    const stored = JSON.stringify(sessionStore.instances.get(flow.sessionId).readRow());
+    assert(!stored.includes('receipt'));
+    assert(!stored.includes(flow.vpToken));
+  }
+  const { sessionId, authRequest } = await createSessionWithRequest(env, 'age-over-18-v1');
+  const res = await workerDefault.fetch(new Request(BASE + '/askmi/connect/sessions/' + sessionId + '/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: JSON.stringify({ state: sessionId, nonce: authRequest.nonce }),
+  }), env);
+  const body = await res.json();
+  assert.equal(body.outcome, 'CANCELLED');
+  assert(!JSON.stringify(body).includes('receipt'));
 });
