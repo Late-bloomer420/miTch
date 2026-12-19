@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Nachweisverlauf · miTch</title>
+<style>
+:root{color-scheme:light;--text:#172823;--muted:#476057;--line:#d5e0da;--bg:#f4f6f1;--card:#fff;--green:#145642;--green-light:#e9f4ed;--amber:#72501b;--blue:#245687;--red:#862f2b;--radius:18px;font:16px/1.53 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}body{margin:0;color:var(--text);background:var(--bg)}[hidden]{display:none!important}.shell{width:min(1160px,100% - 44px);margin:auto}header{background:#fff;border-bottom:1px solid var(--line)}.top{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;align-items:center;gap:9px;font-weight:780}.mark{background:var(--green);color:white;border-radius:8px;width:28px;height:28px;display:grid;place-items:center}.lab{display:inline-block;font-size:.81rem;font-weight:700;color:var(--green);background:var(--green-light);padding:4px 11px;border-radius:100px}.intro{padding:42px 0 23px}.eyebrow{font-size:.73rem;letter-spacing:.14em;text-transform:uppercase;font-weight:780;color:var(--green);margin:0 0 6px}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,7vw,3.8rem);letter-spacing:-.06em;line-height:1.04}.intro>p:last-child{max-width:65ch;color:var(--muted);margin-top:11px}.picker{border:0;padding:0;margin:0 0 14px;min-width:0}.picker legend{font-weight:750;margin-bottom:8px}.choices{display:flex;gap:7px;flex-wrap:wrap}.choice{position:relative}.choice input{position:absolute;inset:auto;opacity:0;width:1px;height:1px}.choice label,.view-button{display:block;border:1px solid #aebfb5;background:#fff;color:#284b3c;border-radius:8px;padding:8px 11px;cursor:pointer;font:inherit;font-weight:690;font-size:.92rem}.choice input:checked+label,.view-button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}:focus-visible,.choice input:focus-visible+label{outline:3px solid #176a9b;outline-offset:3px}
+.fixture-head{background:#e8f2eb;border:1px solid var(--line);border-radius:12px;padding:12px 15px;margin-bottom:15px}.fixture-head p{margin-top:4px;color:#294a3d;font-size:.92rem}.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:9px 0 0}.facts div{display:grid;gap:2px}.facts dt{font-weight:730;font-size:.82rem}.facts dd{margin:0;color:#38564a;font-size:.87rem}
+.legend{display:flex;flex-wrap:wrap;gap:4px 13px;margin:0 0 11px;padding:0;list-style:none;font-size:.81rem;color:var(--muted)}.legend strong{color:var(--text)}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 5px 16px #2c493411;min-width:0}.panel-head{padding:12px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.panel-head h2{font-size:1.12rem}.views{display:flex;gap:4px}.view-button{padding:6px 9px;font-size:.8rem}.panel-content{padding:13px 15px 17px}.hint{font-size:.83rem;color:var(--muted);margin-bottom:10px}.graph{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:13px;row-gap:25px;padding:4px 1px 5px}.edges{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:visible}.edge{fill:none;stroke:#9cb7a9;stroke-width:1.5}.edge.active{stroke:#156d58;stroke-width:2.4}.node{position:relative;z-index:1;min-width:0;min-height:54px;padding:5px 7px;text-align:left;border:1px solid #b1c3ba;border-left:4px solid #4b826c;border-radius:8px;background:#fff;color:var(--text);font:inherit;cursor:pointer;overflow-wrap:anywhere;box-shadow:0 2px 6px #18352b13}.node[aria-pressed=true]{border-color:#146046;background:#eff8f2;box-shadow:0 0 0 1px #146046}.node[data-kind=request]{border-left-color:#336caa}.node[data-kind=wallet]{border-left-color:#946626}.node[data-kind=receipt]{border-left-color:#7159a7}.node[data-kind=terminal]{border-left-color:#9c4a43}.node[data-kind=consequence]{border-left-color:#186d4e}.n-type,.n-time{display:block;color:var(--muted);font-size:.69rem;line-height:1.3}.n-title{display:block;font-size:.89rem;font-weight:730;line-height:1.2;padding:2px 0}.node-list{list-style:none;padding:0;margin:0;display:grid;gap:6px}.node-list .node{width:100%;min-height:0;padding:7px 9px}.node-list small{display:block;color:var(--muted);margin:4px 0 0 6px;overflow-wrap:anywhere}
+.detail{position:sticky;top:10px}.detail h3{font-size:1.25rem;line-height:1.2;overflow-wrap:anywhere}.node-meta{font-size:.81rem;color:var(--muted);margin:4px 0 10px}.detail dl{margin:0;display:grid;gap:8px}.detail dt{font-weight:770;font-size:.84rem;margin:0}.detail dd{margin:1px 0 0;color:#334c42;font-size:.85rem;overflow-wrap:anywhere}.detail hr{border:0;border-top:1px solid var(--line);margin:13px 0 10px}.relations{list-style:none;display:grid;gap:5px;padding:0;margin:5px 0 0}.relation{padding:4px 6px;border:1px solid #bccdc4;border-radius:5px;color:#214f3d;background:#f4f8f6;text-align:left;font:inherit;font-size:.78rem;cursor:pointer}.relation:hover{background:#e8f3ec}.relation-label{font-size:.83rem;font-weight:730}.unknown-label{color:var(--amber)}.note{margin:16px 0 28px;color:var(--muted);font-size:.85rem;max-width:93ch}.note strong{color:var(--text)}
+@media(max-width:780px){.shell{width:min(650px,100% - 30px)}.layout{grid-template-columns:1fr}.detail{position:static}.intro{padding-top:27px}.graph{column-gap:7px}.panel-content{padding-inline:10px}.n-title{font-size:.8rem}}
+@media(max-width:380px){.shell{width:calc(100% - 20px)}.facts{grid-template-columns:1fr}.choices{gap:4px}.choice label{padding:6px 8px;font-size:.83rem}.n-title{font-size:.75rem}.n-type,.n-time{font-size:.64rem}}
+</style>
+</head>
+<body>
+<header><div class="shell top"><div class="brand"><span class="mark" aria-hidden="true">m</span> miTch · Nachweisverlauf</div><span class="lab">Fiktive Testdaten</span></div></header>
+<main class="shell">
+<section class="intro"><p class="eyebrow">01 / Datenfluss nachvollziehen</p><h1>Was führte wohin?</h1><p>Wie in einer Git-Historie: Wähle einen Knoten und sieh, worauf er beruht, was tatsächlich weiterging und wo der Nachweis endet.</p></section>
+<fieldset class="picker"><legend>Beispiel wählen</legend><div class="choices">
+<div class="choice"><input type="radio" name="fixture" id="age-allow" value="ageAllow" data-testid="fixture-age-allow" checked><label for="age-allow">18+ · zugestimmt</label></div>
+<div class="choice"><input type="radio" name="fixture" id="age-decline" value="ageDecline" data-testid="fixture-age-decline"><label for="age-decline">18+ · abgelehnt</label></div>
+<div class="choice"><input type="radio" name="fixture" id="employment" value="employment" data-testid="fixture-employment"><label for="employment">Beschäftigung · zweimal genutzt</label></div>
+</div></fieldset>
+<section class="fixture-head" aria-labelledby="fixture-title"><h2 id="fixture-title"></h2><p id="fixture-intro"></p><dl class="facts"><div><dt>Aussteller-Gültigkeit</dt><dd id="fixture-validity"></dd></div><div><dt>Nutzungsregel dieses Beispiels</dt><dd id="fixture-use"></dd></div></dl></section>
+<ul class="legend" aria-label="Leseschlüssel"><li><strong>Aussteller-Gültigkeit:</strong> Wie lange gilt die Aussage?</li><li><strong>Sitzungsfrist:</strong> Wie lange kann diese Präsentation geprüft werden?</li><li><strong>Aufbewahrung:</strong> Was danach gespeichert wird, kann unbekannt bleiben.</li></ul>
+<div class="layout">
+<section class="panel" aria-labelledby="trace-title"><div class="panel-head"><h2 id="trace-title">Nachweiskette</h2><div class="views" aria-label="Ansicht wechseln"><button type="button" class="view-button" aria-pressed="true" id="view-graph" data-testid="view-graph">Graph</button><button type="button" class="view-button" aria-pressed="false" id="view-list" data-testid="view-list">Liste</button></div></div>
+<div class="panel-content"><p class="hint">Pfeile zeigen ausdrücklich hinterlegte Abhängigkeiten, nicht bloß eine zeitliche Reihenfolge.</p><div class="graph" id="graph" data-testid="evidence-graph" aria-label="Nachweiskette als Graph"></div><ol class="node-list" id="list" data-testid="evidence-list" aria-label="Dieselbe Nachweiskette als Liste" hidden></ol></div></section>
+<aside class="panel detail" aria-labelledby="detail-heading"><div class="panel-head"><h2 id="detail-heading">Knotendetails</h2></div><div class="panel-content" data-testid="node-detail" id="detail" aria-live="polite"></div></aside>
+</div>
+<p class="note"><strong>Grenze dieser Vorschau:</strong> Alle Ereignisse und Folgen sind ausdrücklich im Testdatensatz beschrieben, nicht live beobachtet. Keine Wallet-Anbindung, keine externen Aufrufe, keine lokale Speicherung. Die Bezeichnungen JWC und JWVC sind hier nicht definiert und werden keinem Format oder Protokoll zugeordnet.</p>
+<noscript><p>Für die interaktive Darstellung muss JavaScript aktiviert sein. Die Seite verbindet sich nicht mit einem Dienst.</p></noscript>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const type = { issuer:'Aussteller', request:'Anfrage', wallet:'Wallet', send:'Weitergabe', verifier:'Verifier', receipt:'Händler-Beleg', terminal:'Ende', consequence:'Folge'};
+const node = (id,kind,title,time,row,col,cause,evidence,unknown) => ({id,kind,title,time,row,col,cause,evidence,unknown});
+const edge = (from,to,label) => ({from,to,label});
+const fixtures = {
+ageAllow: {
+title:'18+ · eine freigegebene Präsentation', intro:'Ein vorhandener Altersnachweis wird nicht an den Shop kopiert. Die Wallet sendet eine eigens für diese Sitzung erstellte Präsentation.',
+valid:'Fiktiver Nachweis: 19.–26. Dezember. Die Aussteller-Gültigkeit ist keine Freigabe zur Weitergabe.',
+use:'Präsentation A ist an eine Sitzung gebunden, einmalig nutzbar und läuft nach 5 Minuten ab (Testregel, kein Protokollnachweis).',
+selected:'age-decision',
+nodes:[
+node('age-credential','issuer','Altersnachweis gültig','19.–26. Dez.',1,1,'Der Demo-Aussteller bestätigt 18+ für die fiktive Person.','Testdatensatz: Aussteller-Aussage 18+ = Ja und Gültigkeitsfenster.','Widerruf, Echtheit und Live-Aussteller wurden nicht geprüft.'),
+node('age-request','request','Kasse fragt 18+ an','10:00',1,3,'Der Test-Shop braucht eine Entscheidung für einen 18+-Artikel.','Sitzung A fragt nur age_over_18 an. Ablauf 10:05.','IP, Hosting-Logs und Aufbewahrung des Shops sind nicht belegt.'),
+node('age-consent','wallet','Weitergabe erlaubt','10:01',2,2,'Die fiktive Person hat die Anzeige der Anfrage gesehen und zugestimmt.','Testdatensatz: ausdrückliche Freigabe nur für Sitzung A.','Keine generelle Zustimmung zu späteren Anfragen.'),
+node('age-presentation','wallet','Präsentation A erstellt','10:01',3,2,'Gültiger Nachweis und Freigabe erlauben eine einzelne Präsentation.','Testregel: einmalig, Sitzung A, Ablauf 10:05. Noch keine Weitergabe.','Keine Aussage, ob ein reales System erneute Verwendung verhindert.'),
+node('age-forward','send','18+ an Verifier gesendet','10:02',4,2,'Präsentation A wird nach der Freigabe an den Demo-Verifier übermittelt.','Testdatensatz: fachlich nur age_over_18 = Ja, kein numerisches Alter oder Geburtsdatum.','Weitere technische Kennungen, Infrastruktur-Empfänger und Aufbewahrung sind nicht vollständig bekannt.'),
+node('age-consumed','wallet','Präsentation A verbraucht','10:02',5,1,'Der Testdatensatz markiert nur Präsentation A nach dem Versand als einmalig verbraucht.','Einmalverbrauch im fiktiven Ablauf; der Altersnachweis selbst bleibt innerhalb seiner Aussteller-Gültigkeit bestehen.','Keine technische Replay-Zusage dieses Prototyps.'),
+node('age-decision','verifier','18+ bestätigt','10:02',5,3,'Der Verifier verwendet die weitergeleitete Präsentation für die 18+-Entscheidung.','Testdatensatz: Verifier-Entscheidung = bestätigt; keine echte Signaturprüfung in dieser Vorschau.','Kein Nachweis dafür, dass der Betreiber Rohdaten gelöscht hat.'),
+node('age-order','consequence','Testkauf freigegeben','10:03',6,1,'Die Kasse nutzt die 18+-Entscheidung für genau diese Testbestellung.','Der Testdatensatz verknüpft Freigabe ausdrücklich mit der Entscheidung. Kein echter Kauf.','Speicherpraxis der Kasse nicht nachgewiesen.'),
+node('age-receipt','receipt','Händler-Beleg getrennt','10:03',6,3,'Der Test-Händler erhält einen separaten Entscheidungsbeleg, keine Präsentation.','Testdatensatz: Beleg der Entscheidung; Händler-Abruffrist im Beispiel bis 10:05.','Löschung, Kopien und rechtliche Konformität sind nicht nachgewiesen.')
+],
+edges:[edge('age-request','age-consent','angezeigte Anfrage'),edge('age-credential','age-presentation','basiert auf Altersnachweis'),edge('age-consent','age-presentation','gibt diese Präsentation frei'),edge('age-presentation','age-forward','genau diese Präsentation weitergegeben'),edge('age-forward','age-consumed','Einmalverbrauch im Testdatensatz'),edge('age-forward','age-decision','liefert die Grundlage der Prüfung'),edge('age-decision','age-order','löst die Test-Freigabe aus'),edge('age-decision','age-receipt','dokumentierte Entscheidung')]
+},
+ageDecline: {
+title:'18+ · Abbruch vor Weitergabe',intro:'Die Anfrage wurde angezeigt. Die Wallet lehnt die Weitergabe ab; daraus folgt keine Aussage über das Alter.',
+valid:'Der Ausstellerstatus wurde im abgelehnten Ablauf nicht geprüft.',
+use:'Sitzung B wäre 5 Minuten gültig. Es wird keine Präsentation erstellt oder verwendet. Ein vorhandener Nachweis wird dadurch nicht verbraucht.',
+selected:'decline-stop',
+nodes:[
+node('decline-request','request','Kasse fragt 18+ an','11:00',1,2,'Der Test-Shop fordert für Sitzung B eine 18+-Entscheidung an.','Anfrage im Testdatensatz, Ablauf 11:05.','Technische Metadaten und Aufbewahrung der Anfrage sind unbekannt.'),
+node('decline-wallet','wallet','Wallet zeigt Anfrage','11:01',2,2,'Die Wallet stellt die Anfrage zur Entscheidung.','Testdatensatz: keine automatische Freigabe.','Keine Aussage über Aussteller-Gültigkeit.'),
+node('decline-decision','wallet','Weitergabe abgelehnt','11:01',3,2,'Die fiktive Person wählt Abbrechen.','Testdatensatz: explizite Ablehnung für Sitzung B.','Eine mögliche technische Abbruchmeldung ist kein Nachweis über das Alter.'),
+node('decline-stop','terminal','Keine Präsentation gesendet','11:01',4,2,'Die Ablehnung stoppt Erstellung und Versand einer Präsentation.','Kein fachlicher Empfänger eines Nachweises, keine bestätigte Altersentscheidung und kein Händler-Beleg im Testdatensatz.','Nicht ausgeschlossen: Protokoll- oder Infrastruktur-Metadaten. Keine Löschbestätigung.')
+],
+edges:[edge('decline-request','decline-wallet','führt zur Anzeige'),edge('decline-wallet','decline-decision','Entscheidung zur gezeigten Anfrage'),edge('decline-decision','decline-stop','stoppt Erstellung und Versand')]
+},
+employment: {
+title:'Beschäftigung · ein Nachweis, zwei Präsentationen',intro:'Ein fiktiver Beschäftigungsnachweis wird zweimal genutzt. Beide Empfänger bekommen eine eigene Präsentation mit je einer beschriebenen Folge. Nur der fiktive lokale Wallet-Verlauf bestätigt die gemeinsame Herkunft; zwischen Empfängern ist keine gemeinsame Verknüpfung belegt.',
+valid:'Demo-Personalstelle: 1.–31. Dezember. Technischer Widerruf und reale Beschäftigung wurden nicht geprüft.',
+use:'Der zugrunde liegende Nachweis ist wiederverwendbar. Präsentationen A und B sind getrennt und je 5 Minuten für ihren Empfänger vorgesehen.',
+selected:'emp-credential',
+nodes:[
+node('emp-credential','issuer','Beschäftigung aktiv','1.–31. Dez.',1,2,'Die fiktive Personalstelle stellt einen Beschäftigungsnachweis aus.','Testdatensatz: Beschäftigung = aktiv, Gültigkeit bis 31. Dezember.','Kein echter Personalnachweis oder Widerspruchstest.'),
+node('emp-request-a','request','Labor A fragt an','08:00',2,1,'Das Test-Labor prüft die Zutrittsberechtigung.','Anfrage A: nur Beschäftigung aktiv. Ablauf 08:05.','Betreiberseitige Retention unbekannt.'),
+node('emp-request-b','request','Gerätepool fragt an','13:30',2,3,'Der Test-Gerätepool prüft, ob eine Ausleihe begonnen werden darf.','Anfrage B: nur Beschäftigung aktiv. Ablauf 13:35.','Betreiberseitige Retention unbekannt.'),
+node('emp-present-a','wallet','Präsentation A','08:01',3,1,'Die fiktive Person gibt für Anfrage A eine neue Präsentation aus demselben Nachweis frei.','A ist einmalig für diese Sitzung, grundsätzlich nicht erneut nutzbar (Testregel).','Keine Aussage zur technischen Durchsetzung oder Verknüpfbarkeit.'),
+node('emp-present-b','wallet','Präsentation B','13:31',3,3,'Die fiktive Person gibt für Anfrage B eine andere Präsentation aus demselben Nachweis frei.','B ist einmalig für diese Sitzung; Präsentation A wird nicht erneut verwendet.','Keine Aussage zur technischen Durchsetzung oder Verknüpfbarkeit.'),
+node('emp-send-a','send','An Labor A übermittelt','08:02',4,1,'Die Wallet überträgt Präsentation A an das fiktive Labor A.','Fachlich weitergegeben: Beschäftigung aktiv = Ja.','Welche technischen Kennungen sichtbar sind oder wie lange gespeichert wird, ist unbekannt.'),
+node('emp-send-b','send','An Gerätepool übermittelt','13:32',4,3,'Die Wallet überträgt Präsentation B an den fiktiven Gerätepool.','Fachlich weitergegeben: Beschäftigung aktiv = Ja.','Welche technischen Kennungen sichtbar sind oder wie lange gespeichert wird, ist unbekannt.'),
+node('emp-consequence-a','consequence','Laborzutritt freigegeben','08:02',5,1,'Der Testdatensatz verknüpft Freigabe mit der vom Labor akzeptierten Präsentation A.','Fiktive Folge: Labor A trägt Zutritt als freigegeben ein.','Kein echter Zutritt und kein Nachweis über die Aufbewahrung des Eintrags.'),
+node('emp-consequence-b','consequence','Ausleihe angelegt','13:33',5,3,'Der Testdatensatz verknüpft die Ausleihe mit der vom Gerätepool akzeptierten Präsentation B.','Fiktive Folge: Der Gerätepool legt eine Ausleihe an.','Keine echte Ausleihe und keine belegte Aufbewahrungsfrist für den Eintrag.')
+],
+edges:[edge('emp-credential','emp-present-a','gemeinsamer Nachweis als Grundlage'),edge('emp-credential','emp-present-b','gemeinsamer Nachweis als Grundlage'),edge('emp-request-a','emp-present-a','eigene freigegebene Sitzung A'),edge('emp-request-b','emp-present-b','eigene freigegebene Sitzung B'),edge('emp-present-a','emp-send-a','weitergegeben nur an Labor A'),edge('emp-present-b','emp-send-b','weitergegeben nur an Gerätepool'),edge('emp-send-a','emp-consequence-a','akzeptiert und löst Laborzutritt aus'),edge('emp-send-b','emp-consequence-b','akzeptiert und löst Ausleihe aus')]
+}
+};
+let fixture = fixtures.ageAllow;
+let active = fixture.selected;
+let view = 'graph';
+const byId = id => fixture.nodes.find(item => item.id === id);
+const text = (tag, value, className) => {
+  const element = document.createElement(tag); element.textContent = value;
+  if (className) element.className = className;
+  return element;
+};
+function button(n, graph) {
+  const b = text('button','','node'); b.type = 'button'; b.dataset.node = n.id; b.dataset.kind = n.kind;
+  b.setAttribute('aria-pressed',String(n.id===active));
+  if(graph){b.style.gridColumn=n.col;b.style.gridRow=n.row;}
+  b.append(text('span',type[n.kind],'n-type'),text('span',n.title,'n-title'),text('span',n.time,'n-time'));
+  b.addEventListener('click',()=>selectNode(n.id));return b;
+}
+function draw() {
+  const graph=$('graph');if(graph.hidden||!graph.clientWidth)return;
+  graph.querySelector('svg')?.remove();
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');svg.classList.add('edges');svg.setAttribute('aria-hidden','true');
+  const defs=document.createElementNS(ns,'defs');
+  for(const [id,color] of [['arrow','#9cb7a9'],['arrow-active','#156d58']]){
+    const marker=document.createElementNS(ns,'marker');
+    for(const [key,value] of Object.entries({id,viewBox:'0 0 8 8',refX:'7',refY:'4',markerWidth:'6',markerHeight:'6',orient:'auto'}))marker.setAttribute(key,value);
+    const tip=document.createElementNS(ns,'path');tip.setAttribute('d','M 0 0 L 8 4 L 0 8 z');tip.setAttribute('fill',color);marker.append(tip);defs.append(marker);
+  }
+  svg.append(defs);
+  const base=graph.getBoundingClientRect();
+  for(const e of fixture.edges){
+    const from=graph.querySelector('[data-node="'+e.from+'"]').getBoundingClientRect();
+    const to=graph.querySelector('[data-node="'+e.to+'"]').getBoundingClientRect();
+    const x1=from.left+from.width/2-base.left,y1=from.bottom-base.top;
+    const x2=to.left+to.width/2-base.left,y2=to.top-base.top-3;
+    const mid=y1+(y2-y1)*0.45;
+    const path=document.createElementNS(ns,'path');
+    path.dataset.edge=e.from+':'+e.to;path.classList.add('edge');
+    const selected=e.from===active||e.to===active;if(selected)path.classList.add('active');
+    path.setAttribute('d','M '+x1+' '+y1+' C '+x1+' '+mid+', '+x2+' '+mid+', '+x2+' '+y2);
+    path.setAttribute('marker-end','url(#arrow'+(selected?'-active':'')+')');svg.append(path);
+  }
+  graph.prepend(svg);
+}
+function selectNode(id) {
+  const n=byId(id);if(!n)return;active=id;
+  document.querySelectorAll('[data-node]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node===id)));
+  renderDetail(n);draw();
+}
+function renderDetail(n) {
+  const detail=$('detail');const dl=document.createElement('dl');
+  for(const [label,value] of [['Auslöser',n.cause],['Beleg im Testdatensatz',n.evidence],['Unbekannt oder nicht geprüft',n.unknown]]){
+    const item=document.createElement('div');item.append(text('dt',label,label.startsWith('Unbekannt')?'unknown-label':''),text('dd',value));dl.append(item);
+  }
+  const rel=document.createElement('ul');rel.className='relations';
+  fixture.edges.filter(e=>e.from===n.id||e.to===n.id).forEach(e=>{
+    const incoming=e.to===n.id;
+    const target=byId(incoming?e.from:e.to);
+    const b=text('button',(incoming?'Von ':'Zu ')+target.title+' · '+e.label,'relation');
+    b.type='button';b.dataset.related=target.id;
+    b.addEventListener('click',()=>{selectNode(target.id);$('detail').querySelector('h3').focus();});
+    const item=document.createElement('li');item.append(b);rel.append(item);
+  });
+  const title=text('h3',n.title);title.tabIndex=-1;
+  detail.replaceChildren(title,text('p',type[n.kind]+' · '+n.time,'node-meta'),dl,document.createElement('hr'),text('p','Verknüpfte Knoten','relation-label'),rel);
+}
+function setView(next) {
+  view=next;$('graph').hidden=view!=='graph';$('list').hidden=view!=='list';
+  $('view-graph').setAttribute('aria-pressed',String(view==='graph'));
+  $('view-list').setAttribute('aria-pressed',String(view==='list'));
+  if(view==='graph')requestAnimationFrame(draw);
+}
+function render() {
+  $('fixture-title').textContent=fixture.title;$('fixture-intro').textContent=fixture.intro;
+  $('fixture-validity').textContent=fixture.valid;$('fixture-use').textContent=fixture.use;
+  $('graph').replaceChildren(...fixture.nodes.map(n=>button(n,true)));
+  $('list').replaceChildren(...fixture.nodes.map(n=>{
+    const li=document.createElement('li');li.append(button(n,false));
+    fixture.edges.filter(e=>e.to===n.id).forEach(e=>{
+      const s=text('small','Von '+byId(e.from).title+' · '+e.label);s.dataset.edge=e.from+':'+e.to;li.append(s);
+    });return li;
+  }));
+  selectNode(active);setView(view);
+}
+document.querySelectorAll('input[name=fixture]').forEach(input=>input.addEventListener('change',()=>{
+  if(input.checked){fixture=fixtures[input.value];active=fixture.selected;render();}
+}));
+$('view-graph').addEventListener('click',()=>setView('graph'));
+$('view-list').addEventListener('click',()=>setView('list'));
+new ResizeObserver(draw).observe($('graph'));
+render();
+</script>
+</body>
+</html>
