@@ -21,6 +21,19 @@ capabilities:
     used_by: [deploy/cloudflare-worker/src/handler.ts]
     tests: [deploy/cloudflare-worker/src/bundle-smoke.test.mjs]
 
+  - id: edge-merchant-receipt
+    title: Retrieve a decision receipt as its authenticated sandbox merchant
+    area: audit
+    status: prototype
+    does: >-
+      Binds receipt access to an authenticated merchant at session creation and
+      atomically stores a signed decision with verified session state for retryable,
+      expiry-bound retrieval without storing the presentation.
+    code:
+      - { path: deploy/cloudflare-worker/src/merchant-auth.ts, symbol: authenticateSandboxMerchant }
+    used_by: [deploy/cloudflare-worker/src/handler.ts]
+    tests: [deploy/cloudflare-worker/src/bundle-smoke.test.mjs]
+
   # ── Issuance ────────────────────────────────────────────────────────────
   - id: sdjwt-vc-issue
     title: Issue a holder-bound SD-JWT VC with selective disclosure

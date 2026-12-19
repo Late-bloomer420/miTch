@@ -96,3 +96,36 @@ The receipt goes only to the client that submits the presentation; it is not
 recoverable via polling and is not delivered to the verifier in the existing
 cross-device QR flow. Do not enable this mode for the hosted browser demo or
 Wallet. Disabled by default; existing response and Wallet contract are unchanged.
+
+### Isolated merchant-to-Wallet handoff
+
+The opt-in sandbox can additionally set the **secret** `SANDBOX_MERCHANT_SECRETS`
+to a JSON object mapping opaque merchant labels (1–48 letters, digits, underscores
+or hyphens) to distinct 32-byte random secrets encoded as unpadded base64url.
+It accepts up to 64 entries and 8 KiB. Never send these credentials to a browser,
+put them in build variables, or share them with the issuer or Wallet.
+
+The merchant server creates a session on the existing POST with
+`Authorization: Bearer <label>.<secret>` and requires the top-level
+`merchantReceipt: true` marker. The returned Wallet handoff is unchanged.
+The Wallet uses the existing presentation POST and sees the normal verdict, not
+the signed receipt. Only the authenticated merchant can then fetch
+`GET /askmi/connect/sessions/:id/receipt`: 200 signed receipt, 202 pending,
+401 authentication required, 404 missing/not owned, 409 terminal without
+receipt, or 410 expired until normal cleanup (then 404). Browser Origin
+requests to the authenticated endpoints are rejected; merchant retrieval is
+server-to-server and is not an issuer call. Polling is subject to the existing
+per-edge limiter with a separate bucket from session creation; back off on 429.
+
+The existing session row stores an opaque owner label and, once verified, the
+signed receipt in the same terminal state update; it does not store raw proof,
+credential, or merchant bearer. Repeated retrieval returns the same receipt
+through the original session expiry; the row is removed by the existing alarm
+after the configured retention grace. The normal public poll exposes the
+unchanged verdict without a receipt. Rotating a secret for the same merchant
+label preserves ownership of existing sessions through expiry; never reassign
+an existing label to another merchant. This is sandbox-only: no production
+readiness, hosted log-retention or legal compliance claim.
+
+When a merchant registry is configured, unbound sessions retain verdict-only
+responses; they do not get the earlier direct-sandbox receipt response.

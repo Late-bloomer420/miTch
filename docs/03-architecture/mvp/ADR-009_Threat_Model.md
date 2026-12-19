@@ -247,6 +247,11 @@ holder/session identifiers. Existing short-lived session and sanitized decision
 state may still correlate activity, and a copied receipt can be correlated with
 itself. There is no evidence of JavaScript memory erasure, provider log/backup
 deletion, or receipt delivery to a separate merchant in a cross-device flow.
+The opt-in merchant extension binds an authenticated server owner when the
+session is created. Only that owner can read the stored receipt during its
+lifetime. The transient session row then stores the opaque owner label and the
+minimal signed receipt, but not the Wallet presentation or the bearer token.
+Provider telemetry and backup behavior still require separate evidence.
 See [ADR-014](ADR-014_Verifier_Decision_Receipt.md).
 
 ## References

@@ -32,13 +32,30 @@ this MVP. There is no receipt retry if a successful response is lost. No recipie
 or timestamp is attested by this minimal receipt; do not use it as standalone
 checkout authorization or as proof of when a transaction took place.
 
+## Merchant retrieval extension (isolated sandbox only)
+
+The original Edge MVP above is the direct-response profile. The merchant-owned
+profile reuses Connect session creation and the existing Wallet submission and
+status routes. At creation the merchant's authenticated server is bound to the
+session; the token is not given to the Wallet. Only the separate server-only
+receipt read returns the signed receipt, to that owner, within the session's
+lifetime. Retry reads return the same receipt and never re-run verification.
+
+In this profile the application necessarily retains the merchant label and the
+minimal signed receipt in the same short-lived session row. Raw proof and
+credential values and bearer secrets are not stored in that row. The public
+status poll still returns the sanitized decision without a receipt. The server
+SDK pins and verifies the verifier's signing key, and treats a session without the
+binding marker as a failure. CORS is not the ownership control. Merchant key and
+receipt-key distribution and rotation, browser/phone runs, platform logging and
+physical deletion/backup evidence remain separate gates.
+
 ## Alternatives and follow-up
 
 A hash of the raw presentation could turn the receipt into a correlation handle;
 do not include it. A fully stateless endpoint would give up the existing one-shot
-boundary; keep the small existing session state instead. A stored outbox could
-support merchant delivery or recovery, but requires a separate recipient-binding,
-retention and access decision. Independent hosting/log/trace and backup inspection,
+boundary; keep the small existing session state instead. A separate durable outbox could
+support longer-lived delivery or recovery, but is deliberately not included. Independent hosting/log/trace and backup inspection,
 live compatibility, signer rotation and any external conformity assessment are
 separate acceptance steps.
 

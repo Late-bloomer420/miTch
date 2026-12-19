@@ -206,18 +206,22 @@ async function sha256B64(input) {
 async function createSessionWithRequest(
   env,
   policyId = 'age-liquor-store-v1',
-  { merchantOrigin = ORIGIN, walletOrigin = ORIGIN } = {}
+  { merchantOrigin = ORIGIN, walletOrigin = ORIGIN, merchantToken } = {}
 ) {
   const createRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: merchantOrigin },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(merchantToken ? { Authorization: 'Bearer ' + merchantToken } : { Origin: merchantOrigin }),
+      },
       body: JSON.stringify({ policyId }),
     }),
     env
   );
   assert.equal(createRes.status, 201);
-  const { sessionId, handoff } = await createRes.json();
+  const { sessionId, handoff, merchantReceipt } = await createRes.json();
+  assert.equal(merchantReceipt, merchantToken ? true : undefined);
   const reqRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/request`, {
       headers: { Origin: walletOrigin },
@@ -257,6 +261,7 @@ async function runFullFlow(
     legacyCredential = false,
     merchantOrigin = ORIGIN,
     walletOrigin = ORIGIN,
+    merchantToken,
   } = {}
 ) {
   const policyId = booleanOnly ? 'age-over-18-v1' : 'age-liquor-store-v1';
@@ -277,7 +282,7 @@ async function runFullFlow(
   assert.equal(issueRes.status, 200);
   const { credential } = await issueRes.json();
 
-  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId, { merchantOrigin, walletOrigin });
+  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId, { merchantOrigin, walletOrigin, merchantToken });
 
   const parts = credential.split('~').filter(Boolean);
   const issuerJwt = parts[0];
@@ -1340,4 +1345,146 @@ test('two-client receipt boundary: Wallet POST gets receipt, merchant status get
   assert.equal(Object.hasOwn(cancellation, 'receipt_jws'), false);
   assert.equal(Object.hasOwn(cancellation, 'receipt_hash'), false);
   assert.equal(await readMerchantStatus(cancelled.sessionId), 'CANCELLED');
+});
+
+
+test('merchant receipt is server-only, session-bound, idempotent and expires without persisting the proof', async () => {
+  const { env, sessionStore } = await makeEnv();
+  const signer = await generateThrowawayIssuerKeyPair();
+  const secretA = b64urlBytes(crypto.getRandomValues(new Uint8Array(32)));
+  const secretB = b64urlBytes(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenA = 'test-a.' + secretA;
+  const tokenB = 'test-b.' + secretB;
+  Object.assign(env, {
+    DECISION_RECEIPTS: 'true',
+    RECEIPT_PRIVATE_JWK: signer.secretJson,
+    RECEIPT_KEY_ID: 'receipt-test',
+    SANDBOX_MERCHANT_SECRETS: JSON.stringify({ 'test-a': secretA, 'test-b': secretB }),
+  });
+  const receiptReq = (sessionId, token, origin) => new Request(
+    BASE + '/askmi/connect/sessions/' + sessionId + '/receipt',
+    { headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(origin ? { Origin: origin } : {}),
+    } }
+  );
+  const pending = await createSessionWithRequest(env, 'age-over-18-v1', { merchantToken: tokenA });
+  assert.equal((await workerDefault.fetch(receiptReq(pending.sessionId, tokenA), env)).status, 202);
+  assert(!JSON.stringify(pending.handoff).includes(tokenA));
+  assert(!JSON.stringify(pending.handoff).includes('test-a'));
+  const flow = await runFullFlow(env, 'adult', { booleanOnly: true, merchantToken: tokenA });
+  assert.equal(flow.body.outcome, 'CONFIRMED');
+  assert(!Object.hasOwn(flow.body, 'receipt_jws'));
+  assert.equal((await workerDefault.fetch(receiptReq(flow.sessionId), env)).status, 401);
+  assert.equal((await workerDefault.fetch(receiptReq(flow.sessionId, tokenB), env)).status, 404);
+  assert.equal((await workerDefault.fetch(receiptReq(flow.sessionId, 'test-a.' + secretB), env)).status, 401);
+  const unbound = await runFullFlow(env, 'adult', { booleanOnly: true });
+  assert.equal(unbound.body.outcome, 'CONFIRMED');
+  assert(!Object.hasOwn(unbound.body, 'receipt_jws'));
+  assert.equal((await workerDefault.fetch(receiptReq(unbound.sessionId, tokenA), env)).status, 404);
+  const browser = await workerDefault.fetch(receiptReq(flow.sessionId, tokenA, ORIGIN), env);
+  assert.equal(browser.status, 403);
+  assert.equal(browser.headers.get('access-control-allow-origin'), null);
+  const ready = await workerDefault.fetch(receiptReq(flow.sessionId, tokenA), env);
+  assert.equal(ready.status, 200);
+  assert.equal(ready.headers.get('cache-control'), 'no-store');
+  const body = await ready.json();
+  assert.deepEqual(Object.keys(body).sort(), ['receipt_hash', 'receipt_jws', 'verified']);
+  const [header, payload, signature] = body.receipt_jws.split('.');
+  assert.deepEqual(decodeDisclosure(payload), { verified: true, receipt_hash: body.receipt_hash });
+  const pub = await crypto.subtle.importKey('jwk', signer.publicJwk, {
+    name: 'ECDSA', namedCurve: 'P-256',
+  }, false, ['verify']);
+  assert.equal(await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(signature, 'base64url'),
+    new TextEncoder().encode(header + '.' + payload)
+  ), true);
+  assert.deepEqual(await (await workerDefault.fetch(receiptReq(flow.sessionId, tokenA), env)).json(), body);
+  const row = sessionStore.instances.get(flow.sessionId).readRow();
+  assert.equal(row.consumed, 1);
+  const stored = JSON.stringify(row);
+  for (const value of [secretA, secretB, flow.vpToken, flow.credential]) {
+    assert(!stored.includes(value));
+  }
+  const timestamp = Date.parse(JSON.parse(row.session_json).expiresAt);
+  assert.equal((await handleWorkerRequest(receiptReq(flow.sessionId, tokenA), env, {
+    now: () => timestamp,
+  })).status, 410);
+  assert.equal((await handleWorkerRequest(receiptReq(flow.sessionId, tokenB), env, {
+    now: () => timestamp,
+  })).status, 404);
+  const cancel = await workerDefault.fetch(
+    new Request(BASE + '/askmi/connect/sessions/' + pending.sessionId + '/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ state: pending.sessionId, nonce: pending.authRequest.nonce }),
+    }),
+    env
+  );
+  assert.equal((await cancel.json()).outcome, 'CANCELLED');
+  assert.equal((await workerDefault.fetch(receiptReq(pending.sessionId, tokenA), env)).status, 409);
+  const minor = await runFullFlow(env, 'minor', { booleanOnly: true, merchantToken: tokenA });
+  assert.equal((await workerDefault.fetch(receiptReq(minor.sessionId, tokenA), env)).status, 409);
+  const poll = await workerDefault.fetch(new Request(BASE + '/askmi/connect/sessions/' + flow.sessionId), env);
+  assert(!JSON.stringify(await poll.json()).includes(body.receipt_hash));
+});
+
+test('Connect merchant SDK independently verifies the Worker receipt for the owner', async () => {
+  const { createMerchantReceiptClient } = await import('@askmi/connect/merchant');
+  const signer = await generateThrowawayIssuerKeyPair();
+  const walletOrigin = 'https://wallet.fixture.test';
+  const { env } = await makeEnv({ WALLET_BASE_URL: walletOrigin + '/' });
+  const aSecret = b64urlBytes(crypto.getRandomValues(new Uint8Array(32)));
+  const bSecret = b64urlBytes(crypto.getRandomValues(new Uint8Array(32)));
+  const keyId = 'integration-receipt';
+  Object.assign(env, {
+    DECISION_RECEIPTS: 'true',
+    RECEIPT_PRIVATE_JWK: signer.secretJson,
+    RECEIPT_KEY_ID: keyId,
+    SANDBOX_MERCHANT_SECRETS: JSON.stringify({ 'test-a': aSecret, 'test-b': bSecret }),
+  });
+  const receiptKey = await crypto.subtle.importKey('jwk', signer.publicJwk,
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const makeMerchant = (token) => createMerchantReceiptClient({
+    baseUrl: BASE, token, receiptKey, receiptKeyId: keyId,
+    fetchFn: (url, init) => workerDefault.fetch(new Request(url, init), env),
+  });
+  const owner = makeMerchant('test-a.' + aSecret);
+  const other = makeMerchant('test-b.' + bSecret);
+  const { sessionId, walletUrl } = await owner.createSession();
+  assert.equal(new URL(walletUrl).origin, walletOrigin);
+  assert(!walletUrl.includes(aSecret));
+  assert.deepEqual(await owner.getReceipt(sessionId), { status: 'pending' });
+  assert.deepEqual(await other.getReceipt(sessionId), { status: 'not_found' });
+
+  const walletRequest = await workerDefault.fetch(new Request(
+    BASE + '/askmi/connect/sessions/' + sessionId + '/request',
+    { headers: { Origin: walletOrigin } }
+  ), env);
+  assert.equal(walletRequest.status, 200);
+  const { authRequest } = await walletRequest.json();
+  const holder = await generateHolder();
+  const issuance = await workerDefault.fetch(new Request(BASE + '/credential', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: walletOrigin },
+    body: JSON.stringify({ proof: { jwk: holder.publicJwk }, profile: 'adult', policyId: 'age-over-18-v1' }),
+  }), env);
+  assert.equal(issuance.status, 200);
+  const { credential } = await issuance.json();
+  const [issuerJwt, ...disclosures] = credential.split('~');
+  const age = disclosures.filter(Boolean).find((d) => decodeDisclosure(d)[1] === 'age_over_18');
+  assert(age);
+  const sdJwtWithDisclosures = issuerJwt + '~' + age + '~';
+  const kbJwt = await createBrowserKbJwt(
+    { aud: authRequest.client_id, nonce: authRequest.nonce, sdJwtWithDisclosures }, holder.privateKey
+  );
+  const submission = await submitVp(env, sessionId, authRequest, sdJwtWithDisclosures + kbJwt, walletOrigin);
+  assert.equal(submission.status, 200);
+  assert.equal(Object.hasOwn(submission.body, 'receipt_jws'), false);
+
+  const first = await owner.getReceipt(sessionId);
+  assert.equal(first.status, 'ready');
+  assert.equal(first.receipt.verified, true);
+  assert.deepEqual(await owner.getReceipt(sessionId), first);
+  assert.deepEqual(await other.getReceipt(sessionId), { status: 'not_found' });
 });
