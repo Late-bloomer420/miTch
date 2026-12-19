@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Alterscheck an der Kasse | miTch Test-Shop</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./qr.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="./" aria-label="miTch Test-Shop Startseite"><span class="brand-mark" aria-hidden="true">m</span> miTch <span class="brand-divider"></span> Test-Shop</a>
+      <nav aria-label="Test-Shop"><a class="quiet-link" data-testid="history-tab" href="#testverlauf">Testverlauf ↓</a></nav>
+      <span class="lab-tag"><span aria-hidden="true"></span> Abgeschotteter Demo-Modus</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="heading">
+      <p class="eyebrow">01 / Kasse</p>
+      <h1 id="heading">Alterscheck an der Kasse</h1>
+      <p>Ein Testkauf, eine Entscheidung: Darf der 18+-Artikel freigegeben werden?</p>
+    </section>
+    <div class="grid">
+      <section class="panel check" aria-labelledby="check-title">
+        <div class="panel-head">
+          <div class="panel-title"><span class="badge" aria-hidden="true">18+</span><div><h2 id="check-title">Aktueller Alterscheck</h2><p>Der Test-Shop fragt nur, ob du mindestens 18 bist.</p></div></div>
+        </div>
+        <div class="panel-body">
+          <div id="state" class="state" data-tone="neutral" role="status" aria-live="polite" aria-atomic="true">
+            <span class="state-symbol" id="state-symbol" aria-hidden="true">–</span>
+            <div><h3 id="status" data-testid="check-status">Bereit zum Test</h3><p id="detail">Erstelle einen QR-Code und wähle in der Wallet einen fiktiven Testfall.</p><p id="receipt-status" data-testid="receipt-status" hidden></p></div>
+          </div>
+          <div id="handoff" class="handoff" hidden>
+            <img id="wallet-qr" data-testid="wallet-qr" width="216" height="216" alt="Wallet-QR">
+            <div>
+              <h3>Mit der Wallet fortfahren</h3>
+              <ol><li>QR-Code mit dem zweiten Gerät scannen.</li><li>Fiktiven Testfall wählen und zustimmen oder abbrechen.</li><li>Hier das Ergebnis prüfen.</li></ol>
+              <a id="wallet-link" data-testid="wallet-handoff" class="quiet-link" target="_blank" rel="noopener noreferrer">Wallet öffnen <span aria-hidden="true">↗</span></a>
+              <p id="expires" class="expires"></p>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="start" data-testid="start-check">Wallet-QR erstellen</button>
+            <button type="button" class="secondary" id="receipt" data-testid="check-result" disabled>Ergebnis prüfen</button>
+          </div>
+        </div>
+      </section>
+      <aside class="panel order" aria-labelledby="order-title">
+        <div class="panel-head"><h2 id="order-title">Test-Warenkorb</h2><span class="sandbox-label">Keine Bestellung</span></div>
+        <div class="panel-body">
+          <div class="product"><span class="product-art" aria-hidden="true">18+</span><div><strong>Testartikel · 18+</strong><p>Altersbeschränkter Demo-Artikel</p></div></div>
+          <p class="divider"></p>
+          <h3>Was bekommt der Shop?</h3>
+          <p>Eine Entscheidung, kein Geburtsdatum und keinen Ausweisscan. Technische Kennungen sind für den Ablauf nötig.</p>
+          <h3>Wer sieht den Händler-Beleg?</h3>
+          <p>Nur der Händler-Server kann ihn bis zum Sitzungsablauf abrufen. Diese Seite zeigt, ob der Server die Signatur geprüft hat, nicht den Beleg selbst.</p>
+          <p class="caveat">Der Beleg dokumentiert die Prüfentscheidung. Er ist kein Nachweis rechtlicher Konformität oder Löschung.</p>
+        </div>
+      </aside>
+    </div>
+    <section class="panel history" id="testverlauf" aria-labelledby="history-title">
+      <div class="panel-head"><div><p class="eyebrow">02 / Lokal</p><h2 id="history-title">Testverlauf</h2></div><button id="clear" data-testid="clear-history" class="secondary small" type="button" disabled>Verlauf löschen</button></div>
+      <div class="panel-body">
+        <p>Nur Testdatum und Ergebnis bleiben in diesem Browser. Keine QR-Codes, Sitzungsdaten, Belege oder Nachweise.</p>
+        <p id="empty">Noch keine abgeschlossenen Testläufe.</p>
+        <ul id="history-list" data-testid="history-list" class="history-list"></ul>
+        <p id="history-feedback" class="feedback" aria-live="polite"></p>
+      </div>
+    </section>
+    <footer>miTch Test-Shop · Nur fiktive Daten · Keine Zahlung oder Bestellung</footer>
+  </main>
+</body>
+</html>
