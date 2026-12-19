@@ -1,0 +1,59 @@
+{
+  "browser": "158.0.8127.0",
+  "qrPixelsDecoded": true,
+  "cases": [
+    {
+      "profile": "adult",
+      "outcome": "CONFIRMED",
+      "receipt": "ready",
+      "verifiedReceipt": true,
+      "otherMerchant": "not_found",
+      "presentations": 1,
+      "issued": 1,
+      "cancelled": 0,
+      "virtualPasskey": true
+    },
+    {
+      "profile": "minor",
+      "outcome": "NOT_ELIGIBLE",
+      "receipt": "terminal",
+      "verifiedReceipt": false,
+      "otherMerchant": "not_found",
+      "presentations": 1,
+      "issued": 1,
+      "cancelled": 0,
+      "virtualPasskey": true
+    },
+    {
+      "profile": "revoked",
+      "outcome": "UNVERIFIABLE",
+      "receipt": "terminal",
+      "verifiedReceipt": false,
+      "otherMerchant": "not_found",
+      "presentations": 1,
+      "issued": 1,
+      "cancelled": 0,
+      "virtualPasskey": true
+    },
+    {
+      "profile": "decline",
+      "outcome": "CANCELLED",
+      "receipt": "terminal",
+      "verifiedReceipt": false,
+      "otherMerchant": "not_found",
+      "presentations": 0,
+      "issued": 0,
+      "cancelled": 1,
+      "virtualPasskey": true
+    }
+  ],
+  "historySurvivesReload": true,
+  "historyCanBeCleared": true,
+  "historyHasNoHandoffSecrets": true,
+  "mobileNoHorizontalOverflow": true,
+  "externalRequestsBlocked": [],
+  "pageErrors": [],
+  "baseCommit": "70a1a10fb73388d94c7be69a017ac2af5f5c50a2",
+  "date": "2026-12-19",
+  "scope": "closed browser fixture; no real purchases, production requests or camera use"
+}
