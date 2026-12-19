@@ -24,19 +24,25 @@ Credential revocation is required for:
 2. Each credential gets assigned index (e.g., credential #5 → bit 5)
 3. Verifier fetches entire list (not individual credential status)
 4. Verifier checks bit at index locally
-5. Result: Issuer doesn't know which credential was checked
+5. Result: For a genuinely shared URI, the request does not reveal the individual index.
 
 **Privacy Properties:**
 - ✅ No per-credential network requests
-- ✅ Verifier anonymity (issuer sees list download, not credential check)
+- The list host may observe the verifier IP and timing on a download or revalidation. A shared URI and cache are not verifier anonymity.
 - ✅ Minimal correlation (many credentials share same list)
 - ✅ Caching reduces network load
 
 **Implementation:**
 - Library: Custom implementation (lightweight)
 - Encoding: Base64-compressed bitstring
-- Cache: 60 minutes (configurable)
-- Degraded mode: Fail-closed (allow credential if list unavailable)
+- Cache: configurable local maximum (package default five minutes). For the existing signed list format, cap freshness by signed `exp` and signed `ttl` in seconds if present. Refresh the shared list once per URI per batch.
+- Degraded mode: high risk denies when refresh fails. Low risk may use its explicit local offline grace only within any signed freshness limits. Unsigned development fixtures do not establish live behavior.
+
+The current checker still expects a signed VC-shaped StatusList2021 list. Handling
+signed freshness metadata on that format does not add native
+[OAuth Token Status List draft -22](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-22)
+JWT/CWT support. The public demo Worker uses a separate co-located fixture and is
+not evidence of dynamic issuer status or network anonymity.
 
 ## Alternatives Considered
 
@@ -67,7 +73,7 @@ Credential revocation is required for:
 
 ### Mitigations
 - Cache TTL short for critical use cases (5-15 minutes)
-- Degraded mode: allow credential if list temporarily unavailable
+- Degraded mode: never treat unavailable high-risk status as valid; any configured low-risk grace is bounded as described above.
 - Monitoring: alert if list fetch rate anomalous
 
 ## Acceptance Evidence
