@@ -21,6 +21,9 @@ none
 
 ## Limits and open points
 
+- Fresh reuse stops at the earliest of the local cache limit, the signed JWT `exp`, or the signed JWT top-level `ttl` (seconds from the start of the fetch), when present. A zero TTL disables fresh reuse but allows the current fetch result to be evaluated. High-risk checks fail closed if a refresh fails. Low-risk offline grace still follows local policy, but cannot extend past either signed bound.
+- These bounds apply to the existing signed StatusList2021-style payload. They do not add support for the IETF Token Status List payload or change the Cloudflare demo's co-located status check.
+
 - Missing-status behaviour: `docs/qa/FAIL_CLOSED_MISSING_STATUS_2026-11-23.md`.
 
 ## Not for
