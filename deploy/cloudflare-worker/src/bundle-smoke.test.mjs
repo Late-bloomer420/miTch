@@ -203,11 +203,15 @@ async function sha256B64(input) {
   return b64urlBytes(new Uint8Array(digest));
 }
 
-async function createSessionWithRequest(env, policyId = 'age-liquor-store-v1') {
+async function createSessionWithRequest(
+  env,
+  policyId = 'age-liquor-store-v1',
+  { merchantOrigin = ORIGIN, walletOrigin = ORIGIN } = {}
+) {
   const createRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      headers: { 'Content-Type': 'application/json', Origin: merchantOrigin },
       body: JSON.stringify({ policyId }),
     }),
     env
@@ -216,7 +220,7 @@ async function createSessionWithRequest(env, policyId = 'age-liquor-store-v1') {
   const { sessionId, handoff } = await createRes.json();
   const reqRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/request`, {
-      headers: { Origin: ORIGIN },
+      headers: { Origin: walletOrigin },
     }),
     env
   );
@@ -224,11 +228,11 @@ async function createSessionWithRequest(env, policyId = 'age-liquor-store-v1') {
   return { sessionId, authRequest, handoff };
 }
 
-async function submitVp(env, sessionId, authRequest, vpToken) {
+async function submitVp(env, sessionId, authRequest, vpToken, origin = ORIGIN) {
   const res = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/presentation`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      headers: { 'Content-Type': 'application/json', Origin: origin },
       body: JSON.stringify({
         vp_token: vpToken,
         state: sessionId,
@@ -244,14 +248,24 @@ async function submitVp(env, sessionId, authRequest, vpToken) {
   return { status: res.status, body: await res.json(), cacheControl: res.headers.get('cache-control') };
 }
 
-async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosure = true, legacyCredential = false } = {}) {
+async function runFullFlow(
+  env,
+  profile,
+  {
+    booleanOnly = false,
+    includeDisclosure = true,
+    legacyCredential = false,
+    merchantOrigin = ORIGIN,
+    walletOrigin = ORIGIN,
+  } = {}
+) {
   const policyId = booleanOnly ? 'age-over-18-v1' : 'age-liquor-store-v1';
   const claimName = booleanOnly && !legacyCredential ? 'age_over_18' : 'age';
   const holder = await generateHolder();
   const issueRes = await workerDefault.fetch(
     new Request(`${BASE}/credential`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      headers: { 'Content-Type': 'application/json', Origin: walletOrigin },
       body: JSON.stringify({
         proof: { jwk: holder.publicJwk },
         profile,
@@ -263,7 +277,7 @@ async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosur
   assert.equal(issueRes.status, 200);
   const { credential } = await issueRes.json();
 
-  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId);
+  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId, { merchantOrigin, walletOrigin });
 
   const parts = credential.split('~').filter(Boolean);
   const issuerJwt = parts[0];
@@ -276,7 +290,7 @@ async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosur
     holder.privateKey
   );
   const vpToken = `${sdJwtWithDisclosures}${kbJwt}`;
-  const { status, body, cacheControl } = await submitVp(env, sessionId, authRequest, vpToken);
+  const { status, body, cacheControl } = await submitVp(env, sessionId, authRequest, vpToken, walletOrigin);
   return { submitRes: { status, cacheControl }, body, sessionId, authRequest, vpToken, credential, handoff };
 }
 
@@ -1267,4 +1281,63 @@ test('opt-in does not return a signed candidate on refusal or cancellation', asy
   const body = await res.json();
   assert.equal(body.outcome, 'CANCELLED');
   assert(!JSON.stringify(body).includes('receipt'));
+});
+
+
+test('two-client receipt boundary: Wallet POST gets receipt, merchant status gets verdict only', async () => {
+  const merchantOrigin = 'https://merchant.fixture.test';
+  const walletOrigin = 'https://wallet.fixture.test';
+  const { env } = await makeEnv({
+    WALLET_BASE_URL: walletOrigin + '/',
+    CORS_ALLOWED_ORIGINS: merchantOrigin,
+  });
+  const signer = await generateThrowawayIssuerKeyPair();
+  Object.assign(env, {
+    DECISION_RECEIPTS: 'true',
+    RECEIPT_PRIVATE_JWK: signer.secretJson,
+    RECEIPT_KEY_ID: 'receipt-fixture',
+  });
+
+  // Distinct clients in an in-process harness: these origins are not merchant authorization.
+  const approved = await runFullFlow(env, 'adult', { booleanOnly: true, merchantOrigin, walletOrigin });
+  assert.equal(new URL(approved.handoff.url).origin, walletOrigin);
+  assert.equal(approved.submitRes.status, 200);
+  assert.equal(approved.body.verified, true);
+  assert.equal(typeof approved.body.receipt_jws, 'string');
+
+  const readMerchantStatus = async (sessionId) => {
+    const response = await workerDefault.fetch(new Request(BASE + '/askmi/connect/sessions/' + sessionId, {
+      headers: { Origin: merchantOrigin },
+    }), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), merchantOrigin);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json();
+    assert.equal(Object.hasOwn(body, 'receipt_jws'), false);
+    assert.equal(Object.hasOwn(body, 'receipt_hash'), false);
+    return body.outcome;
+  };
+  assert.equal(await readMerchantStatus(approved.sessionId), 'CONFIRMED');
+
+  for (const [mode, outcome] of [['minor', 'NOT_ELIGIBLE'], ['revoked', 'UNVERIFIABLE']]) {
+    const flow = await runFullFlow(env, mode, { booleanOnly: true, merchantOrigin, walletOrigin });
+    assert.equal(flow.submitRes.status, 403);
+    assert.equal(Object.hasOwn(flow.body, 'receipt_jws'), false);
+    assert.equal(Object.hasOwn(flow.body, 'receipt_hash'), false);
+    assert.equal(await readMerchantStatus(flow.sessionId), outcome);
+  }
+
+  const cancelled = await createSessionWithRequest(env, 'age-over-18-v1', { merchantOrigin, walletOrigin });
+  const cancelledResponse = await workerDefault.fetch(new Request(
+    BASE + '/askmi/connect/sessions/' + cancelled.sessionId + '/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: walletOrigin },
+      body: JSON.stringify({ state: cancelled.sessionId, nonce: cancelled.authRequest.nonce }),
+    }
+  ), env);
+  assert.equal(cancelledResponse.status, 200);
+  const cancellation = await cancelledResponse.json();
+  assert.equal(Object.hasOwn(cancellation, 'receipt_jws'), false);
+  assert.equal(Object.hasOwn(cancellation, 'receipt_hash'), false);
+  assert.equal(await readMerchantStatus(cancelled.sessionId), 'CANCELLED');
 });
