@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>AskMI Demo Wallet — Moved to Dedicated Origin</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="cleanup.js" defer></script>
+</head>
+
+<body>
+  <main class="card">
+    <p class="eyebrow">Legacy Path Retired · Origin Isolation</p>
+    <h1>AskMI Demo Wallet has moved</h1>
+    <p class="lead">
+      The hosted AskMI Demo Wallet is no longer served under
+      <code>late-bloomer420.github.io/miTch/wallet/</code>. It now runs on its own
+      isolated origin with HTTP security headers (including
+      <code>frame-ancestors 'none'</code> and <code>X-Frame-Options: DENY</code>).
+    </p>
+
+    <div class="actions">
+      <a
+        id="new-wallet-link"
+        class="btn primary"
+        href="https://askmi-wallet.pages.dev/"
+        rel="noopener noreferrer"
+      >
+        Open AskMI Wallet on askmi-wallet.pages.dev ↗
+      </a>
+      <a class="btn secondary" href="../">Back to AskMI Demo Page</a>
+    </div>
+
+    <section class="panel" aria-labelledby="impact-heading">
+      <h2 id="impact-heading">What changes for returning demo users</h2>
+      <ul>
+        <li>
+          <strong>Fresh browser vault:</strong> Demo credentials and holder keys stored in
+          IndexedDB under <code>late-bloomer420.github.io</code> do not transfer to
+          <code>askmi-wallet.pages.dev</code>. You can obtain a fresh synthetic test
+          credential on the dedicated origin.
+        </li>
+        <li>
+          <strong>Origin-bound passkeys:</strong> WebAuthn passkeys registered under
+          <code>late-bloomer420.github.io</code> cannot be used on
+          <code>askmi-wallet.pages.dev</code>.
+        </li>
+        <li>
+          <strong>No Service Worker was installed:</strong> The hosted Wallet PWA does not
+          register a Service Worker, so no offline cache kill-switch is required. The
+          cleanup action below still checks defensively for any legacy registrations under
+          this path.
+        </li>
+      </ul>
+    </section>
+
+    <section class="panel" aria-labelledby="cleanup-heading">
+      <h2 id="cleanup-heading">Remove legacy wallet data from github.io</h2>
+      <p>
+        Because GitHub Pages shares the <code>late-bloomer420.github.io</code> origin across
+        repositories, this button deletes <strong>only</strong> AskMI/miTch IndexedDB
+        databases (<code>mitch_wallet_v1</code>, <code>mitch_holder_keys_v1</code>,
+        <code>askmi_passkey_db</code>, <code>mitch_audit_log</code>,
+        <code>askmi-audit-log</code>, and demo variants) plus AskMI/miTch keys in
+        <code>localStorage</code> and <code>sessionStorage</code>. Data belonging to other
+        pages on this origin is left untouched.
+      </p>
+      <div class="cleanup-controls">
+        <button id="cleanup-btn" class="btn danger" type="button">
+          Clear legacy AskMI wallet data on this origin
+        </button>
+      </div>
+      <div id="cleanup-status" class="status" role="status" aria-live="polite" hidden></div>
+      <p class="footnote">
+        Scope boundary: clearing browser storage removes client-side records from this
+        origin only. Passkeys saved in your browser or OS authenticator must be removed in
+        your device's passkey settings if you no longer want them.
+      </p>
+    </section>
+  </main>
+</body>
+
+</html>
