@@ -7,8 +7,15 @@
   "types": "./dist/index.d.ts",
   "typesVersions": {
     "*": {
-      "express": ["dist/express/router.d.ts"],
-      "browser": ["dist/browser/handoff.d.ts"]
+      "express": [
+        "dist/express/router.d.ts"
+      ],
+      "browser": [
+        "dist/browser/handoff.d.ts"
+      ],
+      "merchant": [
+        "dist/merchant/client.d.ts"
+      ]
     }
   },
   "exports": {
@@ -23,6 +30,10 @@
     "./browser": {
       "types": "./dist/browser/handoff.d.ts",
       "default": "./dist/browser/handoff.js"
+    },
+    "./merchant": {
+      "types": "./dist/merchant/client.d.ts",
+      "default": "./dist/merchant/client.js"
     }
   },
   "files": [

@@ -1,3 +1,4 @@
+import { authenticateSandboxMerchant } from './merchant-auth';
 import {
   createAskMIConnect,
   type AskMIConnectErrorCode,
@@ -40,6 +41,7 @@ export interface WorkerEnv {
   SESSION_STORE?: DurableObjectNamespaceLike;
   ISSUER_PRIVATE_JWK?: string;
   DECISION_RECEIPTS?: string;
+  SANDBOX_MERCHANT_SECRETS?: string;
   RECEIPT_PRIVATE_JWK?: string;
   RECEIPT_KEY_ID?: string;
   RATE_LIMITER?: RateLimiterBinding;
@@ -278,6 +280,7 @@ export type WorkerRouteTemplate =
   | '/askmi/connect/sessions/:id/opened'
   | '/askmi/connect/sessions/:id/presentation'
   | '/askmi/connect/sessions/:id/cancel'
+  | '/askmi/connect/sessions/:id/receipt'
   | '<unmatched>';
 
 type AllowedLogMethod = 'GET' | 'POST' | 'OPTIONS' | 'OTHER';
@@ -306,12 +309,13 @@ export function routeTemplateFor(pathname: string): WorkerRouteTemplate {
     return pathname as WorkerRouteTemplate;
   }
   const sessionMatch =
-    /^\/askmi\/connect\/sessions\/[^/]+(?:\/(request|opened|presentation|cancel))?$/.exec(pathname);
+    /^\/askmi\/connect\/sessions\/[^/]+(?:\/(request|opened|presentation|cancel|receipt))?$/.exec(pathname);
   if (sessionMatch) {
     const sub = sessionMatch[1];
     if (sub === 'request') return '/askmi/connect/sessions/:id/request';
     if (sub === 'opened') return '/askmi/connect/sessions/:id/opened';
     if (sub === 'presentation') return '/askmi/connect/sessions/:id/presentation';
+    if (sub === 'receipt') return '/askmi/connect/sessions/:id/receipt';
     if (sub === 'cancel') return '/askmi/connect/sessions/:id/cancel';
     return '/askmi/connect/sessions/:id';
   }
@@ -386,16 +390,17 @@ function clientIpKeyFor(request: Request): string {
 async function checkRateLimit(
   request: Request,
   env: WorkerEnv,
-  route: '/credential' | '/askmi/connect/sessions'
+  route: '/credential' | '/askmi/connect/sessions' | '/askmi/connect/sessions/:id/receipt'
 ): Promise<
   | { ok: true }
   | { ok: false; status: 429; code: 'rate_limit_exceeded' }
   | { ok: false; status: 503; code: 'rate_limiter_unavailable' }
 > {
+  const method = route === '/askmi/connect/sessions/:id/receipt' ? 'GET' : 'POST';
   if (!env.RATE_LIMITER || typeof env.RATE_LIMITER.limit !== 'function') {
     logEvent({
       event: 'rate_limiter_unavailable',
-      method: 'POST',
+      method,
       path: route,
       status: 503,
       errorCode: 'rate_limiter_unavailable',
@@ -403,11 +408,13 @@ async function checkRateLimit(
     return { ok: false, status: 503, code: 'rate_limiter_unavailable' };
   }
   try {
-    const { success } = await env.RATE_LIMITER.limit({ key: clientIpKeyFor(request) });
+    const { success } = await env.RATE_LIMITER.limit({
+      key: method === 'GET' ? 'merchant-receipt:' + clientIpKeyFor(request) : clientIpKeyFor(request),
+    });
     if (!success) {
       logEvent({
         event: 'rate_limit_exceeded',
-        method: 'POST',
+        method,
         path: route,
         status: 429,
         errorCode: 'rate_limit_exceeded',
@@ -418,7 +425,7 @@ async function checkRateLimit(
   } catch {
     logEvent({
       event: 'rate_limiter_unavailable',
-      method: 'POST',
+      method,
       path: route,
       status: 503,
       errorCode: 'rate_limiter_unavailable',
@@ -852,6 +859,20 @@ export async function handleWorkerRequest(
           noStore
         );
       }
+      const authorization = request.headers.get('Authorization');
+      if (authorization !== null) {
+        if (request.headers.has('Origin')) {
+          return jsonResponse({ error: { code: 'SERVER_ONLY' } }, 403, {}, noStore);
+        }
+        if (env.DECISION_RECEIPTS !== 'true' || !env.SANDBOX_MERCHANT_SECRETS) {
+          return jsonResponse({ error: { code: 'RECEIPT_UNAVAILABLE' } }, 503, {}, noStore);
+        }
+        const owner = authenticateSandboxMerchant(authorization, env.SANDBOX_MERCHANT_SECRETS);
+        if (!owner) {
+          return jsonResponse({ error: { code: 'MERCHANT_UNAUTHORIZED' } }, 401, {}, noStore);
+        }
+        store.merchantOwner = owner;
+      }
       const policyId = parsed.data.policyId;
       const returnUrl =
         typeof parsed.data.returnUrl === 'string' ? parsed.data.returnUrl : undefined;
@@ -886,7 +907,11 @@ export async function handleWorkerRequest(
         status: 201,
       });
       return jsonResponse(
-        { ...sessionResponseBody(result.session), handoff: result.handoff },
+        {
+          ...sessionResponseBody(result.session),
+          handoff: result.handoff,
+          ...(store.merchantOwner ? { merchantReceipt: true } : {}),
+        },
         201,
         corsHeaders,
         noStore
@@ -895,7 +920,7 @@ export async function handleWorkerRequest(
 
     const connect = makeConnect();
     const sessionMatch =
-      /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel))?$/.exec(path);
+      /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel|receipt))?$/.exec(path);
     if (!sessionMatch) {
       return jsonResponse(
         { error: { code: 'NOT_FOUND', message: 'Route not found.' } },
@@ -930,6 +955,29 @@ export async function handleWorkerRequest(
         corsHeaders,
         noStore
       );
+    }
+
+    if (request.method === 'GET' && subroute === 'receipt') {
+      if (request.headers.has('Origin')) {
+        return jsonResponse({ error: { code: 'SERVER_ONLY' } }, 403, {}, noStore);
+      }
+      if (env.DECISION_RECEIPTS !== 'true' || !env.SANDBOX_MERCHANT_SECRETS) {
+        return jsonResponse({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404, {}, noStore);
+      }
+      const rate = await checkRateLimit(request, env, '/askmi/connect/sessions/:id/receipt');
+      if (!rate.ok) {
+        return jsonResponse({ error: { code: rate.code } }, rate.status, {},
+          rate.status === 429 ? { ...noStore, 'Retry-After': '60' } : noStore);
+      }
+      const owner = authenticateSandboxMerchant(
+        request.headers.get('Authorization') ?? '',
+        env.SANDBOX_MERCHANT_SECRETS
+      );
+      if (!owner) {
+        return jsonResponse({ error: { code: 'MERCHANT_UNAUTHORIZED' } }, 401, {}, noStore);
+      }
+      const receipt = await store.retrieveMerchantReceipt(sessionId, owner);
+      return jsonResponse(receipt.data, receipt.status, {}, noStore);
     }
 
     // GET /askmi/connect/sessions/:sessionId
@@ -1034,14 +1082,22 @@ export async function handleWorkerRequest(
       // Prepare before the one-shot consume: signing/configuration failure must not
       // turn a valid presentation into a consumed session without a receipt.
       // A prepared candidate is released only after the actual verdict is confirmed.
+      // Keep this check even during a config rollback: existing bound sessions
+      // must not fall through to unsigned completion just because config changed.
+      const merchantBound = await store.hasMerchant(sessionId);
+      if (merchantBound === null) {
+        return jsonResponse({ error: { code: 'RECEIPT_UNAVAILABLE' } }, 503, corsHeaders, noStore);
+      }
+      const legacyDirectReceipt = env.DECISION_RECEIPTS === 'true' && !env.SANDBOX_MERCHANT_SECRETS;
       let receipt;
-      if (env.DECISION_RECEIPTS === 'true') {
+      if (legacyDirectReceipt || merchantBound) {
         receipt = await prepareDecisionReceipt(
           env.RECEIPT_PRIVATE_JWK,
           env.RECEIPT_KEY_ID,
           loadedKeys.keys.publicJwk
         );
-        if (!receipt) {
+        if (!receipt || (merchantBound &&
+          (env.DECISION_RECEIPTS !== 'true' || !env.SANDBOX_MERCHANT_SECRETS))) {
           logEvent({
             event: 'receipt_unavailable',
             method: 'POST',
@@ -1054,6 +1110,7 @@ export async function handleWorkerRequest(
         }
       }
 
+      if (merchantBound) store.merchantReceiptCandidate = receipt ?? undefined;
       const result = await connect.completeSession({
         sessionId,
         body: parsed.data,
@@ -1071,7 +1128,7 @@ export async function handleWorkerRequest(
           status: 200,
           outcome: String(body.outcome ?? 'CONFIRMED'),
         });
-        return jsonResponse(receipt ?? body, 200, corsHeaders, noStore);
+        return jsonResponse(merchantBound ? body : receipt ?? body, 200, corsHeaders, noStore);
       }
       const status = httpStatusFor(result.code);
       const isInvalidStatusRef = lastValidationFailureReason === 'invalid_status_reference';

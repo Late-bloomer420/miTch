@@ -1,7 +1,7 @@
 import { loadIssuerKeysFromSecret, type LoadedIssuerKeys } from './issuer';
 import { base64urlEncode, sha256Base64url, signEs256Jwt } from './webcrypto-sdjwt';
 
-interface DecisionReceipt {
+export interface DecisionReceipt {
   verified: true;
   receipt_hash: string;
   receipt_jws: string;

@@ -1,3 +1,4 @@
+import type { DecisionReceipt } from './decision-receipt';
 import type {
   AskMIConnectSession,
   AskMIConnectSessionStore,
@@ -55,6 +56,15 @@ export type CancelSessionResult =
       code: 'UNKNOWN_SESSION' | 'SESSION_EXPIRED' | 'SESSION_TERMINAL' | 'WRONG_NONCE';
       message: string;
     };
+
+type StoredSession = AskMIConnectSession & {
+  merchantReceipt?: { owner: string; receipt?: DecisionReceipt };
+};
+
+function publicSession(session: StoredSession): AskMIConnectSession {
+  const { merchantReceipt: _merchantReceipt, ...safe } = session;
+  return safe;
+}
 
 interface SessionStateRow {
   session_json: string;
@@ -167,15 +177,15 @@ export class SessionDurableObject {
   private readCurrentSync(
     nowMs: number,
     opts?: { persistExpired?: boolean }
-  ): { session: AskMIConnectSession; consumed: boolean; failureJson: string | null } | null {
+  ): { session: StoredSession; consumed: boolean; failureJson: string | null } | null {
     const row = this.readRowSync();
     if (!row) return null;
-    const session = JSON.parse(row.session_json) as AskMIConnectSession;
+    const session = JSON.parse(row.session_json) as StoredSession;
     if (
       (session.status === 'pending' || session.status === 'wallet_opened') &&
       Date.parse(session.expiresAt) <= nowMs
     ) {
-      const expired: AskMIConnectSession = { ...session, status: 'expired' };
+      const expired: StoredSession = { ...session, status: 'expired' };
       if (opts?.persistExpired) {
         this.ctx.storage.sql.exec(
           'UPDATE session_state SET session_json = ? WHERE id = 1',
@@ -206,7 +216,7 @@ export class SessionDurableObject {
     const nowMs = resolveNowMs(body.nowMs);
 
     if (request.method === 'POST' && url.pathname === '/create') {
-      const session = body.session as AskMIConnectSession | undefined;
+      const session = body.session as StoredSession | undefined;
       if (!session || typeof session.sessionId !== 'string') {
         return jsonReply({ ok: false, error: 'INVALID_SESSION' }, 400);
       }
@@ -230,7 +240,7 @@ export class SessionDurableObject {
     if (request.method === 'POST' && url.pathname === '/get') {
       // Strictly read-only: never creates the table and never writes on expired sessions.
       const current = this.readCurrentSync(nowMs, { persistExpired: false });
-      return jsonReply({ session: current ? current.session : null });
+      return jsonReply({ session: current ? publicSession(current.session) : null });
     }
 
     if (request.method === 'POST' && url.pathname === '/update') {
@@ -241,14 +251,45 @@ export class SessionDurableObject {
       // Synchronous read + terminal check + update
       const current = this.readCurrentSync(nowMs, { persistExpired: true });
       if (!current || isTerminal(current.session)) {
-        return jsonReply({ applied: false, session: current ? current.session : null });
+        return jsonReply({ applied: false, session: current ? publicSession(current.session) : null });
       }
-      const updated: AskMIConnectSession = { ...current.session, ...update };
+      const updated: StoredSession = { ...current.session, ...update };
+      if (updated.merchantReceipt && updated.status === 'verified') {
+        const receipt = body.receipt as DecisionReceipt | undefined;
+        if (!receipt || !current.consumed) {
+          return jsonReply({ applied: false, session: null }, 500);
+        }
+        updated.merchantReceipt = { owner: updated.merchantReceipt.owner, receipt };
+      }
       this.ctx.storage.sql.exec(
         'UPDATE session_state SET session_json = ? WHERE id = 1',
         JSON.stringify(updated)
       );
-      return jsonReply({ applied: true, session: updated });
+      return jsonReply({ applied: true, session: publicSession(updated) });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/merchant-bound') {
+      const current = this.readCurrentSync(nowMs, { persistExpired: false });
+      return jsonReply({ bound: Boolean(current?.session.merchantReceipt) });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/merchant-receipt') {
+      const current = this.readCurrentSync(nowMs, { persistExpired: false });
+      const merchant = current?.session.merchantReceipt;
+      if (!current || !merchant || merchant.owner !== body.owner) {
+        return jsonReply({ error: { code: 'RECEIPT_NOT_FOUND' } }, 404);
+      }
+      const expiresAt = Date.parse(current.session.expiresAt);
+      if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) {
+        return jsonReply({ error: { code: 'RECEIPT_EXPIRED' } }, 410);
+      }
+      if (current.session.status === 'verified' && merchant.receipt) {
+        return jsonReply(merchant.receipt);
+      }
+      if (isTerminal(current.session)) {
+        return jsonReply({ error: { code: 'RECEIPT_NOT_AVAILABLE' } }, 409);
+      }
+      return jsonReply({ status: 'pending' }, 202);
     }
 
     if (request.method === 'POST' && url.pathname === '/consume') {
@@ -266,7 +307,7 @@ export class SessionDurableObject {
         return jsonReply({ session: null });
       }
       this.ctx.storage.sql.exec('UPDATE session_state SET consumed = 1 WHERE id = 1');
-      return jsonReply({ session: current.session });
+      return jsonReply({ session: publicSession(current.session) });
     }
 
     if (request.method === 'POST' && url.pathname === '/record-failure') {
@@ -334,7 +375,7 @@ export class SessionDurableObject {
         JSON.stringify(cancelled),
         JSON.stringify(failure)
       );
-      return jsonReply({ ok: true, session: cancelled } satisfies CancelSessionResult);
+      return jsonReply({ ok: true, session: publicSession(cancelled) } satisfies CancelSessionResult);
     }
 
     return jsonReply({ error: 'NOT_FOUND' }, 404);
@@ -383,8 +424,14 @@ export class DurableObjectAskMIConnectSessionStore implements AskMIConnectSessio
     return { status: res.status, data };
   }
 
+  merchantOwner?: string;
+  merchantReceiptCandidate?: DecisionReceipt;
+
   async create(session: AskMIConnectSession): Promise<void> {
-    const { status } = await this.call<{ ok: boolean }>(session.sessionId, '/create', { session });
+    const stored: StoredSession = this.merchantOwner
+      ? { ...session, merchantReceipt: { owner: this.merchantOwner } }
+      : session;
+    const { status } = await this.call<{ ok: boolean }>(session.sessionId, '/create', { session: stored });
     if (status === 409) {
       throw new Error(`session id collision: ${session.sessionId}`);
     }
@@ -394,12 +441,25 @@ export class DurableObjectAskMIConnectSessionStore implements AskMIConnectSessio
   }
 
   async get(sessionId: string): Promise<AskMIConnectSession | null> {
-    const { data } = await this.call<{ session: AskMIConnectSession | null }>(
+    const { data } = await this.call<{ session: StoredSession | null }>(
       sessionId,
       '/get',
       {}
     );
     return data.session;
+  }
+
+  async hasMerchant(sessionId: string): Promise<boolean | null> {
+    try {
+      const { status, data } = await this.call<{ bound?: unknown }>(sessionId, '/merchant-bound', {});
+      return status === 200 && typeof data.bound === 'boolean' ? data.bound : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async retrieveMerchantReceipt(sessionId: string, owner: string) {
+    return this.call<unknown>(sessionId, '/merchant-receipt', { owner });
   }
 
   async update(
@@ -408,6 +468,9 @@ export class DurableObjectAskMIConnectSessionStore implements AskMIConnectSessio
   ): Promise<AskMIConnectSessionUpdateResult> {
     const { data } = await this.call<AskMIConnectSessionUpdateResult>(sessionId, '/update', {
       update,
+      ...(this.merchantReceiptCandidate && update.status === 'verified'
+        ? { receipt: this.merchantReceiptCandidate }
+        : {}),
     });
     return data;
   }
