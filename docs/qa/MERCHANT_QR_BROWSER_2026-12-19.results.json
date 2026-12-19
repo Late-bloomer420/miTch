@@ -1,0 +1,481 @@
+{
+  "date": "2026-12-19",
+  "browser": "Chromium 158.0.8127.0",
+  "sourceCommit": "9d8b8830989f26f805c18caf2a451de9124aa36b",
+  "liveWorkerTag": "3f5fbfad1f1c886ab49496536ab53f74b8e146af",
+  "sha256": {
+    "siteHtml": "7be134bd57c56187fa8812679789cb8fbc112c4f647e08bcc69ae7bc7c0cd84e",
+    "sandboxWalletAppJs": "e6e7ec4f0d8e169f2e8d18b4b207669e8aa7c94d86a8ad6cf4f65b75c88953e7",
+    "sandboxWorkerBundle": "313cb57cdf1e867189603c8ace368eaa1dd64f2f3861008fa61d6a702e31209c"
+  },
+  "physicalCameraTested": false,
+  "isolated": [
+    {
+      "kind": "public",
+      "profile": "adult",
+      "stage": "verify result",
+      "result": "CONFIRMED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 200,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "minor",
+      "stage": "verify result",
+      "result": "NOT_ELIGIBLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": false,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "revoked",
+      "stage": "verify result",
+      "result": "UNVERIFIABLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "decline",
+      "stage": "verify result",
+      "result": "CANCELLED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 0,
+      "presentations": [],
+      "declines": 1,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "merchant",
+      "profile": "adult",
+      "stage": "verify result",
+      "result": "CONFIRMED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 200,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": [],
+      "merchantInitial": "pending",
+      "merchantFinal": "ready",
+      "merchantSignatureVerified": true,
+      "otherMerchant": "not_found",
+      "publicVerdictReceiptAbsent": true
+    },
+    {
+      "kind": "merchant",
+      "profile": "minor",
+      "stage": "verify result",
+      "result": "NOT_ELIGIBLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": false,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": [],
+      "merchantInitial": "pending",
+      "merchantFinal": "terminal",
+      "merchantSignatureVerified": false,
+      "otherMerchant": "not_found",
+      "publicVerdictReceiptAbsent": true
+    },
+    {
+      "kind": "merchant",
+      "profile": "revoked",
+      "stage": "verify result",
+      "result": "UNVERIFIABLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": [],
+      "merchantInitial": "pending",
+      "merchantFinal": "terminal",
+      "merchantSignatureVerified": false,
+      "otherMerchant": "not_found",
+      "publicVerdictReceiptAbsent": true
+    },
+    {
+      "kind": "merchant",
+      "profile": "decline",
+      "stage": "verify result",
+      "result": "CANCELLED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": true,
+      "passkeyVirtual": true,
+      "issuance": 0,
+      "presentations": [],
+      "declines": 1,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": [],
+      "merchantInitial": "pending",
+      "merchantFinal": "terminal",
+      "merchantSignatureVerified": false,
+      "otherMerchant": "not_found",
+      "publicVerdictReceiptAbsent": true
+    }
+  ],
+  "live": [
+    {
+      "kind": "public",
+      "profile": "adult",
+      "stage": "verify result",
+      "result": "CONFIRMED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": false,
+      "qrMethod": "native QR raster without page chrome",
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 200,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "minor",
+      "stage": "verify result",
+      "result": "NOT_ELIGIBLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": false,
+      "qrMethod": "native QR raster without page chrome",
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": false,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "revoked",
+      "stage": "verify result",
+      "result": "UNVERIFIABLE",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": false,
+      "qrMethod": "native QR raster without page chrome",
+      "passkeyVirtual": true,
+      "issuance": 1,
+      "presentations": [
+        {
+          "actor": "wallet",
+          "path": "/askmi/connect/sessions/:id/presentation",
+          "method": "POST",
+          "status": 403,
+          "claims": [
+            [
+              "age_over_18",
+              "boolean"
+            ]
+          ],
+          "ageBool": true,
+          "plainClaimKeys": [],
+          "receiptKeys": []
+        }
+      ],
+      "declines": 0,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    },
+    {
+      "kind": "public",
+      "profile": "decline",
+      "stage": "verify result",
+      "result": "CANCELLED",
+      "qrTarget": "https://askmi-wallet.pages.dev",
+      "qrKeys": [
+        "nonce",
+        "request_uri",
+        "state"
+      ],
+      "defaultQrDecoded": false,
+      "qrMethod": "native QR raster without page chrome",
+      "passkeyVirtual": true,
+      "issuance": 0,
+      "presentations": [],
+      "declines": 1,
+      "blockedOrigins": [
+        "fonts.googleapis.com"
+      ],
+      "errors": []
+    }
+  ],
+  "separateLivePositive": {
+    "kind": "public",
+    "profile": "adult",
+    "stage": "verify result",
+    "result": "CONFIRMED",
+    "qrTarget": "https://askmi-wallet.pages.dev",
+    "qrKeys": [
+      "nonce",
+      "request_uri",
+      "state"
+    ],
+    "defaultQrDecoded": true,
+    "passkeyVirtual": true,
+    "issuance": 1,
+    "presentations": [
+      {
+        "actor": "wallet",
+        "path": "/askmi/connect/sessions/:id/presentation",
+        "method": "POST",
+        "status": 200,
+        "claims": [
+          [
+            "age_over_18",
+            "boolean"
+          ]
+        ],
+        "plainClaimKeys": [],
+        "receiptKeys": []
+      }
+    ],
+    "declines": 0,
+    "blockedOrigins": [
+      "fonts.googleapis.com"
+    ],
+    "errors": []
+  },
+  "earlierLiveObservation": [
+    {
+      "kind": "public",
+      "profile": "minor",
+      "stage": "decode visible QR",
+      "fault": "AssertionError",
+      "message": "no QR decode, even at intrinsic size"
+    }
+  ]
+}
