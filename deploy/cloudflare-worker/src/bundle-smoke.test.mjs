@@ -1133,7 +1133,12 @@ test('public Boolean session can be declined without requesting a credential', a
   assert.equal(body.result, undefined);
 });
 
-test('actual public page proof runner talks to the bundled Worker for each fictional scenario', async () => {
+test('actual public page proof runner talks to the bundled Worker for each fictional scenario', async (t) => {
+  // The page's fetch is bridged to workerDefault below. This spy covers only
+  // outbound global fetch in this bundle, not hosting or network infrastructure.
+  const workerFetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Baked-in demo status must not require outbound fetch');
+  });
   const page = readFileSync(path.resolve(__dirname, '../../../site/index.html'), 'utf8');
   function source(name) {
     const start = page.indexOf('    function ' + name + '(');
@@ -1146,12 +1151,13 @@ test('actual public page proof runner talks to the bundled Worker for each ficti
     'liveSignKbJwt', 'liveAgeOutcome', 'publicDemoTestReport', 'runLiveCryptoProof',
   ].map(source).join('\n');
   const { env } = await makeEnv();
-  for (const [mode, verdict] of [
-    ['adult', 'Bestätigt'], ['minor', 'Nicht erfüllt'],
-    ['revoked', 'Nicht prüfbar'], ['cancel', 'Abgebrochen'],
+  for (const [mode, verdict, finalStatus, outcome] of [
+    ['adult', 'Bestätigt', 200, 'CONFIRMED'], ['minor', 'Nicht erfüllt', 403, 'NOT_ELIGIBLE'],
+    ['revoked', 'Nicht prüfbar', 403, 'UNVERIFIABLE'], ['cancel', 'Abgebrochen', 200, 'CANCELLED'],
   ]) {
     const rendered = [];
-    const calledPaths = [];
+    const calls = [];
+    let finalBody;
     const run = runInNewContext(realFunctions + '\nrunLiveCryptoProof', {
       LIVE_API_BASE: BASE,
       crypto, atob, btoa, TextEncoder,
@@ -1161,14 +1167,34 @@ test('actual public page proof runner talks to the bundled Worker for each ficti
       launchConfetti() {},
       async fetch(url, init) {
         const headers = { ...init?.headers, Origin: ORIGIN };
-        calledPaths.push(new URL(url).pathname);
-        return workerDefault.fetch(new Request(url, { ...init, headers }), env);
+        const req = new Request(url, { ...init, headers });
+        const res = await workerDefault.fetch(req, env);
+        const pathname = new URL(req.url).pathname.replace(/\/askmi_sess_[^/]+(?=\/|$)/, '/:session');
+        calls.push([req.method, pathname, res.status]);
+        if (pathname.endsWith('/presentation') || pathname.endsWith('/cancel')) {
+          finalBody = await res.clone().json();
+        }
+        return res;
       },
     });
     await run(mode);
     assert(rendered.at(-1)?.includes(verdict), `${mode}: ${rendered.join(', ')}`);
-    if (mode === 'cancel') assert(!calledPaths.includes('/credential'));
+    assert.deepEqual(calls, [
+      ['POST', '/askmi/connect/sessions', 201],
+      ['GET', '/askmi/connect/sessions/:session/request', 200],
+      ...(mode === 'cancel'
+        ? [['POST', '/askmi/connect/sessions/:session/cancel', finalStatus]]
+        : [
+            ['POST', '/credential', 200],
+            ['POST', '/askmi/connect/sessions/:session/presentation', finalStatus],
+          ]),
+    ], mode);
+    assert.equal(finalBody?.outcome, outcome, mode);
+    if (outcome === 'CONFIRMED') {
+      assert.deepEqual(finalBody.provenance.claimsShared, ['age_over_18']);
+    }
   }
+  assert.equal(workerFetch.mock.callCount(), 0);
 });
 
 test('staged rollout preserves the old QR target only for the numeric profile', async () => {
