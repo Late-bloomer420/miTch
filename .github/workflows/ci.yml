@@ -141,7 +141,8 @@ jobs:
 
   site-browser-e2e:
     name: Public Site Browser E2E
-    runs-on: ubuntu-latest
+    # Pinned to ubuntu-24.04 because Playwright 1.58.2 does not support ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -155,6 +156,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium --with-deps
+        run: pnpm exec playwright install --with-deps chromium
       - name: Run public demo browser E2E tests
         run: pnpm test:site:browser

@@ -14,7 +14,7 @@
 |---|---|---|---|
 | **D1** | Add `site/tests/public-demo-browser.test.mjs` using already-installed `playwright` (`1.58.2`) and Node's built-in `node:test` runner (`pnpm test:site:browser`) | Closes the gap between existing `node:vm` unit tests (`site/tests/cost-assumptions.test.mjs`) and real browser execution (`window.crypto.subtle`, real DOM rendering, `qrcode.min.js`, CSP violation events, XSS execution). Zero new dependencies. | `site/tests/public-demo-browser.test.mjs`, `package.json` |
 | **D2** | Offline-deterministic mocked Cloudflare API + ephemeral runtime-generated ECDSA P-256 issuer key (zero hardcoded keys, zero external network calls) | Prevents CI flakiness and rate-limit load against the live Cloudflare Worker while still cryptographically verifying the real browser-signed `kb+jwt` (ES256 signature against `cnf.jwk`, `aud`, `nonce`, and `sd_hash`) on every run. | `site/tests/public-demo-browser.test.mjs` |
-| **D3** | Dedicated CI job `site-browser-e2e` in `.github/workflows/ci.yml` with SHA-pinned actions and `--frozen-lockfile` | Isolates Chromium binary install (`playwright install chromium --with-deps`) from the core `build-and-test` job and introduces zero merge conflicts with open site/pages PRs (e.g. #420). | `.github/workflows/ci.yml` |
+| **D3** | Dedicated CI job `site-browser-e2e` in `.github/workflows/ci.yml` pinned to `ubuntu-24.04` with SHA-pinned actions and `--frozen-lockfile` | Isolates Chromium binary install (`playwright install --with-deps chromium`) from `build-and-test`, introduces zero merge conflicts with open `site/` PRs (e.g. #420), and avoids Playwright `1.58.2` incompatibility with `ubuntu-latest` (`ubuntu-26.04-x64`). | `.github/workflows/ci.yml` |
 | **D4** | Zero modifications to `site/index.html` | Tests the current `master` public demo surface directly and remains conflict-free with pending `site/` changes. | — |
 
 ---
@@ -48,4 +48,4 @@ Each invariant was verified by temporarily mutating `site/index.html` and confir
 
 - Runs against a local HTTP server and mocked Worker endpoints (not live Cloudflare Edge networking or Cloudflare Pages headers).
 - Does not replace physical iOS/Android camera QR or Home Screen PWA tests, nor post-merge live smoke after GitHub Pages deployments.
-- GitHub Actions `Public Site Browser E2E` (`ubuntu-latest`) must pass on the PR to confirm Linux runner execution alongside this local Windows run.
+- GitHub Actions `Public Site Browser E2E` (`ubuntu-24.04`) must pass on the PR to confirm Linux runner execution alongside this local Windows run.
