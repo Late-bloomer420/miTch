@@ -86,6 +86,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 ## Navigation
 
 - **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
+- **Public demo real-browser Chromium E2E suite (Playwright, mocked edge):** [qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md](qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md); real WebCrypto ES256 SD-JWT/KB-JWT, fail-closed UI, QR sanitization, XSS checks, `ubuntu-24.04` CI trail, and 5/5 mutation verification (does not cover live edge network or physical device scans).
 
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
