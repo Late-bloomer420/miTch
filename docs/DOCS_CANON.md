@@ -86,6 +86,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 ## Navigation
 
 - **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
+- **Public demo live browser review & legacy `/miTch/wallet/` retirement (PR-D Part 2, S2):** [qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md); live pre-change review plus local static/Chromium/mutation verification for retiring `/miTch/wallet/` on `github.io` (post-merge live Pages check pending).
 
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
