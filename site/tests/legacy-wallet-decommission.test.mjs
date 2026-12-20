@@ -130,6 +130,8 @@ test('site/index.html links directly to dedicated wallet origin and declares CSP
   const csp = extractMetaCsp(siteHtml);
   assert.ok(!csp.raw.includes("'unsafe-eval'"), 'site CSP must never allow unsafe-eval');
   assert.deepEqual(csp.directives.get('default-src'), ["'self'"]);
+  assert.deepEqual(csp.directives.get('style-src'), ["'self'", "'unsafe-inline'"]);
+  assert.deepEqual(csp.directives.get('font-src'), ["'self'"]);
   assert.deepEqual(csp.directives.get('connect-src'), [
     "'self'",
     'https://askmi-live-api.askmi.workers.dev',
