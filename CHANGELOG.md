@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- fix(deps): override semver 7 to >=7.8.6 <8 for GHSA-rfgr-cjwv-66j6
 - feat(site,pages): retire legacy `/miTch/wallet/` PWA on GitHub Pages with static notice, redirect to `askmi-wallet.pages.dev`, scoped local cleanup, site CSP meta, and fail-closed QR handoff (PR-D Part 2, S2) — evidence: [`LEGACY_WALLET_DECOMMISSION_2026-12-19.md`](docs/qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md)
 - fix(deps): override vite 8 to >=8.3.7 for GHSA-p4f5-76q4-ffq7 ([#413](https://github.com/Late-bloomer420/miTch/pull/413))
 - feat(wallet,worker): move hosted Wallet PWA to dedicated Cloudflare Pages origin with `_headers` CSP/`frame-ancestors 'none'`, add `deploy-wallet.yml` with header smoke, and tighten Worker CORS defaults (PR-D, S2/S9)
