@@ -230,6 +230,10 @@ async function openMockedSitePage(browser, baseUrl, handlers = {}) {
   });
 
   await page.goto(`${baseUrl}/miTch/`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => {
+    const el = document.getElementById('live-edge-status');
+    return Boolean(el && !String(el.textContent || '').includes('Checking Cloudflare Edge'));
+  });
   return { context, page, pageErrors, consoleErrors };
 }
 
@@ -746,7 +750,17 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
 
         try {
           await page.locator('#live-btn-qr').click();
-          await page.locator('#live-qr-panel .live-edge-verdict').waitFor({ state: 'visible' });
+          // Wait until startLiveWalletQrSession finishes (past the initial loading verdict).
+          await page.waitForFunction(() => {
+            const panel = document.getElementById('live-qr-panel');
+            const btn = document.getElementById('live-btn-qr');
+            return Boolean(
+              panel &&
+              btn &&
+              !btn.disabled &&
+              !String(panel.textContent || '').includes('Creating real')
+            );
+          });
           assert.equal(await page.locator('#live-qr-panel img').count(), 0);
           assert.equal(await page.locator('#live-qr-panel a').count(), 0);
           const panelText = await page.locator('#live-qr-panel').textContent();
