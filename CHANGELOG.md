@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- test(site,ci): add headless Chromium Playwright E2E and fail-closed security suite (`site/tests/public-demo-browser.test.mjs`) with dedicated `site-browser-e2e` CI job — evidence: [`PUBLIC_SITE_BROWSER_E2E_2026-12-20.md`](docs/qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md)
 - fix(deps): override vite 8 to >=8.3.7 for GHSA-p4f5-76q4-ffq7 ([#413](https://github.com/Late-bloomer420/miTch/pull/413))
 - feat(wallet,worker): move hosted Wallet PWA to dedicated Cloudflare Pages origin with `_headers` CSP/`frame-ancestors 'none'`, add `deploy-wallet.yml` with header smoke, and tighten Worker CORS defaults (PR-D, S2/S9)
 - fix(worker): replace KV session store with per-session SQLite Durable Object (`SessionDurableObject`) for atomic one-shot `consume`/`cancel`, TTL expiry/alarm purge, and fail-closed `503` on missing binding (PR-E, S3)
