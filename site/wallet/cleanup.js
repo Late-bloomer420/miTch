@@ -1,8 +1,9 @@
-/* global document, indexedDB, localStorage, navigator, sessionStorage, setTimeout, clearTimeout */
+/* global document, indexedDB, localStorage, navigator, sessionStorage, setTimeout, clearTimeout, URL */
 (function () {
   'use strict';
 
-  // Known IndexedDB databases created by @askmi/wallet-pwa and its packages.
+  // Exact IndexedDB databases owned by @askmi/wallet-pwa and its packages.
+  // Never sweeps arbitrary databases on the shared late-bloomer420.github.io origin.
   var KNOWN_IDB_DATABASES = [
     'mitch_wallet_v1',
     'mitch_holder_keys_v1',
@@ -13,35 +14,45 @@
     'askmi_demo_holder_keys_v1',
   ];
 
-  // Scoped matcher so cleanup on the shared late-bloomer420.github.io origin never
-  // wipes storage belonging to unrelated GitHub Pages repositories.
-  var ASKMI_PREFIX_RE = /^(?:__)?(?:askmi|mitch)[._-]/i;
-  var EXTRA_EXACT_STORAGE_KEYS = { guidedDemoCompleted: true };
+  // Exact localStorage keys owned by the retired Wallet PWA.
+  // Intentionally excludes landing-page keys (`askmi_passkey`, `askmi_theme`) and
+  // any keys belonging to unrelated repositories on late-bloomer420.github.io.
+  var WALLET_LOCAL_STORAGE_KEYS = [
+    'askmi_user_policy',
+    'askmi_passkey_registration',
+    'askmi_identity_key_registration',
+    '__askmi_policy_manifest_v1',
+    'askmi.visibilityPanelDismissed',
+    'askmi.passkeyReRegisterPromptDismissed',
+  ];
 
-  function isAskmiStorageName(name) {
-    return (
-      typeof name === 'string' &&
-      (ASKMI_PREFIX_RE.test(name) ||
-        Object.prototype.hasOwnProperty.call(EXTRA_EXACT_STORAGE_KEYS, name))
-    );
+  // Exact sessionStorage keys owned by the retired Wallet PWA.
+  // Intentionally excludes unprefixed generic keys (e.g. `guidedDemoCompleted`,
+  // which is tab-scoped and could collide with another repository on this origin).
+  var WALLET_SESSION_STORAGE_KEYS = ['askmi_webauthn_session', 'mitch_consent_receipt_history'];
+
+  function readStorageSafely(getter) {
+    try {
+      var storage = getter();
+      return storage || null;
+    } catch (_err) {
+      return null;
+    }
   }
 
-  function removeScopedWebStorage(storage) {
+  function removeExactWebStorage(getter, allowedKeys) {
     var removed = [];
+    var storage = readStorageSafely(getter);
     if (!storage) {
       return { removed: removed, unavailable: true };
     }
     try {
-      var keys = [];
-      for (var i = 0; i < storage.length; i += 1) {
-        var key = storage.key(i);
-        if (key !== null && isAskmiStorageName(key)) {
-          keys.push(key);
+      for (var i = 0; i < allowedKeys.length; i += 1) {
+        var key = allowedKeys[i];
+        if (storage.getItem(key) !== null) {
+          storage.removeItem(key);
+          removed.push(key);
         }
-      }
-      for (var j = 0; j < keys.length; j += 1) {
-        storage.removeItem(keys[j]);
-        removed.push(keys[j]);
       }
       return { removed: removed, unavailable: false };
     } catch (_err) {
@@ -49,7 +60,7 @@
     }
   }
 
-  function deleteSingleDatabase(name) {
+  function deleteSingleDatabase(idb, name) {
     return new Promise(function (resolve) {
       var settled = false;
       function finish(status) {
@@ -64,7 +75,7 @@
       }, 3000);
 
       try {
-        var req = indexedDB.deleteDatabase(name);
+        var req = idb.deleteDatabase(name);
         req.onsuccess = function () {
           finish('deleted');
         };
@@ -80,50 +91,29 @@
     });
   }
 
-  async function collectTargetDatabases() {
-    var seen = Object.create(null);
-    var targets = [];
-    for (var i = 0; i < KNOWN_IDB_DATABASES.length; i += 1) {
-      var known = KNOWN_IDB_DATABASES[i];
-      if (!seen[known]) {
-        seen[known] = true;
-        targets.push(known);
-      }
+  function isLegacyWalletSwScope(scope) {
+    try {
+      var parsed = new URL(String(scope || ''));
+      var pathname = parsed.pathname || '';
+      return pathname === '/miTch/wallet' || pathname.indexOf('/miTch/wallet/') === 0;
+    } catch (_err) {
+      return false;
     }
-
-    if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
-      try {
-        var existing = await indexedDB.databases();
-        for (var j = 0; j < existing.length; j += 1) {
-          var dbName = existing[j] && existing[j].name;
-          if (dbName && ASKMI_PREFIX_RE.test(dbName) && !seen[dbName]) {
-            seen[dbName] = true;
-            targets.push(dbName);
-          }
-        }
-      } catch (_err) {
-        // Browsers may restrict indexedDB.databases(); fall back to KNOWN_IDB_DATABASES.
-      }
-    }
-
-    return targets;
   }
 
   async function unregisterLegacyWalletServiceWorkers() {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.serviceWorker ||
-      typeof navigator.serviceWorker.getRegistrations !== 'function'
-    ) {
+    var sw = readStorageSafely(function () {
+      return typeof navigator !== 'undefined' ? navigator.serviceWorker : null;
+    });
+    if (!sw || typeof sw.getRegistrations !== 'function') {
       return { unregistered: 0, supported: false };
     }
 
     try {
-      var regs = await navigator.serviceWorker.getRegistrations();
+      var regs = await sw.getRegistrations();
       var unregistered = 0;
       for (var i = 0; i < regs.length; i += 1) {
-        var scope = String(regs[i].scope || '');
-        if (scope.indexOf('/miTch/wallet') !== -1 || scope.indexOf('/wallet/') !== -1) {
+        if (isLegacyWalletSwScope(regs[i] && regs[i].scope)) {
           var ok = await regs[i].unregister();
           if (ok) unregistered += 1;
         }
@@ -161,12 +151,14 @@
 
     btn.disabled = true;
     try {
+      var idb = readStorageSafely(function () {
+        return typeof indexedDB !== 'undefined' ? indexedDB : null;
+      });
       var dbResults = [];
-      var idbAvailable = typeof indexedDB !== 'undefined';
+      var idbAvailable = Boolean(idb && typeof idb.deleteDatabase === 'function');
       if (idbAvailable) {
-        var targets = await collectTargetDatabases();
-        for (var i = 0; i < targets.length; i += 1) {
-          dbResults.push(await deleteSingleDatabase(targets[i]));
+        for (var i = 0; i < KNOWN_IDB_DATABASES.length; i += 1) {
+          dbResults.push(await deleteSingleDatabase(idb, KNOWN_IDB_DATABASES[i]));
         }
       }
 
@@ -179,12 +171,12 @@
         else errorNames.push(dbResults[k].name);
       }
 
-      var localRes = removeScopedWebStorage(
-        typeof localStorage !== 'undefined' ? localStorage : null
-      );
-      var sessionRes = removeScopedWebStorage(
-        typeof sessionStorage !== 'undefined' ? sessionStorage : null
-      );
+      var localRes = removeExactWebStorage(function () {
+        return typeof localStorage !== 'undefined' ? localStorage : null;
+      }, WALLET_LOCAL_STORAGE_KEYS);
+      var sessionRes = removeExactWebStorage(function () {
+        return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+      }, WALLET_SESSION_STORAGE_KEYS);
       var swRes = await unregisterLegacyWalletServiceWorkers();
 
       var hasWarning =
@@ -201,7 +193,7 @@
         items.push(
           'IndexedDB: ' +
             deletedCount +
-            ' AskMI/miTch database target(s) cleared' +
+            ' wallet database target(s) cleared' +
             (blockedNames.length > 0
               ? '; blocked (close other tabs on this origin and retry): ' + blockedNames.join(', ')
               : '') +
@@ -212,16 +204,16 @@
       items.push(
         localRes.unavailable
           ? 'localStorage: unavailable in this browser context.'
-          : 'localStorage: removed ' + localRes.removed.length + ' AskMI/miTch key(s).'
+          : 'localStorage: removed ' + localRes.removed.length + ' legacy wallet key(s).'
       );
       items.push(
         sessionRes.unavailable
           ? 'sessionStorage: unavailable in this browser context.'
-          : 'sessionStorage: removed ' + sessionRes.removed.length + ' AskMI/miTch key(s).'
+          : 'sessionStorage: removed ' + sessionRes.removed.length + ' legacy wallet key(s).'
       );
       items.push(
         swRes.supported
-          ? 'Service Workers under wallet path: ' + swRes.unregistered + ' unregistered.'
+          ? 'Service Workers under /miTch/wallet/: ' + swRes.unregistered + ' unregistered.'
           : 'Service Workers: not supported or unavailable in this context.'
       );
 

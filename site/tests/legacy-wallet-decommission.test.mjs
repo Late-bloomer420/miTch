@@ -159,10 +159,15 @@ test('site/wallet/index.html ships strict CSP with zero inline scripts/styles an
   assert.ok(walletNoticeCss.includes('--bg:'), 'external stylesheet must be present');
 });
 
-test('site/wallet/cleanup.js is valid JS, avoids innerHTML/clear(), and deletes all known AskMI/miTch stores without touching unrelated origin data', async () => {
+test('site/wallet/cleanup.js is valid JS, avoids innerHTML/clear(), deletes only exact wallet stores, preserves landing-page/unrelated keys and /x/wallet/ SW scopes', async () => {
   new vm.Script(cleanupJs);
   assert.doesNotMatch(cleanupJs, /innerHTML|outerHTML|eval\(/);
   assert.doesNotMatch(cleanupJs, /(?:localStorage|sessionStorage)\.clear\s*\(/);
+  assert.doesNotMatch(
+    cleanupJs,
+    /['"]guidedDemoCompleted['"]/,
+    'cleanup must not delete unprefixed generic key guidedDemoCompleted on shared github.io origin'
+  );
 
   for (const requiredDb of [
     'mitch_wallet_v1',
@@ -180,33 +185,34 @@ test('site/wallet/cleanup.js is valid JS, avoids innerHTML/clear(), and deletes 
   const dom = makeMockDom();
   const local = makeMockStorage({
     askmi_user_policy: '{"v":1}',
+    askmi_passkey_registration: '{"id":"p1"}',
+    askmi_identity_key_registration: '{"id":"i1"}',
     'askmi.visibilityPanelDismissed': '1',
     'askmi.passkeyReRegisterPromptDismissed': '1',
     __askmi_policy_manifest_v1: '{}',
+    // Landing-page keys (site/index.html) MUST be preserved
+    askmi_passkey: '{"cred":"keep-landing-passkey"}',
+    askmi_theme: 'dark',
+    // Unrelated repo key MUST be preserved
     other_repo_theme: 'light',
   });
   const session = makeMockStorage({
     askmi_webauthn_session: 'tok',
     mitch_consent_receipt_history: '[]',
+    // Unprefixed generic key and unrelated repo key MUST be preserved
     guidedDemoCompleted: 'true',
     other_repo_session: 'keep-me',
   });
   const unregisteredScopes = [];
 
   const context = {
+    URL,
     document: dom.document,
     localStorage: local,
     sessionStorage: session,
     setTimeout,
     clearTimeout,
     indexedDB: {
-      async databases() {
-        return [
-          { name: 'mitch_wallet_v1' },
-          { name: 'askmi_extra_legacy_cache' },
-          { name: 'other_repo_notes' },
-        ];
-      },
       deleteDatabase(name) {
         deletedDbs.push(name);
         const req = {};
@@ -226,9 +232,31 @@ test('site/wallet/cleanup.js is valid JS, avoids innerHTML/clear(), and deletes 
               },
             },
             {
-              scope: 'https://late-bloomer420.github.io/other-repo/',
+              scope: 'https://late-bloomer420.github.io/miTch/wallet/nested/',
               async unregister() {
-                throw new Error('Must never unregister unrelated repository Service Workers');
+                unregisteredScopes.push(this.scope);
+                return true;
+              },
+            },
+            {
+              scope: 'https://late-bloomer420.github.io/other-repo/wallet/',
+              async unregister() {
+                unregisteredScopes.push(this.scope);
+                return true;
+              },
+            },
+            {
+              scope: 'https://late-bloomer420.github.io/x/wallet/',
+              async unregister() {
+                unregisteredScopes.push(this.scope);
+                return true;
+              },
+            },
+            {
+              scope: 'https://late-bloomer420.github.io/miTch/wallet-other/',
+              async unregister() {
+                unregisteredScopes.push(this.scope);
+                return true;
               },
             },
           ];
@@ -244,24 +272,105 @@ test('site/wallet/cleanup.js is valid JS, avoids innerHTML/clear(), and deletes 
 
   await new Promise((r) => setTimeout(r, 30));
 
-  assert.ok(deletedDbs.includes('mitch_wallet_v1'));
-  assert.ok(deletedDbs.includes('mitch_holder_keys_v1'));
-  assert.ok(deletedDbs.includes('askmi_passkey_db'));
-  assert.ok(deletedDbs.includes('askmi_extra_legacy_cache'));
+  assert.deepEqual(deletedDbs.sort(), [
+    'askmi-audit-log',
+    'askmi_demo_holder_keys_v1',
+    'askmi_demo_wallet_v1',
+    'askmi_passkey_db',
+    'mitch_audit_log',
+    'mitch_holder_keys_v1',
+    'mitch_wallet_v1',
+  ]);
   assert.ok(!deletedDbs.includes('other_repo_notes'), 'unrelated DB must be untouched');
 
-  assert.deepEqual(local._entries(), { other_repo_theme: 'light' });
-  assert.deepEqual(session._entries(), { other_repo_session: 'keep-me' });
-  assert.deepEqual(unregisteredScopes, ['https://late-bloomer420.github.io/miTch/wallet/']);
+  assert.deepEqual(local._entries(), {
+    askmi_passkey: '{"cred":"keep-landing-passkey"}',
+    askmi_theme: 'dark',
+    other_repo_theme: 'light',
+  });
+  assert.deepEqual(session._entries(), {
+    guidedDemoCompleted: 'true',
+    other_repo_session: 'keep-me',
+  });
+  assert.deepEqual(unregisteredScopes, [
+    'https://late-bloomer420.github.io/miTch/wallet/',
+    'https://late-bloomer420.github.io/miTch/wallet/nested/',
+  ]);
 
   assert.equal(dom.statusEl.hidden, false);
   assert.equal(dom.statusEl.className, 'status ok');
   assert.match(dom.statusEl.children[0].textContent, /cleared from this origin/i);
 });
 
+test('site/wallet/cleanup.js survives SecurityError from localStorage getter and still cleans sessionStorage, IndexedDB, and SW with warning', async () => {
+  const dom = makeMockDom();
+  const deletedDbs = [];
+  const unregisteredScopes = [];
+  const session = makeMockStorage({
+    askmi_webauthn_session: 'tok',
+    other_repo_session: 'keep-me',
+  });
+
+  const context = {
+    URL,
+    document: dom.document,
+    sessionStorage: session,
+    setTimeout,
+    clearTimeout,
+    indexedDB: {
+      deleteDatabase(name) {
+        deletedDbs.push(name);
+        const req = {};
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    },
+    navigator: {
+      serviceWorker: {
+        async getRegistrations() {
+          return [
+            {
+              scope: 'https://late-bloomer420.github.io/miTch/wallet/',
+              async unregister() {
+                unregisteredScopes.push(this.scope);
+                return true;
+              },
+            },
+          ];
+        },
+      },
+    },
+  };
+  vm.createContext(context);
+  // Define throwing getter inside the VM global so `typeof localStorage` / `localStorage`
+  // actually throws SecurityError (just like browsers under blocked storage access).
+  vm.runInContext(
+    "Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { const e = new Error('The operation is insecure.'); e.name = 'SecurityError'; throw e; } });",
+    context
+  );
+  vm.runInContext(cleanupJs, context);
+  dom.triggerReady();
+  dom.btn.dispatch('click');
+
+  await new Promise((r) => setTimeout(r, 30));
+
+  assert.equal(deletedDbs.length, 7, 'IndexedDB cleanup must still run when localStorage throws');
+  assert.deepEqual(
+    session._entries(),
+    { other_repo_session: 'keep-me' },
+    'sessionStorage cleanup must still run when localStorage throws'
+  );
+  assert.deepEqual(unregisteredScopes, ['https://late-bloomer420.github.io/miTch/wallet/']);
+  assert.equal(dom.statusEl.hidden, false);
+  assert.equal(dom.statusEl.className, 'status warn');
+  const listItems = dom.statusEl.children[1].children.map((li) => li.textContent).join(' ');
+  assert.match(listItems, /localStorage: unavailable/i);
+});
+
 test('site/wallet/cleanup.js reports blocked IndexedDB deletion as warning instead of failing silently', async () => {
   const dom = makeMockDom();
   const context = {
+    URL,
     document: dom.document,
     localStorage: makeMockStorage({}),
     sessionStorage: makeMockStorage({}),

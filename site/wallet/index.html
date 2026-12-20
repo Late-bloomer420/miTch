@@ -61,12 +61,13 @@
       <h2 id="cleanup-heading">Remove legacy wallet data from github.io</h2>
       <p>
         Because GitHub Pages shares the <code>late-bloomer420.github.io</code> origin across
-        repositories, this button deletes <strong>only</strong> AskMI/miTch IndexedDB
+        repositories, this button deletes <strong>only</strong> exact wallet-owned IndexedDB
         databases (<code>mitch_wallet_v1</code>, <code>mitch_holder_keys_v1</code>,
         <code>askmi_passkey_db</code>, <code>mitch_audit_log</code>,
-        <code>askmi-audit-log</code>, and demo variants) plus AskMI/miTch keys in
-        <code>localStorage</code> and <code>sessionStorage</code>. Data belonging to other
-        pages on this origin is left untouched.
+        <code>askmi-audit-log</code>, and demo variants) plus exact legacy wallet keys in
+        <code>localStorage</code> and <code>sessionStorage</code>. The AskMI demo landing
+        page's own settings (<code>askmi_theme</code>, <code>askmi_passkey</code>) and data
+        belonging to other pages on this origin are left untouched.
       </p>
       <div class="cleanup-controls">
         <button id="cleanup-btn" class="btn danger" type="button">
