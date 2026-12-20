@@ -45,12 +45,12 @@ All commands were executed in `feat/site-d-retire-legacy-wallet` on Windows (`No
 | Check | Exact Command | Result |
 |---|---|---|
 | Live release dependency gate (#406) | `node deploy/cloudflare-worker/scripts/check-pages-release.mjs` | **PASS** — `Live Worker and dedicated Wallet advertise the expected Boolean demo contract.` |
-| Site regressions, decommission tests & toolchain pins | `node --test site/tests/cost-assumptions.test.mjs site/tests/legacy-wallet-decommission.test.mjs scripts/check-toolchain-pins.test.mjs` | **PASS** — `21/21` passed (`0` failed) |
+| Site regressions, decommission tests & toolchain pins | `node --test site/tests/cost-assumptions.test.mjs site/tests/legacy-wallet-decommission.test.mjs scripts/check-toolchain-pins.test.mjs` | **PASS** — `22/22` passed (`0` failed) |
 | Active rebrand & archived-import guards | `node scripts/guard-active-rebrand.mjs` & `node scripts/guard-archived-imports.mjs` | **PASS** |
 | Capability catalog guard & unit tests | `node --test scripts/check-capability-catalog.test.mjs` & `pnpm guard:capabilities` | **PASS** — `6/6` tests, `24` catalog entries match |
 | ESLint & Prettier | `pnpm exec eslint site/wallet/cleanup.js site/tests/legacy-wallet-decommission.test.mjs` & `pnpm exec prettier --check site/wallet/cleanup.js site/wallet/style.css site/tests/legacy-wallet-decommission.test.mjs` | **PASS** — `0` errors, `0` warnings |
 | Workflow YAML parse | `js-yaml` load of `.github/workflows/pages.yml` and `.github/workflows/ci.yml` | **PASS** (`YAML OK`) |
-| Headless Chromium CSP + QR + Scoped Cleanup (`Playwright 1.58.2`) | Local static HTTP server serving `_site/` layout (`/miTch/`, `/miTch/vendor/qrcode.min.js`, `/miTch/wallet/*`) | **PASS** — `/miTch/`: `0` CSP violations, `0` console/page errors, static CTA = `https://askmi-wallet.pages.dev/`, QR `data:image/` + `askmi-wallet.pages.dev` handoff verified; `/miTch/wallet/`: `0` CSP violations, `0` console/page errors; real IndexedDB (`mitch_wallet_v1`, `mitch_holder_keys_v1`, `askmi_passkey_db`, `askmi-audit-log`) and AskMI `localStorage`/`sessionStorage` keys deleted while unrelated `other_repo_notes`, `other_repo_theme`, and `other_repo_tab` survived intact (screenshot: [`LEGACY_WALLET_DECOMMISSION_2026-12-19_cleanup.png`](LEGACY_WALLET_DECOMMISSION_2026-12-19_cleanup.png)) |
+| Headless Chromium CSP + QR + Scoped Cleanup (`Playwright 1.58.2`) | Local static HTTP server serving `_site/` layout (`/miTch/`, `/miTch/vendor/qrcode.min.js`, `/miTch/wallet/*`) | **PASS** — `/miTch/`: `0` CSP violations, `0` console/page errors, static CTA = `https://askmi-wallet.pages.dev/`, QR `data:image/` + `askmi-wallet.pages.dev` handoff verified; `/miTch/wallet/`: `0` CSP violations, `0` console/page errors; wallet IndexedDB (`mitch_wallet_v1`, `mitch_holder_keys_v1`, `askmi_passkey_db`) and wallet `localStorage`/`sessionStorage` keys deleted while landing-page (`askmi_passkey`, `askmi_theme`), unprefixed (`guidedDemoCompleted`), and unrelated (`other_repo_notes`, `other_repo_theme`, `other_repo_tab`) entries survived intact (screenshot: [`LEGACY_WALLET_DECOMMISSION_2026-12-19_cleanup.png`](LEGACY_WALLET_DECOMMISSION_2026-12-19_cleanup.png)) |
 
 ---
 
@@ -70,13 +70,6 @@ Each security/retirement guard added in this PR was individually disabled and ve
 | **M8** | Remove `try/catch` around storage getter in `readStorageSafely` (`site/wallet/cleanup.js`) | `node --test` | **KILLED** (`legacy-wallet-decommission.test.mjs`, `SecurityError` getter test) |
 | **M9** | Include landing-page key `askmi_passkey` in `WALLET_LOCAL_STORAGE_KEYS` | `node --test` | **KILLED** (`legacy-wallet-decommission.test.mjs`) |
 | **M10** | Broaden `isLegacyWalletSwScope` to match any `/wallet/` path | `node --test` | **KILLED** (`legacy-wallet-decommission.test.mjs`, `/x/wallet/` & `/other-repo/wallet/` test) |
-
-### Review Addendum (2026-12-20, PR #420)
-Four code-review findings on `site/wallet/cleanup.js` were fixed and verified (`22/22` tests, ESLint/Prettier clean, Headless Chromium verified `askmi_passkey`, `askmi_theme`, `guidedDemoCompleted`, and `other_repo_*` preserved with `0` CSP violations, `M8`–`M10` killed):
-1. Guarded `localStorage`, `sessionStorage`, `indexedDB`, and `navigator.serviceWorker` property getters inside `readStorageSafely` so `SecurityError` when browser storage is blocked never aborts remaining cleanup or the warning status.
-2. Replaced broad `askmi`/`mitch` prefix sweeping with exact wallet-owned key allowlists so landing-page keys (`askmi_passkey`, `askmi_theme` in `site/index.html`) are never deleted.
-3. Restricted Service Worker unregistration via `new URL(scope).pathname` to exact `/miTch/wallet` and `/miTch/wallet/*` descendants (verified against `/other-repo/wallet/`, `/x/wallet/`, and `/miTch/wallet-other/`).
-4. Dropped unprefixed `guidedDemoCompleted` from cleanup (tab-scoped `sessionStorage` key that could collide with other repositories on `late-bloomer420.github.io`).
 
 ---
 
