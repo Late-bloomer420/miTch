@@ -245,3 +245,21 @@ test('test report does not echo session data, unexpected fields or claim names',
   }).reportedClaims, 'age_over_18 only');
   assert.equal(report('browser-simulation', 'CANCELLED', 200, {}).reportedClaims, 'none reported');
 });
+
+test('public site loads no third-party CDN stylesheets, fonts, or scripts on page load', () => {
+  assert.doesNotMatch(
+    html,
+    /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i,
+    'site/index.html must not contact third-party font or asset CDNs'
+  );
+  assert.doesNotMatch(
+    html,
+    /<link[^>]+rel=["'](?:stylesheet|preconnect|dns-prefetch|preload)["'][^>]+href=["']https?:\/\//i,
+    'site/index.html must not preconnect or load external stylesheets'
+  );
+  assert.doesNotMatch(
+    html,
+    /<script[^>]+src=["']https?:\/\//i,
+    'site/index.html must not load external scripts'
+  );
+});
