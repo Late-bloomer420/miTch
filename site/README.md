@@ -22,6 +22,29 @@ consumers. The original file is intentionally left in place for now (no delete
 yet); once this separation is confirmed on `master`, the package can be removed
 in a dedicated, reviewed step.
 
+## What is deployed now (updated 2026-12-21)
+
+The page is **no longer a single self-contained file**. The Pages workflow
+publishes `index.html`, `vendor/qrcode.min.js` (vendored QR library, see
+[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)) and, under `/wallet/`, only
+a static retirement notice for the former wallet path (see below). Since #401
+the Wallet PWA itself is hosted on its own origin, `https://askmi-wallet.pages.dev/`.
+
+The page also calls a **hosted backend**: the Cloudflare Worker
+`askmi-live-api` in [`deploy/cloudflare-worker/`](../deploy/cloudflare-worker/)
+issues fictional demo credentials and verifies presentations. Decision and
+limits: [ADR-014](../docs/03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md);
+evidence: [`docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](../docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md).
+
+The Pages deploy now runs only after a successful CI run on `master`
+(`workflow_run` in [`pages.yml`](../.github/workflows/pages.yml)). The two limits
+recorded here on 2026-12-12 (shared wallet origin, deploy not gated on CI) are
+addressed by #401, #420 and that gate; the residual CSP limits of GitHub Pages
+are listed in the next section.
+
+The text above this section describes the original 2026-07-07 extraction and is
+kept as history.
+
 ## Legacy `/miTch/wallet/` retirement & CSP boundaries
 
 - **Origin isolation (S2):** The hosted Wallet PWA no longer deploys to `late-bloomer420.github.io/miTch/wallet/`. That path serves `site/wallet/index.html` (notice + link to `https://askmi-wallet.pages.dev/` + scoped one-click cleanup of AskMI/miTch IndexedDB databases and `localStorage`/`sessionStorage` keys, leaving unrelated repositories on the shared `late-bloomer420.github.io` origin untouched).
