@@ -19,6 +19,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Market hypotheses / live gate | [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md), #143 |
 | Competitive positioning vs. identity-verification incumbents (draft, claims not yet individually sourced) | [05-business/COMPETITIVE_POSITIONING.md](05-business/COMPETITIVE_POSITIONING.md); competitor statements are public self-descriptions pending verification per its TODO list |
 | Dated upstream version registry | [eudi/EUDI_SOURCE_BASELINE.md](eudi/EUDI_SOURCE_BASELINE.md); not implementation/interoperability evidence |
+| Wallet backup/recovery research: stateless biometric seed derivation (external paper review) | [research/BIOMETRIC_WALLET_SEED_RESEARCH_2026-12-15.md](research/BIOMETRIC_WALLET_SEED_RESEARCH_2026-12-15.md), linked from #142 and #286; research note, no implementation evidence |
 
 **Preserve goals when correcting status.** Missing implementation or evidence does not retire or weaken an agreed product goal. Present the goal, the scoped current evidence, and the remaining work/acceptance criteria separately. Fingerprinting prevention, control of every disclosure and complete user-inspectable transaction history remain goals until explicitly changed by a product decision. A threat model defines how progress is tested; it must not silently narrow the goal. Preserve dated evidence and link unresolved work.
 
@@ -84,6 +85,9 @@ Documentation and verification are part of completion, not optional follow-up. F
 
 ## Navigation
 
+- **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
+- **Public demo live browser review & legacy `/miTch/wallet/` retirement (PR-D Part 2, S2):** [qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md); live pre-change review plus local static/Chromium/mutation verification for retiring `/miTch/wallet/` on `github.io` (post-merge live Pages check pending).
+
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
 
@@ -100,6 +104,9 @@ Documentation and verification are part of completion, not optional follow-up. F
 - **September 2026 external-style EUDI desk assessment (research, not certification/legal advice):** `docs/compliance/EXTERNAL_DESK_AUDIT_EUDI_2026-09-11.md`
 - **September 2026 use-case and GTM research (proposal, not approved backlog):** `docs/05-business/USE_CASE_LANDSCAPE_AND_SEQUENCED_ROADMAP_2026-09-11.md` and `docs/05-business/USE_CASES_AND_GTM_BRAINSTORM_2026-09-11.md`
 - **Carrier (Rechtsform) and revenue model proposal with Sep/Oct 2026 survey sources (PROPOSED, not decided):** `docs/05-business/CARRIER_AND_REVENUE_MODEL_PROPOSAL_2026-11-03.md`
+- **First paying use case decision brief for #284 (PROPOSED, not decided; not buyer evidence):** `docs/05-business/FIRST_PAYING_USE_CASE_DECISION_BRIEF_2026-11-23.md`; age-verifier baseline vs EU AV solution, official verifier and IDV vendors (#326): `docs/qa/AGE_VERIFIER_BASELINE_COMPARISON_2026-11-23.md`
+- **First-mover options and EU legal variance (PROPOSED research note; trackers #330, #338):** `docs/05-business/FIRST_MOVER_OPTIONS_AND_EU_LEGAL_VARIANCE_2026-11-23.md`
+- **RP-side registration-scope pre-check, discovery for #338 (no code, no decision):** `docs/tasks/RP_SCOPE_PRECHECK_DISCOVERY_2026-11-23.md`; interview kit variant B / module D in `docs/05-business/ASKMI_G1_INTERVIEW_KIT.md`
 - **ADOPT-1 planning gate ("Sign in with AskMI" / `@askmi/connect`):** `docs/tasks/ADOPT_1_CONNECT_PLAN.md`
 - **ADOPT-1.0 product boundary decision:** `docs/tasks/ADOPT_1_PRODUCT_BOUNDARY_DECISION.md`
 - **ADOPT-1.1 minimal session contract:** `docs/tasks/ADOPT_1_MINIMAL_SESSION_CONTRACT.md`

@@ -1,29 +1,15 @@
 /* global console */
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(appRoot, '..', '..');
 
-// Locate installed esbuild inside the pnpm workspace store without adding extra dependencies.
-const pnpmDir = path.join(repoRoot, 'node_modules', '.pnpm');
-const esbuildDir = fs
-  .readdirSync(pnpmDir)
-  .filter((name) => name.startsWith('esbuild@'))
-  .sort()
-  .pop();
-
-if (!esbuildDir) {
-  throw new Error('esbuild not found in node_modules/.pnpm');
-}
-
-const require = createRequire(import.meta.url);
-const esbuild = require(path.join(pnpmDir, esbuildDir, 'node_modules', 'esbuild'));
-
 const outFile = path.join(appRoot, 'dist', 'worker.js');
+const testOutFile = path.join(appRoot, 'dist', 'test-exports.js');
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
 const slimOid4vpPlugin = {
@@ -42,8 +28,7 @@ const slimOid4vpPlugin = {
   },
 };
 
-await esbuild.build({
-  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+const sharedBuildOptions = {
   bundle: true,
   format: 'esm',
   platform: 'browser',
@@ -53,15 +38,33 @@ await esbuild.build({
   plugins: [slimOid4vpPlugin],
   alias: {
     '@askmi/connect': path.join(repoRoot, 'src', 'packages', 'connect', 'src', 'index.ts'),
-    '@askmi/shared-types': path.join(repoRoot, 'src', 'packages', 'shared-types', 'src', 'index.ts'),
+    '@askmi/shared-types': path.join(
+      repoRoot,
+      'src',
+      'packages',
+      'shared-types',
+      'src',
+      'index.ts'
+    ),
   },
-  outfile: outFile,
   minify: true,
   sourcemap: false,
   external: ['cloudflare:*', 'node:*'],
   define: {
     'process.env.NODE_ENV': '"production"',
   },
+};
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+  outfile: outFile,
+});
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'test-exports.ts')],
+  outfile: testOutFile,
 });
 
 const bytes = fs.statSync(outFile).size;
