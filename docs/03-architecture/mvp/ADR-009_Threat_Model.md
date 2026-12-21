@@ -256,6 +256,17 @@ Alle vier Manifest-Prinzipien haben mindestens eine belegte STRIDE-Zeile. **SECU
 
 Siehe Task S-10 im BACKLOG (Phase 3). Dieses ADR dokumentiert ausschließlich vorhandene Evidenz — kein neuer Code, keine neuen Tests.
 
+### Public demo: over-disclosure at the verifier boundary
+
+For the proposed `age-over-18-v1` public demo profile, a fixture selects a
+Boolean at issuance. The signed credential contains neither exact age nor
+birth date, and Connect checks the allowlist and Boolean type independently
+of the Wallet. Unknown or invalid evidence never yields a positive decision.
+The legacy profile is a separate compatibility path, not a fallback. Protocol
+metadata, the holder public key and hosted service metadata remain observable;
+this does not establish unlinkability. See [the Worker data-flow and rollout
+notes](../../../deploy/cloudflare-worker/README.md#public-boolean-only-age-profile).
+
 ## References
 
 - BSI TR-02102-1 (Kryptografische Verfahren)
