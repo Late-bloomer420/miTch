@@ -5,6 +5,8 @@ import {
   type WorkerEnv,
 } from './handler';
 
+export { SessionDurableObject } from './session-do';
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     try {

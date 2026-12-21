@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath, URL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import * as workerModule from '../dist/worker.js';
 import {
   ACTIVE_ISSUER_KID,
@@ -15,29 +18,61 @@ import {
 } from '../dist/test-exports.js';
 
 const workerDefault = workerModule.default;
+const SessionDurableObjectClass = workerModule.SessionDurableObject;
 const BASE = 'https://askmi-live-api.askmi.workers.dev';
 const ORIGIN = 'https://late-bloomer420.github.io';
-const ALLOWED_KV_PREFIXES = ['session:', 'consumed:', 'outcome:'];
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-class StrictSessionMemoryKV {
+class SqliteDurableObjectNamespace {
   constructor() {
-    this.map = new Map();
-    this.writtenKeys = [];
+    this.instances = new Map();
+    this.accessCount = 0;
   }
-  async get(k) {
-    return this.map.get(k) ?? null;
+  idFromName(name) {
+    return String(name);
   }
-  async put(k, v) {
-    assert.ok(
-      ALLOWED_KV_PREFIXES.some((prefix) => k.startsWith(prefix)),
-      `KV must only store session keys, got: ${k}`
-    );
-    this.writtenKeys.push(k);
-    this.map.set(k, v);
-  }
-  async delete(k) {
-    this.map.delete(k);
+  get(id) {
+    const key = String(id);
+    this.accessCount += 1;
+    let entry = this.instances.get(key);
+    if (!entry) {
+      let db = new DatabaseSync(':memory:');
+      const alarms = [];
+      const ctx = {
+        storage: {
+          sql: {
+            exec(query, ...bindings) {
+              const stmt = db.prepare(query);
+              if (/^\s*SELECT\b/i.test(query)) {
+                const rows = stmt.all(...bindings);
+                return { toArray: () => rows };
+              }
+              stmt.run(...bindings);
+              return { toArray: () => [] };
+            },
+          },
+          async setAlarm(when) {
+            alarms.push(when);
+          },
+          async deleteAll() {
+            db.close();
+            db = new DatabaseSync(':memory:');
+          },
+        },
+        async blockConcurrencyWhile(fn) {
+          return await fn();
+        },
+      };
+      const instance = new SessionDurableObjectClass(ctx, {});
+      entry = { instance, alarms };
+      this.instances.set(key, entry);
+    }
+    return {
+      fetch(input, init) {
+        const req = input instanceof Request ? input : new Request(input, init);
+        return entry.instance.fetch(req);
+      },
+    };
   }
 }
 
@@ -73,11 +108,12 @@ async function generateThrowawayIssuerKeyPair() {
 
 async function makeEnv(overrides = {}) {
   const issuer = overrides.issuer ?? (await generateThrowawayIssuerKeyPair());
-  const kv = overrides.SESSIONS ?? new StrictSessionMemoryKV();
+  const sessionStore =
+    'SESSION_STORE' in overrides ? overrides.SESSION_STORE : new SqliteDurableObjectNamespace();
   const seenRateLimitKeys = [];
   return {
     env: {
-      SESSIONS: kv,
+      SESSION_STORE: sessionStore,
       ISSUER_PRIVATE_JWK:
         'ISSUER_PRIVATE_JWK' in overrides ? overrides.ISSUER_PRIVATE_JWK : issuer.secretJson,
       RATE_LIMITER:
@@ -85,13 +121,19 @@ async function makeEnv(overrides = {}) {
           ? overrides.RATE_LIMITER
           : makeAllowRateLimiter(seenRateLimitKeys),
       PUBLIC_BASE_URL: BASE,
-      WALLET_BASE_URL: 'https://late-bloomer420.github.io/miTch/',
+      WALLET_BASE_URL:
+        'WALLET_BASE_URL' in overrides
+          ? overrides.WALLET_BASE_URL
+          : 'https://askmi-wallet.pages.dev/',
+      ...(overrides.CORS_ALLOWED_ORIGINS
+        ? { CORS_ALLOWED_ORIGINS: overrides.CORS_ALLOWED_ORIGINS }
+        : {}),
       ...(overrides.CF_VERSION_METADATA
         ? { CF_VERSION_METADATA: overrides.CF_VERSION_METADATA }
         : {}),
     },
     issuer,
-    kv,
+    sessionStore,
     seenRateLimitKeys,
   };
 }
@@ -160,17 +202,17 @@ async function sha256B64(input) {
   return b64urlBytes(new Uint8Array(digest));
 }
 
-async function createSessionWithRequest(env) {
+async function createSessionWithRequest(env, policyId = 'age-liquor-store-v1') {
   const createRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-      body: JSON.stringify({ policyId: 'age-liquor-store-v1' }),
+      body: JSON.stringify({ policyId }),
     }),
     env
   );
   assert.equal(createRes.status, 201);
-  const { sessionId } = await createRes.json();
+  const { sessionId, handoff } = await createRes.json();
   const reqRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/request`, {
       headers: { Origin: ORIGIN },
@@ -178,7 +220,7 @@ async function createSessionWithRequest(env) {
     env
   );
   const { authRequest } = await reqRes.json();
-  return { sessionId, authRequest };
+  return { sessionId, authRequest, handoff };
 }
 
 async function submitVp(env, sessionId, authRequest, vpToken) {
@@ -201,34 +243,40 @@ async function submitVp(env, sessionId, authRequest, vpToken) {
   return { status: res.status, body: await res.json() };
 }
 
-async function runFullFlow(env, profile) {
+async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosure = true, legacyCredential = false } = {}) {
+  const policyId = booleanOnly ? 'age-over-18-v1' : 'age-liquor-store-v1';
+  const claimName = booleanOnly && !legacyCredential ? 'age_over_18' : 'age';
   const holder = await generateHolder();
   const issueRes = await workerDefault.fetch(
     new Request(`${BASE}/credential`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-      body: JSON.stringify({ proof: { jwk: holder.publicJwk }, profile }),
+      body: JSON.stringify({
+        proof: { jwk: holder.publicJwk },
+        profile,
+        ...(booleanOnly && !legacyCredential ? { policyId } : {}),
+      }),
     }),
     env
   );
   assert.equal(issueRes.status, 200);
   const { credential } = await issueRes.json();
 
-  const { sessionId, authRequest } = await createSessionWithRequest(env);
+  const { sessionId, authRequest, handoff } = await createSessionWithRequest(env, policyId);
 
   const parts = credential.split('~').filter(Boolean);
   const issuerJwt = parts[0];
-  const ageDisclosure = parts.slice(1).find((d) => decodeDisclosure(d)[1] === 'age');
+  const ageDisclosure = parts.slice(1).find((d) => decodeDisclosure(d)[1] === claimName);
   assert.ok(ageDisclosure, 'age disclosure must be present');
 
-  const sdJwtWithDisclosures = `${issuerJwt}~${ageDisclosure}~`;
+  const sdJwtWithDisclosures = includeDisclosure ? `${issuerJwt}~${ageDisclosure}~` : `${issuerJwt}~`;
   const kbJwt = await createBrowserKbJwt(
     { aud: authRequest.client_id, nonce: authRequest.nonce, sdJwtWithDisclosures },
     holder.privateKey
   );
   const vpToken = `${sdJwtWithDisclosures}${kbJwt}`;
   const { status, body } = await submitVp(env, sessionId, authRequest, vpToken);
-  return { submitRes: { status }, body, sessionId, authRequest, vpToken };
+  return { submitRes: { status }, body, sessionId, authRequest, vpToken, credential, handoff };
 }
 
 async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
@@ -297,13 +345,14 @@ async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
   };
 }
 
-test('deployed Worker bundle exports only default (no test-only named exports)', () => {
-  assert.deepEqual(Object.keys(workerModule), ['default']);
+test('deployed Worker bundle exports only default and SessionDurableObject (no test-only named exports)', () => {
+  assert.deepEqual(Object.keys(workerModule).sort(), ['SessionDurableObject', 'default']);
   assert.equal(typeof workerModule.default?.fetch, 'function');
+  assert.equal(typeof workerModule.SessionDurableObject, 'function');
 });
 
-test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing keys to KV', async () => {
-  const { env, kv } = await makeEnv();
+test('health, JWKS (no private d), DID doc, and CORS fail-closed without touching SessionDurableObject', async () => {
+  const { env, sessionStore } = await makeEnv();
 
   const healthRes = await handleWorkerRequest(new Request(`${BASE}/health`), env);
   assert.equal(healthRes.status, 200);
@@ -311,6 +360,7 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(health.status, 'ok');
   assert.equal(health.issuerDid, 'did:web:askmi-live-api.askmi.workers.dev');
   assert.equal(health.issuerKey, 'configured');
+  assert.equal(health.sessionStore, 'configured');
 
   const jwksRes = await handleWorkerRequest(new Request(`${BASE}/.well-known/jwks.json`), env);
   assert.equal(jwksRes.status, 200);
@@ -327,7 +377,7 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(didDoc.verificationMethod[0].id, `${didDoc.id}#${ACTIVE_ISSUER_KID}`);
   assert.equal(didDoc.verificationMethod[0].publicKeyJwk.d, undefined);
 
-  assert.equal(kv.writtenKeys.length, 0);
+  assert.equal(sessionStore.accessCount, 0);
 
   const badCors = await handleWorkerRequest(
     new Request(`${BASE}/health`, { headers: { Origin: 'https://evil.example' } }),
@@ -336,33 +386,87 @@ test('health, JWKS (no private d), DID doc, and CORS fail-closed without writing
   assert.equal(badCors.status, 403);
 });
 
-test('/health succeeds without KV access and without key import (configured vs missing)', async () => {
-  const throwingKv = {
-    async get() {
-      throw new Error('KV must not be read on /health');
+test('CORS production defaults allow dedicated wallet origin and github.io, reject localhost unless explicitly configured', async () => {
+  const { env } = await makeEnv();
+
+  // Dedicated wallet origin (https://askmi-wallet.pages.dev) and marketing origin allowed
+  for (const allowedOrigin of [
+    'https://askmi-wallet.pages.dev',
+    'https://late-bloomer420.github.io',
+  ]) {
+    const res = await workerDefault.fetch(
+      new Request(`${BASE}/health`, { headers: { Origin: allowedOrigin } }),
+      env
+    );
+    assert.equal(res.status, 200, `Expected 200 for allowed origin ${allowedOrigin}`);
+    assert.equal(res.headers.get('access-control-allow-origin'), allowedOrigin);
+  }
+
+  // Localhost origins rejected by default in production (S9)
+  for (const localOrigin of [
+    'http://localhost:5174',
+    'https://localhost:5174',
+    'http://localhost:4173',
+    'http://127.0.0.1:5174',
+  ]) {
+    const res = await workerDefault.fetch(
+      new Request(`${BASE}/health`, { headers: { Origin: localOrigin } }),
+      env
+    );
+    assert.equal(res.status, 403, `Expected 403 for localhost origin ${localOrigin}`);
+    assert.equal((await res.json()).error, 'CORS_ORIGIN_DENIED');
+  }
+
+  // Explicit CORS_ALLOWED_ORIGINS opt-in works for local development
+  const { env: devEnv } = await makeEnv({ CORS_ALLOWED_ORIGINS: 'http://localhost:5174' });
+  const devRes = await workerDefault.fetch(
+    new Request(`${BASE}/health`, { headers: { Origin: 'http://localhost:5174' } }),
+    devEnv
+  );
+  assert.equal(devRes.status, 200);
+  assert.equal(devRes.headers.get('access-control-allow-origin'), 'http://localhost:5174');
+
+  // Custom HTTPS WALLET_BASE_URL automatically enters CORS allowlist (single-line config)
+  const { env: customWalletEnv } = await makeEnv({
+    WALLET_BASE_URL: 'https://wallet.askmi.example/',
+  });
+  const customRes = await workerDefault.fetch(
+    new Request(`${BASE}/health`, { headers: { Origin: 'https://wallet.askmi.example' } }),
+    customWalletEnv
+  );
+  assert.equal(customRes.status, 200);
+  assert.equal(
+    customRes.headers.get('access-control-allow-origin'),
+    'https://wallet.askmi.example'
+  );
+});
+
+test('/health succeeds without Durable Object access and without key import (configured vs missing)', async () => {
+  const throwingSessionStore = {
+    idFromName() {
+      throw new Error('DO must not be addressed on /health');
     },
-    async put() {
-      throw new Error('KV must not be written on /health');
-    },
-    async delete() {
-      throw new Error('KV must not be deleted on /health');
+    get() {
+      throw new Error('DO must not be accessed on /health');
     },
   };
 
-  const { env: configuredEnv } = await makeEnv({ SESSIONS: throwingKv });
+  const { env: configuredEnv } = await makeEnv({ SESSION_STORE: throwingSessionStore });
   const r1 = await workerDefault.fetch(new Request(`${BASE}/health`), configuredEnv);
   assert.equal(r1.status, 200);
   const b1 = await r1.json();
   assert.equal(b1.issuerKey, 'configured');
+  assert.equal(b1.sessionStore, 'configured');
 
   const { env: missingEnv } = await makeEnv({
-    SESSIONS: throwingKv,
+    SESSION_STORE: undefined,
     ISSUER_PRIVATE_JWK: undefined,
   });
   const r2 = await workerDefault.fetch(new Request(`${BASE}/health`), missingEnv);
   assert.equal(r2.status, 200);
   const b2 = await r2.json();
   assert.equal(b2.issuerKey, 'missing');
+  assert.equal(b2.sessionStore, 'missing');
 });
 
 test('missing, malformed, wrong-curve, or public-only ISSUER_PRIVATE_JWK fails closed with 503 issuer_key_unavailable on all key routes', async () => {
@@ -435,14 +539,14 @@ test('missing, malformed, wrong-curve, or public-only ISSUER_PRIVATE_JWK fails c
   }
 });
 
-test('adult SD-JWT + browser WebCrypto KB-JWT -> CONFIRMED + replay blocked (409) + no issuer key in KV', async () => {
-  const { env, kv } = await makeEnv();
+test('adult SD-JWT + browser WebCrypto KB-JWT -> CONFIRMED + replay blocked (409) + per-session DO only', async () => {
+  const { env, sessionStore } = await makeEnv();
   const { submitRes, body, sessionId, authRequest, vpToken } = await runFullFlow(env, 'adult');
   assert.equal(submitRes.status, 200);
   assert.equal(body.outcome, 'CONFIRMED');
   assert.equal(body.result.eligible, true);
   assert.deepEqual(body.provenance.claimsShared, ['age']);
-  assert.ok(kv.writtenKeys.every((k) => !k.startsWith('issuer:')));
+  assert.deepEqual([...sessionStore.instances.keys()], [sessionId]);
 
   const replayRes = await workerDefault.fetch(
     new Request(`${BASE}/askmi/connect/sessions/${sessionId}/presentation`, {
@@ -624,16 +728,21 @@ test('positive-list logging redacts session IDs on cors_denied and raw error mes
 
     const brokenEnv = {
       ...env,
-      SESSIONS: {
-        async get() {
-          throw new Error('sensitive-session-999-token-in-message');
+      SESSION_STORE: {
+        idFromName(name) {
+          return name;
         },
-        async put() {},
-        async delete() {},
+        get() {
+          return {
+            async fetch() {
+              throw new Error('sensitive-session-999-token-in-message');
+            },
+          };
+        },
       },
     };
     const errRes = await workerDefault.fetch(
-      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_broken-999`),
+      new Request(`${BASE}/askmi/connect/sessions/askmi_sess_11111111-2222-4333-8444-555555555555`),
       brokenEnv
     );
     assert.equal(errRes.status, 500);
@@ -657,7 +766,7 @@ test('positive-list logging redacts session IDs on cors_denied and raw error mes
   assert.equal(parsedErr.errorClass, 'INTERNAL_ERROR');
   assert.equal(parsedErr.error, undefined);
   assert.ok(!capturedErrors[0].includes('sensitive-session-999-token-in-message'));
-  assert.ok(!capturedErrors[0].includes('broken-999'));
+  assert.ok(!capturedErrors[0].includes('11111111-2222-4333-8444-555555555555'));
 });
 
 test('/health exposes CF_VERSION_METADATA deployment fields when bound', async () => {
@@ -955,4 +1064,119 @@ test('generate-issuer-key.mjs writes a valid ECDSA P-256 private JWK to stdout t
   const loaded = await loadIssuerKeysFromSecret(stdout);
   assert.equal(loaded.ok, true);
   assert.equal(loaded.keys.publicJwk.d, undefined);
+});
+
+test('public Boolean profile: signed test credential and VP carry only age_over_18', async (t) => {
+  const logger = t.mock.method(console, 'log', () => {});
+  const { env } = await makeEnv();
+  for (const [fixture, value, outcome] of [
+    ['adult', true, 'CONFIRMED'],
+    ['minor', false, 'NOT_ELIGIBLE'],
+    ['revoked', true, 'UNVERIFIABLE'],
+  ]) {
+    const { submitRes, body, authRequest, credential, vpToken, handoff } = await runFullFlow(
+      env, fixture, { booleanOnly: true }
+    );
+    assert.equal(body.outcome, outcome);
+    assert.equal(submitRes.status, fixture === 'adult' ? 200 : 403);
+    assert.deepEqual(authRequest.presentation_definition.input_descriptors[0].constraints.fields, [
+      { path: ['$.age_over_18'], filter: { type: 'boolean' } },
+    ]);
+    const [jwt, disclosure, end] = credential.split('~');
+    assert.equal(end, '');
+    assert.equal(credential.split('~').length, 3);
+    const payload = decodeDisclosure(jwt.split('.')[1]);
+    for (const key of ['age', 'dateOfBirth', 'birthDate', 'birth_date', 'isOver18', 'age_over_18']) {
+      assert(!Object.hasOwn(payload, key), 'No clear application claim: ' + key);
+    }
+    assert.equal(payload._sd.length, 1);
+    assert.deepEqual(decodeDisclosure(disclosure).slice(1), ['age_over_18', value]);
+    assert.deepEqual(vpToken.split('~').slice(1, -1), [disclosure]);
+    assert.equal(new URL(handoff.url).origin, 'https://askmi-wallet.pages.dev');
+    if (fixture === 'adult') {
+      assert.deepEqual(body.provenance.claimsShared, ['age_over_18']);
+      assert.deepEqual(body.result, { eligible: true });
+    } else {
+      assert.equal(body.result, undefined);
+    }
+  }
+  const logs = logger.mock.calls.map(({ arguments: [line] }) => JSON.parse(line));
+  const issuanceLogs = logs.filter((log) => log.event === 'credential_issued');
+  assert.equal(issuanceLogs.length, 3);
+  assert(issuanceLogs.every((log) => !Object.hasOwn(log, 'outcome')));
+  assert(logs.every((log) => Object.keys(log).every((key) =>
+    ['ts', 'event', 'method', 'path', 'status', 'outcome', 'errorCode'].includes(key)
+  )));
+
+});
+
+test('public Boolean policy does not turn a missing claim or a legacy credential into an age verdict', async () => {
+  const { env } = await makeEnv();
+  for (const options of [{ includeDisclosure: false }, { legacyCredential: true }]) {
+    const { body } = await runFullFlow(env, 'adult', { booleanOnly: true, ...options });
+    assert.equal(body.outcome, 'UNVERIFIABLE');
+    assert.equal(body.result, undefined);
+  }
+});
+
+test('public Boolean session can be declined without requesting a credential', async () => {
+  const { env } = await makeEnv();
+  const { sessionId, authRequest } = await createSessionWithRequest(env, 'age-over-18-v1');
+  const response = await workerDefault.fetch(new Request(`${BASE}/askmi/connect/sessions/${sessionId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+    body: JSON.stringify({ state: sessionId, nonce: authRequest.nonce }),
+  }), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.outcome, 'CANCELLED');
+  assert.equal(body.result, undefined);
+});
+
+test('actual public page proof runner talks to the bundled Worker for each fictional scenario', async () => {
+  const page = readFileSync(path.resolve(__dirname, '../../../site/index.html'), 'utf8');
+  function source(name) {
+    const start = page.indexOf('    function ' + name + '(');
+    const index = start >= 0 ? start : page.indexOf('    async function ' + name + '(');
+    assert.ok(index >= 0, name + ' must be present in the real site');
+    return page.slice(index, page.indexOf('\n    }', index) + '\n    }'.length);
+  }
+  const realFunctions = [
+    'liveB64UrlBytes', 'liveB64UrlJson', 'liveDecodeDisclosure',
+    'liveSignKbJwt', 'liveAgeOutcome', 'publicDemoTestReport', 'runLiveCryptoProof',
+  ].map(source).join('\n');
+  const { env } = await makeEnv();
+  for (const [mode, verdict] of [
+    ['adult', 'Bestätigt'], ['minor', 'Nicht erfüllt'],
+    ['revoked', 'Nicht prüfbar'], ['cancel', 'Abgebrochen'],
+  ]) {
+    const rendered = [];
+    const calledPaths = [];
+    const run = runInNewContext(realFunctions + '\nrunLiveCryptoProof', {
+      LIVE_API_BASE: BASE,
+      crypto, atob, btoa, TextEncoder,
+      document: { getElementById: () => ({ style: {}, textContent: '' }) },
+      renderLiveSteps() {},
+      renderLiveVerdict(_el, data) { rendered.push(data.title); },
+      launchConfetti() {},
+      async fetch(url, init) {
+        const headers = { ...init?.headers, Origin: ORIGIN };
+        calledPaths.push(new URL(url).pathname);
+        return workerDefault.fetch(new Request(url, { ...init, headers }), env);
+      },
+    });
+    await run(mode);
+    assert(rendered.at(-1)?.includes(verdict), `${mode}: ${rendered.join(', ')}`);
+    if (mode === 'cancel') assert(!calledPaths.includes('/credential'));
+  }
+});
+
+test('staged rollout preserves the old QR target only for the numeric profile', async () => {
+  const { env } = await makeEnv();
+  const legacy = await createSessionWithRequest(env, 'age-liquor-store-v1');
+  const current = await createSessionWithRequest(env, 'age-over-18-v1');
+  const numeric = new URL(legacy.handoff.url);
+  const boolean = new URL(current.handoff.url);
+  assert.equal(numeric.origin + numeric.pathname, 'https://late-bloomer420.github.io/miTch/wallet');
+  assert.equal(boolean.origin + boolean.pathname, 'https://askmi-wallet.pages.dev/');
 });

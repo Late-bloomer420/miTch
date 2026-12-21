@@ -72,3 +72,42 @@ export function presentationAccepted(
     return body.status === 'verified' && body.result?.eligible === true;
   return body.ok === true;
 }
+
+export const PUBLIC_DEMO_ISSUER = 'https://askmi-live-api.askmi.workers.dev';
+export const PUBLIC_DEMO_AGE_POLICY_ID = 'age-over-18-v1';
+export const PUBLIC_DEMO_AGE_CLAIM = 'age_over_18';
+
+/** Require the exact public demo request shape; never accept the legacy numeric profile. */
+export function isPublicDemoAgeRequest(request: AuthorizationRequest): boolean {
+  const definition = request.presentation_definition;
+  const [descriptor] = definition?.input_descriptors ?? [];
+  const [field] = descriptor?.constraints?.fields ?? [];
+  return request.client_id === 'did:web:askmi-live-api.askmi.workers.dev:verifier' &&
+    definition?.id === 'askmi-connect-age-over-18-v1' &&
+    definition.input_descriptors.length === 1 &&
+    descriptor?.id === 'age-credential' &&
+    descriptor.constraints?.fields?.length === 1 &&
+    field?.path?.length === 1 &&
+    field.path[0] === '$.age_over_18';
+}
+
+/** Inspect the issuer response's shape before storing it. The verifier still checks authenticity. */
+export function isPublicDemoAgeCredential(credential: string): boolean {
+  const [issuerJwt, disclosure, end, ...rest] = credential.split('~');
+  if (!issuerJwt || !disclosure || end !== '' || rest.length !== 0) return false;
+  const [, payload] = issuerJwt.split('.');
+  const decode = (segment: string) => {
+    const n = segment.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(n.padEnd(Math.ceil(n.length / 4) * 4, '='))) as unknown;
+  };
+  try {
+    const fields = decode(payload) as Record<string, unknown> | null;
+    const claim = decode(disclosure);
+    const metadata = new Set(['iss', 'vct', 'iat', 'exp', 'nbf', 'cnf', 'status', '_sd', '_sd_alg']);
+    return fields !== null && Object.keys(fields).every((key) => metadata.has(key)) &&
+      Array.isArray(claim) && claim.length === 3 && claim[1] === PUBLIC_DEMO_AGE_CLAIM &&
+      typeof claim[2] === 'boolean';
+  } catch {
+    return false;
+  }
+}
