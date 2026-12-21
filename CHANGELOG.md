@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- feat(wallet-pwa): visibility panel asks before it shows on the start screens; short user-agent form, per-value sensitive flag and a loading note ([#400](https://github.com/Late-bloomer420/miTch/pull/403))
 - fix(site,ci): remove third-party Google Fonts CDN requests and unused CSP font origins from `site/index.html`, pin remaining GitHub Actions in `ci-security.yml` and `container-smoke.yml` to 40-char commit SHAs, and add regression guards — evidence: [`PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md`](docs/qa/PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md)
 - fix(deps): override semver 7 to >=7.8.6 <8 for GHSA-rfgr-cjwv-66j6
 - feat(site,pages): retire legacy `/miTch/wallet/` PWA on GitHub Pages with static notice, redirect to `askmi-wallet.pages.dev`, scoped local cleanup, site CSP meta, and fail-closed QR handoff (PR-D Part 2, S2) — evidence: [`LEGACY_WALLET_DECOMMISSION_2026-12-19.md`](docs/qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md)

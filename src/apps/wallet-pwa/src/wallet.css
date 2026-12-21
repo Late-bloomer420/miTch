@@ -3231,6 +3231,19 @@
     text-align: left;
 }
 
+.visibility-panel__ask {
+    flex-basis: 100%;
+    margin: 0 0 8px;
+}
+
+/* Both answers look the same on purpose: no nudge toward either. */
+.visibility-panel .visibility-panel__choice {
+    padding: 4px 12px;
+    border: 1px solid var(--wallet-border-strong);
+    border-radius: var(--wallet-radius-md);
+    font-weight: 600;
+}
+
 .visibility-panel__hide {
     padding: 0;
     text-decoration: underline;

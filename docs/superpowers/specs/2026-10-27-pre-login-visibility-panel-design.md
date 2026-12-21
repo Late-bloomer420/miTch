@@ -1,6 +1,6 @@
 # Pre-login "What websites can already see" panel: design note
 
-**Status:** Designed 2026-10-27; implemented in #346 (2026-12-11), pending review and merge. Where this note and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
+**Status:** Designed 2026-10-27; implemented in #346 (merged 2026-12-12); first-start choice added afterwards (see G1 and G5). Where this note and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
 **Decisions (2026-12-03):** D1 as recommended (Welcome, Locked, Settings). D2: `PrivacyAuditService` stays out of this track, to be handled in a separate issue.  
 **Tracking:** #220
 **Reference design (not a dependency):** [miTch-Transparency-Layer](https://github.com/Late-bloomer420/miTch-Transparency-Layer) v0.3, `popup.js` `renderReport()`.
@@ -21,11 +21,11 @@ that a privacy-literate reviewer finds nothing overclaimed.
 
 | #   | Guardrail                   | Invariant the implementation must satisfy                                                                                                                                                                                                  |
 | --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| G1  | On-device only              | Values are computed in the browser, held only in component state, and dropped on hide or unmount. They are never written to localStorage, IndexedDB, the audit log or any service. The only persisted value is a boolean "dismissed" flag. |
+| G1  | On-device only              | Values are computed in the browser, held only in component state, and dropped on hide or unmount. They are never written to localStorage, IndexedDB, the audit log or any service. The only persisted value is the person's answer to the first-start question (`askmi.visibilityPanelChoice`: `shown` or `hidden`); the older `dismissed` flag is still read. |
 | G2  | Never an input to decisions | No score, no aggregate, no hash or combined identifier, no "suspicious device". The collector module imports nothing from `services/` and nothing imports it except the panel component.                                                   |
 | G3  | No server lookups           | No `fetch`, XHR, `sendBeacon`, WebSocket, WebRTC or image beacon in the collector or panel. No IP or geolocation lookup. The IP is mentioned only as a plain-language fact under _Potential_.                                              |
 | G4  | Every item labelled         | Each item carries a layer (`observed` / `potential` / `unknown`) and a "what this reveals" sentence. This is enforced by the TypeScript type, not by convention.                                                                           |
-| G5  | Dismissible                 | Collapsed by default. "Hide" persists a dismissed flag, and it can be reopened later from Settings. It is never forced on every login.                                                                                                     |
+| G5  | Dismissible                 | On the start screens it first asks "Show it on the start screens?" with two equal buttons, and reads nothing before the answer. After yes it is collapsed by default; "Hide" and "No thanks" persist the choice, and it can be reopened later from Settings, which never asks. It is never forced on every login.                                                                                                     |
 
 `docs/DOCS_CANON.md` keeps _fingerprinting prevention_ as a product goal. G2 and the
 "deliberately not computed" list in §3 are how this panel stays an

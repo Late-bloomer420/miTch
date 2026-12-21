@@ -7,14 +7,29 @@ import {
   type VisibleSignal,
 } from '../utils/visible-signals';
 
+/** Legacy flag from before the first-start choice: '1' means the person hid the panel. */
 export const VISIBILITY_DISMISSED_KEY = 'askmi.visibilityPanelDismissed';
+/** The person's answer to the first-start question: 'shown' or 'hidden'. Absent = not asked yet. */
+export const VISIBILITY_CHOICE_KEY = 'askmi.visibilityPanelChoice';
+
+type Choice = 'unset' | 'shown' | 'hidden';
 
 // Storage can be blocked (private mode); the panel must still work.
-function isDismissed(): boolean {
+function readChoice(): Choice {
   try {
-    return localStorage.getItem(VISIBILITY_DISMISSED_KEY) === '1';
+    const choice = localStorage.getItem(VISIBILITY_CHOICE_KEY);
+    if (choice === 'shown' || choice === 'hidden') return choice;
+    return localStorage.getItem(VISIBILITY_DISMISSED_KEY) === '1' ? 'hidden' : 'unset';
   } catch {
-    return false;
+    return 'unset';
+  }
+}
+
+function saveChoice(choice: 'shown' | 'hidden'): void {
+  try {
+    localStorage.setItem(VISIBILITY_CHOICE_KEY, choice);
+  } catch {
+    // ignore: the question simply comes again next time
   }
 }
 
@@ -40,7 +55,7 @@ function SignalList({ title, signals }: { title: string; signals: readonly Visib
               <dd className="visibility-panel__value">
                 {s.full ? (
                   <>
-                    {s.value.replace(s.full, '').replace(/ · $/, '')}
+                    {s.short}
                     <details>
                       <summary>show full</summary>
                       {s.full}
@@ -64,10 +79,11 @@ function SignalList({ title, signals }: { title: string; signals: readonly Visib
 
 /**
  * Values live only in this component's state and are dropped on close or unmount.
- * `permanent` is the Settings entry: it ignores the dismissed flag and has no Hide.
+ * On the start screens it first asks whether to show itself at all, and reads nothing until
+ * the person opens it. `permanent` is the Settings entry: no question, no Hide.
  */
 export function VisibilityPanel({ permanent = false }: { permanent?: boolean }) {
-  const [dismissed, setDismissed] = useState(() => !permanent && isDismissed());
+  const [choice, setChoice] = useState<Choice>(() => (permanent ? 'shown' : readChoice()));
   const [open, setOpen] = useState(false);
   const [observed, setObserved] = useState<VisibleSignal[] | null>(null);
 
@@ -83,16 +99,29 @@ export function VisibilityPanel({ permanent = false }: { permanent?: boolean }) 
     };
   }, [open]);
 
-  if (dismissed) return null;
+  if (choice === 'hidden') return null;
 
-  const hide = () => {
-    try {
-      localStorage.setItem(VISIBILITY_DISMISSED_KEY, '1');
-    } catch {
-      // ignore: the panel simply shows again next time
-    }
-    setDismissed(true);
+  const answer = (next: 'shown' | 'hidden') => {
+    saveChoice(next);
+    setChoice(next);
   };
+
+  if (choice === 'unset') {
+    return (
+      <div className="visibility-panel" role="group" aria-label="Show what websites can see?">
+        <p className="visibility-panel__ask">
+          AskMI can show you what any website can already read about this browser. Nothing is read
+          until you open it, and it stays available in Settings. Show it on the start screens?
+        </p>
+        <button type="button" className="visibility-panel__choice" onClick={() => answer('shown')}>
+          Yes, show it
+        </button>
+        <button type="button" className="visibility-panel__choice" onClick={() => answer('hidden')}>
+          No thanks
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="visibility-panel">
@@ -105,9 +134,14 @@ export function VisibilityPanel({ permanent = false }: { permanent?: boolean }) 
         {open ? '▾' : '▸'} What websites can already see about this browser
       </button>
       {!permanent && (
-        <button type="button" className="visibility-panel__hide" onClick={hide}>
+        <button type="button" className="visibility-panel__hide" onClick={() => answer('hidden')}>
           Hide
         </button>
+      )}
+      {open && !observed && (
+        <p className="visibility-panel__body" role="status">
+          Reading what this browser reports…
+        </p>
       )}
       {open && observed && (
         <div className="visibility-panel__body">
