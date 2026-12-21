@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "miTch Wallet",
+  "short_name": "miTch",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#071313",
+  "theme_color": "#071313",
+  "icons": [
+    {
+      "src": "wallet-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
