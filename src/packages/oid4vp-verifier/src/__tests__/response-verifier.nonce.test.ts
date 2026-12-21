@@ -84,6 +84,7 @@ describe('nonce is mandatory (#347)', () => {
             expectedNonce: nonce,
             expectedState: 'st-nonce',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(result.valid).toBe(false);
         expect(result.assurance).toBe('none');
@@ -125,6 +126,7 @@ describe('nonce is mandatory (#347)', () => {
             expectedNonce: fresh(),
             expectedState: 'st-nonce',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(result.valid).toBe(true);
         expect(result.assurance).toBe('structural');
