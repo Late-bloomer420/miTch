@@ -12,6 +12,7 @@ This record closes priority ADRs for MVP execution. Re-open only with explicit c
 - **Rationale:** Faster ecosystem interoperability and simpler verifier surface for MVP timeline.
 - **Constraints:** No cross-RP stable identifiers in proof artifacts.
 - **Follow-up:** Re-evaluate BBS+/advanced ZK in post-MVP phase.
+- **Exceptions:** VeriCred QR pilot, time-boxed until 2027-03-31 at the latest: issuer-signed `sub`/`jti` reach verifiers. Conditions and exit criteria: [`docs/pilot/VERICRED_PILOT_ADR001_EXCEPTION_2026-12-21.md`](../pilot/VERICRED_PILOT_ADR001_EXCEPTION_2026-12-21.md).
 
 ## ADR-004 — Canonicalization + Binding
 - **Status:** Accepted

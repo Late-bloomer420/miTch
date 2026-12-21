@@ -76,6 +76,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 - **Pilot execution record:** `docs/pilot/PILOT_DRY_RUN_01.md`
 - **Pilot findings source:** `docs/pilot/PILOT_DRY_RUN_01_FINDINGS.md`
 - **Pilot findings tracking/backlog:** `docs/pilot/FINDINGS_BACKLOG.md`
+- **VeriCred QR pilot ADR-001 exception (stable `sub`/`jti`, time-boxed until 2027-03-31):** `docs/pilot/VERICRED_PILOT_ADR001_EXCEPTION_2026-12-21.md`
 - **Capability handshake + downgrade handling:** `docs/protocol/CAP_NEGOTIATION_V1.md`
 - **Metadata budget + anti-correlation controls:** `docs/ops/METADATA_BUDGET_V1.md`
 - **Failure-mode operations playbooks:** `docs/ops/RUNBOOKS_V1.md`
