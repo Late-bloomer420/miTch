@@ -18,7 +18,7 @@
   },
   "vars": {
     "PUBLIC_BASE_URL": "https://askmi-live-api.askmi.workers.dev",
-    "WALLET_BASE_URL": "https://late-bloomer420.github.io/miTch/wallet/",
+    "WALLET_BASE_URL": "https://askmi-wallet.pages.dev/",
   },
   "durable_objects": {
     "bindings": [

@@ -46,19 +46,18 @@ export interface WorkerEnv {
 }
 
 const DEFAULT_PUBLIC_BASE_URL = 'https://askmi-live-api.askmi.workers.dev';
-const DEFAULT_WALLET_BASE_URL = 'https://late-bloomer420.github.io/miTch/wallet/';
+const DEFAULT_WALLET_BASE_URL = 'https://askmi-wallet.pages.dev/';
+const LEGACY_WALLET_BASE_URL = 'https://late-bloomer420.github.io/miTch/wallet/';
+const PUBLIC_DEMO_POLICY = 'age-over-18-v1';
 const MAX_JSON_BODY_BYTES = 64 * 1024;
 
+// Production default CORS allowlist: marketing site + Worker self-origin.
+// The configured `WALLET_BASE_URL` origin is added automatically in `allowedOriginsSet`,
+// so changing the hosted wallet domain stays a single-line config update.
+// Localhost origins are excluded by default (finding S9); enable locally via CORS_ALLOWED_ORIGINS.
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://late-bloomer420.github.io',
   'https://askmi-live-api.askmi.workers.dev',
-  'http://localhost:4173',
-  'http://localhost:5174',
-  'http://localhost:5175',
-  'https://localhost:5174',
-  'http://127.0.0.1:4173',
-  'http://127.0.0.1:5174',
-  'http://127.0.0.1:5175',
 ];
 
 function trimTrailingSlashes(url: string): string {
@@ -75,6 +74,15 @@ function didWebFromBaseUrl(baseUrl: string): string {
 
 function allowedOriginsSet(env: WorkerEnv): Set<string> {
   const set = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const walletUrl = env.WALLET_BASE_URL || DEFAULT_WALLET_BASE_URL;
+  try {
+    const parsedWallet = new URL(walletUrl);
+    if (parsedWallet.protocol === 'https:') {
+      set.add(parsedWallet.origin);
+    }
+  } catch {
+    // Ignore malformed WALLET_BASE_URL; fail closed (origin not added).
+  }
   if (env.CORS_ALLOWED_ORIGINS) {
     for (const entry of env.CORS_ALLOWED_ORIGINS.split(',')) {
       const trimmed = entry.trim();
@@ -330,6 +338,7 @@ export function classifyUnhandledError(err: unknown): UnhandledErrorClass {
 const ALLOWED_CREDENTIAL_FIELDS: ReadonlySet<string> = new Set([
   'proof',
   'profile',
+  'policyId',
   'credential_definition',
 ]);
 const ALLOWED_PROFILES: ReadonlySet<DemoCredentialProfile> = new Set(['adult', 'minor', 'revoked']);
@@ -463,6 +472,7 @@ export async function handleWorkerRequest(
       verifierDid,
       issuerKey: hasIssuerSecretConfigured(env.ISSUER_PRIVATE_JWK) ? 'configured' : 'missing',
       sessionStore: hasSessionStoreBinding(env.SESSION_STORE) ? 'configured' : 'missing',
+      publicDemo: { policyId: PUBLIC_DEMO_POLICY, walletBaseUrl },
       deployment: {
         versionId: env.CF_VERSION_METADATA?.id ?? null,
         tag: env.CF_VERSION_METADATA?.tag || null,
@@ -656,6 +666,15 @@ export async function handleWorkerRequest(
       );
     }
     const profile = rawProfile as DemoCredentialProfile;
+    const issuancePolicy = parsed.data.policyId;
+    if (issuancePolicy !== undefined && issuancePolicy !== PUBLIC_DEMO_POLICY) {
+      return jsonResponse(
+        { error: 'invalid_policy', message: 'Unsupported demo issuance policy.' },
+        400,
+        corsHeaders,
+        noStore
+      );
+    }
 
     const proof = parsed.data.proof as Record<string, unknown> | undefined;
     if (
@@ -713,6 +732,7 @@ export async function handleWorkerRequest(
       issuerDid,
       holderJwk,
       profile,
+      ageOver18Only: issuancePolicy === PUBLIC_DEMO_POLICY,
     });
     if (!issued.ok) {
       const status = issued.code === 'issuer_key_unavailable' ? 503 : 400;
@@ -741,7 +761,6 @@ export async function handleWorkerRequest(
       method: 'POST',
       path: '/credential',
       status: 200,
-      outcome: profile,
     });
     return jsonResponse(issued.body, 200, corsHeaders, noStore);
   }
@@ -771,10 +790,10 @@ export async function handleWorkerRequest(
     const store = new DurableObjectAskMIConnectSessionStore(env.SESSION_STORE, options?.now);
     let lastValidationFailureReason: 'invalid_status_reference' | 'revoked' | undefined;
     let verifiedPublicKeyForRequest: CryptoKey | null = null;
-    const connect = createAskMIConnect({
+    const makeConnect = (handoffBaseUrl = walletBaseUrl) => createAskMIConnect({
       verifierDid,
       audienceBaseUrl: baseUrl,
-      walletBaseUrl,
+      walletBaseUrl: handoffBaseUrl,
       store,
       ...(options?.now ? { now: options.now } : {}),
       issuerKeyResolver: async (iss: string, kid?: string) => {
@@ -832,7 +851,12 @@ export async function handleWorkerRequest(
       const policyId = parsed.data.policyId;
       const returnUrl =
         typeof parsed.data.returnUrl === 'string' ? parsed.data.returnUrl : undefined;
-      const result = await connect.createSession({
+      // During staged rollout keep the old site's numeric QR on the original
+      // wallet. The Boolean profile is the only one routed to the new origin.
+      const sessionConnect = makeConnect(
+        policyId === PUBLIC_DEMO_POLICY ? walletBaseUrl : LEGACY_WALLET_BASE_URL
+      );
+      const result = await sessionConnect.createSession({
         policyId: policyId as never,
         ...(returnUrl !== undefined ? { returnUrl } : {}),
       });
@@ -865,6 +889,7 @@ export async function handleWorkerRequest(
       );
     }
 
+    const connect = makeConnect();
     const sessionMatch =
       /^\/askmi\/connect\/sessions\/([^/]+)(?:\/(request|opened|presentation|cancel))?$/.exec(path);
     if (!sessionMatch) {
