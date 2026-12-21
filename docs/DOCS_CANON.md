@@ -19,6 +19,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Market hypotheses / live gate | [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md), #143 |
 | Competitive positioning vs. identity-verification incumbents (draft, claims not yet individually sourced) | [05-business/COMPETITIVE_POSITIONING.md](05-business/COMPETITIVE_POSITIONING.md); competitor statements are public self-descriptions pending verification per its TODO list |
 | Dated upstream version registry | [eudi/EUDI_SOURCE_BASELINE.md](eudi/EUDI_SOURCE_BASELINE.md); not implementation/interoperability evidence |
+| Wallet backup/recovery research: stateless biometric seed derivation (external paper review) | [research/BIOMETRIC_WALLET_SEED_RESEARCH_2026-12-15.md](research/BIOMETRIC_WALLET_SEED_RESEARCH_2026-12-15.md), linked from #142 and #286; research note, no implementation evidence |
 
 **Preserve goals when correcting status.** Missing implementation or evidence does not retire or weaken an agreed product goal. Present the goal, the scoped current evidence, and the remaining work/acceptance criteria separately. Fingerprinting prevention, control of every disclosure and complete user-inspectable transaction history remain goals until explicitly changed by a product decision. A threat model defines how progress is tested; it must not silently narrow the goal. Preserve dated evidence and link unresolved work.
 
@@ -85,6 +86,7 @@ Documentation and verification are part of completion, not optional follow-up. F
 ## Navigation
 
 - **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
+- **Public demo live browser review & legacy `/miTch/wallet/` retirement (PR-D Part 2, S2):** [qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md); live pre-change review plus local static/Chromium/mutation verification for retiring `/miTch/wallet/` on `github.io` (post-merge live Pages check pending).
 
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
