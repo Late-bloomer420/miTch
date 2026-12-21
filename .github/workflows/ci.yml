@@ -50,8 +50,8 @@ jobs:
       - name: 🧪 Run tests
         run: pnpm test
 
-      - name: Public cost-assumption regressions
-        run: node --test site/tests/cost-assumptions.test.mjs
+      - name: Public site regressions & legacy wallet retirement checks
+        run: node --test site/tests/cost-assumptions.test.mjs site/tests/legacy-wallet-decommission.test.mjs
 
       - name: 🔍 Lint
         run: pnpm lint
