@@ -85,6 +85,17 @@ function writeStorage(entries: StoredConsentReceiptEntry[]): void {
   }
 }
 
+/** Drop the consent receipt history from session storage and memory (wallet reset, #357). */
+export function clearConsentReceiptHistory(): void {
+  memoryHistory = [];
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage unavailable: the in-memory copy is already cleared.
+  }
+}
+
 export function loadConsentReceiptHistory(): StoredConsentReceiptEntry[] {
   return readStorage();
 }

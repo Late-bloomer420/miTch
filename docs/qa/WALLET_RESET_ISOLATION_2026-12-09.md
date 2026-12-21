@@ -1,0 +1,124 @@
+# Wallet reset and cross-identity isolation — RC05-DEL-01 (#357)
+
+**Date:** 2026-12-09 · **Baseline:** `50a278a415d15d9542c772ebbac24d9fbda915e9` (master) · **Fix branch:** `test/357-wallet-reset-isolation`
+**Runtime:** Node v22.23.5, Vitest 4.1.12 (jsdom, `fake-indexeddb`), Playwright 1.58.2 with Chromium 158.0.8127.88 (headless), wallet-pwa via `vite --port 5174` (`ASKMI_DEV_HTTPS=0`), issuer-mock on port 3005.
+**Documentation tier (#355):** Material — privacy data lifecycle of the holder wallet.
+
+This record is evidence as of its date only. It is not a release, compliance or GDPR-erasure claim.
+
+## 1. Question
+
+After an explicit "Reset wallet", can the next identity enrolled in the same browser see or export data of the previous identity?
+
+## 2. Method
+
+- **Browser reproduction (before and after the fix).** A Playwright script drove the real wallet UI with a CDP WebAuthn virtual authenticator (CTAP2, internal, resident key, user verification). Identity A enrolled, then three canaries were planted:
+  1. a synthetic consent receipt `CANARY-IDENTITY-A` in `sessionStorage`, in the same shape the app persists;
+  2. audit events from the local "Prove Age" (liquor-store) request;
+  3. five holder private keys from Tools → "Batch issue 5".
+
+  The script then took an inventory of all stores, read the user-facing audit and consent exports, ran Settings → Reset, re-enrolled identity B in the same tab, reloaded, and repeated the inventory and exports. All data is synthetic, and no production or user data was touched.
+- **Cancellation.** The same flow with the confirmation dialog dismissed.
+- **Unit tests.** `src/apps/wallet-pwa/src/__tests__/wallet-reset-isolation.test.ts` (four tests). Three of them failed at the baseline before the fix was written.
+- **Static inspection** of backup and cache paths (§4, rows marked *static*).
+
+Scripts and raw output were kept outside the repository in the session scratchpad. The relevant values are quoted below.
+
+## 3. Results
+
+| # | Case | Baseline `50a278a` | After fix | Verdict |
+|---|---|---|---|---|
+| 1 | Consent receipt canary after reset, same tab (`sessionStorage`, UI, consent export) | present in all three | absent; export disabled (empty history) | **FAIL → PASS** |
+| 2 | Consent receipt canary after reload | present | absent | **FAIL → PASS** |
+| 3 | Holder private keys (`mitch_holder_keys_v1`) after reset, re-enrollment and reload | 5 → 5 → 5 | 5 → 0 → 0 | **FAIL → PASS** |
+| 4 | Identity A's `POLICY_EVALUATED` / liquor-store verifier in identity B's signed audit export, same tab | present (9 entries, 8094 bytes) | absent (0 entries, 604 bytes) | **FAIL → PASS** |
+| 5 | Same audit export after reload | absent (in-memory only) | absent | PASS (both) |
+| 6 | Trace panel state ("1 item" / ALLOW) after reset | carried over | "Waiting" / "Idle" / "Nothing yet" | **FAIL → PASS** |
+| 7 | Encrypted wallet DB `mitch_wallet_v1` | 12 → 7 | 12 → 7 | PASS. The 7 records after reset match a fresh `ensureSeeded()` demo seed on bootstrap. The 5 batch credentials are gone. Identity is inferred from the counts, not compared record by record. |
+| 8 | Local passkey registration (`askmi_passkey_db`) | 1 → 0 → 1 (re-enrolled) | same | PASS |
+| 9 | OS authenticator credential | 1 → 1 | 1 → 1 | Expected: reset does not remove OS passkeys. The dialog text now says so (§5). |
+| 10 | Cancellation (dialog dismissed) | — | nothing cleared: receipt canary, 5 holder keys, 12 credentials and audit export all unchanged; no re-enrollment screen | **PASS** |
+| 11 | Partial failure: holder-key shredding throws | — | `resetWallet()` rejects with "Wallet reset incomplete" after still dropping the wallet DB and the audit log; the UI shows "Reset failed" and leaves receipts and UI state for a retry | **PASS** (unit test; the UI path is static reading only, not reproduced in the browser) |
+| 12 | `localStorage` | empty | empty | PASS |
+| 13 | Unit suite wallet-pwa | — | 26 files, 312 tests passed; `tsc --noEmit` clean; ESLint 0 errors (3 existing `no-explicit-any` warnings in `App.tsx`) | PASS |
+| 14 | Second open tab with its own `sessionStorage` | — | — | **NOT TESTED** |
+| 15 | Physical erasure on disk (IndexedDB/LevelDB compaction) | — | — | **NOT TESTED** (see residuals) |
+
+## 4. Data lifecycle inventory (wallet-pwa, holder side)
+
+| Store | Content | Owner identity bound? | On reset (after fix) | Evidence |
+|---|---|---|---|---|
+| IndexedDB `mitch_wallet_v1` | encrypted credentials, policy | yes | deleted (`SecureStorage.reset`), then demo seed recreated | browser |
+| IndexedDB `mitch_holder_keys_v1` / `holder_keys` | non-extractable holder private keys for single-use batch credentials | yes | **cleared** (`deleteAllKeys`, new) | browser + unit |
+| IndexedDB `askmi_passkey_db` | local passkey registration (credential ID, public key) | yes | cleared (`WebAuthnService.clearRegistration`), recreated on re-enrollment | browser |
+| `sessionStorage` `mitch_consent_receipt_history` + module memory | consent receipts (verifier, purpose, shared claims, outcome) | yes | **cleared** (`clearConsentReceiptHistory`, new) | browser + unit |
+| In-memory `AuditLog('user-wallet-001')` | signed audit chain of this session | yes | **replaced by a new instance**; old records are dropped, not edited | browser + unit |
+| React state (receipts, last receipt, request, OID4VP request, privacy consent, reputation reports, logs, evaluation) | session UI state | yes | **reset** in `handleResetWallet` | browser |
+| OS / platform authenticator | passkey private key | yes | **not removed** (out of the web app's reach) | browser (virtual authenticator) |
+| `localStorage` | — | — | empty in this flow | browser |
+| Backups / Cache Storage | — | — | no backup path and no `caches` / service-worker cache usage in `wallet-pwa/src` | *static* |
+
+## 5. Change summary
+
+- `utils/crypto-db.ts`: new `deleteAllKeys()` clears the `holder_keys` store. It clears rather than deletes the database so an open connection cannot block the reset.
+- `consent-manager/receipt-store.ts`: new `clearConsentReceiptHistory()`.
+- `services/WalletService.ts` `resetWallet()`: also shreds holder keys and replaces the audit log instance. Every step is attempted, and any failure surfaces as `AggregateError('Wallet reset incomplete')` instead of a silent partial reset.
+- `App.tsx` `handleResetWallet`: clears receipt history and the identity-bound React state listed in §4. The confirmation text now names holder keys, consent receipts and the activity log, and states that the OS passkey stays in the device's password manager.
+
+No public package API changes. No new dependencies.
+
+## 6. Provenance and licences
+
+The code changes are original to this branch. Tooling used for evidence only, not shipped: Playwright 1.58.2 (Apache-2.0) and the Chromium DevTools Protocol WebAuthn domain; `fake-indexeddb` (Apache-2.0, already a dev dependency).
+
+## 7. Residual risks and open decisions
+
+1. **Audit retention at reset — decided by the owner on 2026-12-09: offer an export first.** See §9. The wallet itself keeps nothing after the reset; the copy, if any, is a file the user saved.
+2. **Logical, not physical, erasure.** IndexedDB `clear()` and `deleteDatabase` remove records logically. The browser may keep bytes on disk until compaction. Holder keys are non-extractable `CryptoKey`s, which limits but does not remove this risk. No crypto-shredding claim is made.
+3. **Other tabs.** `sessionStorage` is per tab. A second open wallet tab keeps its own receipt copy until it is closed. Not tested.
+4. **OS passkey.** Remains until the user deletes it in the platform's password manager. The text now says so; the wallet does not claim removal.
+5. **Tier-2/external outputs** (verifier-side records, anchors) are outside this check and tracked under #172.
+
+## 8. Learning summary
+
+- A "reset" is only as complete as the inventory behind it. The vault was cleared correctly, but three side stores added later (holder keys for batch issuance, the receipt store, the in-memory audit log) were never connected to the reset path. Each new identity-bound store needs a reset hook and a regression test when it is introduced.
+- A reload hid one defect (the audit log) and not the others. Testing only "after reload" would have under-reported the problem. The same-tab path is the realistic one.
+- Deleting data and destroying keys are different guarantees. The browser gives us logical deletion; anything stronger needs a key hierarchy designed for crypto-shredding.
+
+## 9. Addendum (same day) — signed audit export offered before reset
+
+Owner decision 2026-12-09: before the old identity's audit trail is discarded, the user is offered a local copy.
+
+- After the reset is confirmed, and only if the audit log has entries, a second dialog asks: "Download your signed audit report before resetting?" OK saves the same signed report as the audit panel, as a file on the device; Cancel resets without a copy.
+- If the user asked for a copy and the export fails, the reset is **not** started (fail-closed: no deletion without the copy the user wanted).
+- `utils/download-json.ts` is now shared by the audit panel and the reset path, so both write the same format (no second copy of the download code).
+
+| # | Case | Result | Verdict |
+|---|---|---|---|
+| 16 | Export accepted before reset (browser, same script as §3) | `mitch-audit-report-before-reset-….json` saved, 8069 bytes, contains identity A's `POLICY_EVALUATED` and the liquor-store verifier, the same size as identity A's own export; afterwards cases 1–8 unchanged from §3 (receipts 0, holder keys 0, identity B's export 604 bytes without A's entries) | **PASS** |
+| 17 | Export declined (OK on reset, Cancel on export) | no file; reset completes, holder keys 0, receipts 0, identity B's audit view empty | **PASS** |
+| 18 | Export fails | reset not started | **NOT TESTED** in the browser; read from source |
+| 19 | wallet-pwa suite after this change | 27 files, 313 tests passed; `tsc --noEmit` clean | PASS |
+
+## 10. Addendum 2026-12-10 — export never starts the reset (owner review on #359)
+
+**Finding (owner review of `18cc582`).** `downloadJson()` only starts the browser download and returns. The §9 flow then logged "saved" and started the reset. A download that is blocked or cancelled afterwards would have lost the audit history without the copy the user asked for. §9 case 18 had not covered this.
+
+**Change.** The two `window.confirm` dialogs are replaced by `components/ResetWalletDialog.tsx`:
+- **Export signed audit report** starts the download and only reports "Download started. The wallet cannot confirm that the file was saved…". It never deletes anything.
+- After an export: **File checked – reset now**, **Export again**, **Reset without export**, **Cancel**.
+- Only **File checked – reset now** and the explicit **Reset without export** delete. Without audit history there is no export step, only **Reset wallet** and **Cancel**.
+- The dialog text states that the export is an optional copy of the history, not a backup, and cannot restore the wallet.
+
+**Browser acceptance (2026-12-10, same runtime as §1, synthetic data, Playwright `download.cancel()` for the blocked download):**
+
+| # | Case | Result | Verdict |
+|---|---|---|---|
+| 20 | Export, download cancelled | status "Download started…"; no reset: receipts present, 5 holder keys, 12 credentials, passkey 1, no enrollment screen; "Export again" offered | **PASS** |
+| 21 | Export again, saved | file read before any reset: 8069 bytes, contains identity A's `POLICY_EVALUATED`, the liquor-store verifier and the report signature; wallet still unchanged | **PASS** |
+| 22 | "File checked – reset now" | reset runs: receipts 0, holder keys 0, credentials 12 → 7 (fresh demo seed), enrollment screen; identity B's audit export 604 bytes without A's entries, consent export empty | **PASS** |
+| 23 | Cancel | dialog closed; receipts, 5 holder keys, 12 credentials and A's audit export (8069 bytes) unchanged | **PASS** |
+| 24 | "Reset without export" | reset runs without a download: receipts 0, holder keys 0, enrollment screen | **PASS** |
+| 25 | Unit / component | `ResetWalletDialog.test.tsx` (7 cases incl. failed export → nothing deleted, export still available), App test for export-without-reset, the three existing App reset tests moved to the dialog; wallet-pwa 29 files, 331 tests passed; `tsc --noEmit` clean | **PASS** |
+
+§9 case 18 ("export fails → reset not started") is now covered by the component test; in the browser, a cancelled download (case 20) is the realistic form of it.
