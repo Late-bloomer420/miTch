@@ -11,7 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
-- docs(pilot): record time-boxed ADR-001 exception for stable `sub`/`jti` in the VeriCred QR pilot (PR link follows)
+- docs(pilot): record time-boxed ADR-001 exception for stable `sub`/`jti` in the VeriCred QR pilot ([#425](https://github.com/Late-bloomer420/miTch/pull/425))
 - fix(deps): override vite 8 to >=8.3.7 for GHSA-p4f5-76q4-ffq7 ([#413](https://github.com/Late-bloomer420/miTch/pull/413))
 - feat(wallet,worker): move hosted Wallet PWA to dedicated Cloudflare Pages origin with `_headers` CSP/`frame-ancestors 'none'`, add `deploy-wallet.yml` with header smoke, and tighten Worker CORS defaults (PR-D, S2/S9)
 - fix(worker): replace KV session store with per-session SQLite Durable Object (`SessionDurableObject`) for atomic one-shot `consume`/`cancel`, TTL expiry/alarm purge, and fail-closed `503` on missing binding (PR-E, S3)
