@@ -1,5 +1,7 @@
 # STATE.md — Current Operating State
 
+**Scoped update 2026-12-12 — source `8610dd098e6354ac31e0e8ef757a74da761fb7b1`:** selective Worker tests passed 32/32 locally on Node 24, including SQLite Durable Object tests. An earlier session observed the live Worker health endpoint reporting a demo mock issuer; its deployment tag was `9a7e0af`, not the reviewed source revision. The follow-up environment could not reach either Cloudflare endpoint through its proxy. App builds and full runtime flow remain unverified in these sessions. [Evidence and limits](docs/qa/SESSION_QA_2026-12-12_8610dd0.md). No release or pilot gate moves.
+
 **Scoped update 2026-11-21 — full local run at `b00eb14`:** `pnpm build --force` 31/31 tasks;
 `pnpm test --force` 49/49 tasks with 2659 passed, 1 skipped, 0 failed; `pnpm lint` 0 errors,
 7 known warnings. issuer-mock (:3005), verifier-backend (:3004) and wallet-pwa (:5174, HTTPS)

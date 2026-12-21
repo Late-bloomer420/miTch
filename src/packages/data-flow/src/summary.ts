@@ -1,4 +1,5 @@
 import type { DataFlowTransaction } from './types';
+import { countIdentityEvidence } from './identity-evidence';
 
 /**
  * Plain-language summary of what AskMI did for the user in a transaction.
@@ -54,12 +55,32 @@ export function summarizeTransaction(txn: DataFlowTransaction): TransactionSumma
     points.push('Keine Rohdaten geteilt');
   }
 
-  if (txn.identityAccessCount > 0) {
-    if (txn.identityAccessCount === 1) {
-      points.push('1 Identifier-Zugriff sichtbar gemacht');
-    } else {
-      points.push(`${txn.identityAccessCount} Identifier-Zugriffe sichtbar gemacht`);
-    }
+  // #245: heuristic guesses and unmarked (pre-#245) entries are counted and worded
+  // separately from explicitly marked accesses.
+  const evidence = countIdentityEvidence(txn.identityAccesses);
+  const heuristicAccesses = evidence.heuristic;
+  const unverifiedAccesses = evidence.unverified;
+  const observedAccesses = txn.identityAccessCount - heuristicAccesses - unverifiedAccesses;
+  if (observedAccesses > 0) {
+    points.push(
+      observedAccesses === 1
+        ? '1 Identifier-Zugriff sichtbar gemacht'
+        : `${observedAccesses} Identifier-Zugriffe sichtbar gemacht`
+    );
+  }
+  if (heuristicAccesses > 0) {
+    points.push(
+      heuristicAccesses === 1
+        ? '1 Identifier-Zugriff vermutet (Heuristik)'
+        : `${heuristicAccesses} Identifier-Zugriffe vermutet (Heuristik)`
+    );
+  }
+  if (unverifiedAccesses > 0) {
+    points.push(
+      unverifiedAccesses === 1
+        ? '1 Identifier-Zugriff ohne Herkunftsangabe (nicht verifiziert)'
+        : `${unverifiedAccesses} Identifier-Zugriffe ohne Herkunftsangabe (nicht verifiziert)`
+    );
   }
 
   // Single-use credential (Proof-Randomization U-12) — factual, no multi-show claim.
