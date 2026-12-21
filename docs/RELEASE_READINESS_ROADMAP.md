@@ -4,10 +4,10 @@
 > (`4d4cc604337a88738ec51d9f1ce448d5330e0f56`) onto executable baseline `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 > This imports no #141 security code and closes no technical/market gate. #170–#173 and EV-05 must be dispositioned.
 > [Current findings](security/REPO_EVIDENCE_STATUS_2026-10-14.md) and [dated evidence](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md)
-> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 14 December section below; they are not a newly run interop matrix.
+> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 21 December section below; they are not a newly run interop matrix.
 
 **Status:** Active, evidence-gated integrated plan  
-**Baseline date:** 2026-12-14  
+**Baseline date:** 2026-12-21  
 **Technical/readiness tracker:** [GitHub issue #142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM sprint tracker:** [GitHub issue #143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Complete 26-sprint GTM plan:** [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md)  
@@ -15,6 +15,27 @@
 **Official-source lock:** [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)
 
 > AskMI is development/evaluation software. This roadmap does not claim EUDI certification, LoA High, production readiness, customers, revenue, or European Commission endorsement. Dates and commercial targets are planning hypotheses; a gate closes only with revision-bound technical evidence or anonymised, auditable market evidence.
+
+## Acceptance update — 2026-12-21
+
+See the [classified source delta](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-21) for official links, resolved release commits and authority limits. This section supersedes overlapping December 14 observations only; historical evidence remains scoped to its original revision.
+
+- **Wave 1 / API-07:** update issuance fixtures for EC interim unsigned-request-object PAR with WIA/proof; distinguish iOS unresolved DCQL failure, warning-only over-request handling, absent expiry and remaining-use limits.
+- **Wave 2:** re-pin verifier endpoint v0.12.3 and independent iOS Kit v1.5.0. Verify status-token signer trust for JWT/CWT and vct/issuer allowlists in the chosen enforcement mode. Apply WRPRC subject/intermediary/intended-use validation and annotate the December EC header errata; do not remove signature/trust validation.
+- **Wave 3 / API-V2-S3:** test invalid signed Request Objects without sending errors to unauthenticated RP endpoints in the covered flow (DC API excluded). Separate native credential registration/privacy, PWA installation and OS-camera invocation. Released UIs stay build 44/core 1.0.0; main eu-eaap fixes and proposed Android core 1.1.0 are not released UI evidence.
+- **Wave 4:** map applicable FCAF v0.1.0-beta.1 case IDs and ICS choices; distinguish its 339 beta cases from excluded draft/registration-dependent cases. A beta document is not a completed conformance run.
+
+### Current evidence and smallest next step
+
+At master `d1b5271e5f8bb4e593b9b7580d94e4794ddc2df0`, [December 19 QA](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md) records hosted Worker/Wallet pairing and adult/minor Chromium outcomes. Credit this observed deployment; do not keep describing pairing as wholly unobserved. The same record leaves post-deployment legacy-route verification and physical-phone QR/Home Screen behavior open. [December 20 QA](qa/PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md) adds scoped font/privacy and workflow-pin evidence, not release readiness.
+
+1. Complete the documented post-deployment legacy-route check and real-phone QR smoke with fictional credentials; record deployed IDs, OS/device and outcomes.
+2. Use existing **API-V2-S1** to choose the role and credential profile. Implement one **API-V2-S3 / API-07** official-wallet presentation slice against the pinned releases, with applicable beta cases and negative trust/registration/error outcomes. Existing Presentation Exchange and signed StatusList2021 code do not prove DCQL/LoTE parity.
+3. Reconcile and review **PR #322** against current master before adopting its source lock. Master still has the November 9 lock. No new duplicate backlog, target-date reset or gate closure is made here.
+
+**Gemini:** 62 days overdue (0 remaining) against October 20; project migration/retirement remains unconfirmed. Obtain a redacted Cloud consumer/usage inventory and either owner-confirmed zero-consumer retirement or pinned provider/model/CLI plus execution evidence. No Gemini workflow and an empty GEMINI.md do not establish project retirement. Developer API alias auto-routing is not a deliberate migration. Preserve the unverified January 28 pricing notice separately from Google's January 28 lifecycle and January 12 cache-pricing dates; [primary sources and limits](eudi/EUDI_SOURCE_BASELINE.md#gemini-project-watch--2026-12-21).
+
+AskMI remains middleware/reference tooling, not a certified EUDI Wallet Solution. No runtime/device tests were executed by this watch and no readiness gate is closed.
 
 ## Acceptance update — 2026-12-14
 
