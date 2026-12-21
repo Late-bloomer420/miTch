@@ -1,32 +1,15 @@
 /* global console */
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(appRoot, '..', '..');
 
-// Locate installed esbuild inside the pnpm workspace store without adding extra dependencies.
-// Fail-closed if zero or multiple esbuild versions exist; PR-B replaces this with a proper package dependency.
-const pnpmDir = path.join(repoRoot, 'node_modules', '.pnpm');
-const esbuildDirs = fs.readdirSync(pnpmDir).filter((name) => name.startsWith('esbuild@'));
-
-if (esbuildDirs.length === 0) {
-  throw new Error('esbuild not found in node_modules/.pnpm');
-}
-if (esbuildDirs.length > 1) {
-  throw new Error(
-    `Ambiguous esbuild versions in node_modules/.pnpm (${esbuildDirs.join(', ')}); refusing to guess`
-  );
-}
-const esbuildDir = esbuildDirs[0];
-
-const require = createRequire(import.meta.url);
-const esbuild = require(path.join(pnpmDir, esbuildDir, 'node_modules', 'esbuild'));
-
 const outFile = path.join(appRoot, 'dist', 'worker.js');
+const testOutFile = path.join(appRoot, 'dist', 'test-exports.js');
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
 const slimOid4vpPlugin = {
@@ -45,8 +28,7 @@ const slimOid4vpPlugin = {
   },
 };
 
-await esbuild.build({
-  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+const sharedBuildOptions = {
   bundle: true,
   format: 'esm',
   platform: 'browser',
@@ -65,13 +47,24 @@ await esbuild.build({
       'index.ts'
     ),
   },
-  outfile: outFile,
   minify: true,
   sourcemap: false,
   external: ['cloudflare:*', 'node:*'],
   define: {
     'process.env.NODE_ENV': '"production"',
   },
+};
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'worker.ts')],
+  outfile: outFile,
+});
+
+await esbuild.build({
+  ...sharedBuildOptions,
+  entryPoints: [path.join(appRoot, 'src', 'test-exports.ts')],
+  outfile: testOutFile,
 });
 
 const bytes = fs.statSync(outFile).size;
