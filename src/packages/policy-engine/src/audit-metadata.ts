@@ -23,6 +23,9 @@ export const FORBIDDEN_LOG_FIELDS = ['subjectDid', 'name', 'dateOfBirth', 'email
 const BUCKET_MS = 5 * 60 * 1000;
 
 export function createAuditRecord(input: AuditInput): AuditRecord {
+  if (typeof input.timestampMs !== 'number' || Number.isNaN(new Date(input.timestampMs).getTime())) {
+    throw new RangeError('Invalid audit record timestamp');
+  }
   const bucketStart = Math.floor(input.timestampMs / BUCKET_MS) * BUCKET_MS;
   return {
     timestampBucket: new Date(bucketStart).toISOString(),
