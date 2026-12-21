@@ -13,10 +13,11 @@ const securityHeaders = {
   'X-Frame-Options': 'DENY',
 };
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [
     react(),
-    ...(useBasicSsl && mode !== 'demo' ? [basicSsl()] : []),
+    ...(command === 'serve' && useBasicSsl && mode !== 'demo' ? [basicSsl()] : []),
     ...(mode === 'demo'
       ? [
           {

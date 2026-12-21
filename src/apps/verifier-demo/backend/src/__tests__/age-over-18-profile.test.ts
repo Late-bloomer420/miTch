@@ -10,6 +10,7 @@ import {
 } from '@askmi/shared-crypto';
 import { ASKMI_DEMO } from '@askmi/shared-types';
 import { app, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList, TEST_STATUS_LIST_URI } from './helpers/signed-status-list';
 import { AGE_OVER_18_EXPLORATION } from '../active-profile';
 
 // Profile C: non-official, issuer-signed flat age_over_18 boolean. Synthetic keys and a
@@ -44,6 +45,7 @@ describe('age_over_18 exploration profile (Profile C)', () => {
       })
     );
     trustListResolver.clearCache();
+    await stubSignedStatusList(issuer, ASKMI_DEMO.issuerUri);
   });
 
   beforeEach(async () => {
@@ -82,6 +84,7 @@ describe('age_over_18 exploration profile (Profile C)', () => {
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
         ...(opts.exp !== undefined ? { exp: opts.exp } : {}),
+        status: { status_list: { idx: 0, uri: TEST_STATUS_LIST_URI } },
         _sd: sdDigests,
         _sd_alg: 'sha-256',
       },

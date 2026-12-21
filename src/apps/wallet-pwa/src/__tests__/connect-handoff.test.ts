@@ -4,6 +4,8 @@ import {
   parseConnectHandoff,
   loadConnectRequest,
   presentationAccepted,
+  isPublicDemoAgeRequest,
+  isPublicDemoAgeCredential,
 } from '../utils/connect-handoff';
 
 const requestUri = 'https://rp.example/askmi/connect/sessions/askmi_sess_test/request';
@@ -78,5 +80,35 @@ describe('isWalletDeepLink', () => {
     expect(isWalletDeepLink('?scenario=liquor-store&endpoint=http%3A%2F%2Flocalhost%3A3004')).toBe(
       false
     );
+  });
+});
+
+describe('public Boolean-only Connect profile', () => {
+  it('accepts only the dedicated request shape and issuer-facing demo verifier', () => {
+    const req = {
+      ...auth,
+      client_id: 'did:web:askmi-live-api.askmi.workers.dev:verifier',
+      presentation_definition: {
+        id: 'askmi-connect-age-over-18-v1',
+        input_descriptors: [
+          { id: 'age-credential', constraints: { fields: [{ path: ['$.age_over_18'] }] } },
+        ],
+      },
+    } as Parameters<typeof isPublicDemoAgeRequest>[0];
+    expect(isPublicDemoAgeRequest(req)).toBe(true);
+    expect(isPublicDemoAgeRequest({ ...req, client_id: 'did:web:rp.example' })).toBe(false);
+    const legacy = structuredClone(req);
+    legacy.presentation_definition.input_descriptors[0].constraints!.fields![0].path = ['$.age'];
+    expect(isPublicDemoAgeRequest(legacy)).toBe(false);
+  });
+
+  it('does not store an old, ambiguous, or non-Boolean credential as a public age proof', () => {
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '');
+    const jwt = `header.${encode({ iss: 'demo', _sd: ['digest'] })}.signature`;
+    const claim = encode(['salt', 'age_over_18', false]);
+    expect(isPublicDemoAgeCredential(`${jwt}~${claim}~`)).toBe(true);
+    expect(isPublicDemoAgeCredential(`${jwt}~${encode(['salt', 'age', 24])}~`)).toBe(false);
+    expect(isPublicDemoAgeCredential(`${jwt}~${encode(['salt', 'age_over_18', 'false'])}~`)).toBe(false);
+    expect(isPublicDemoAgeCredential(`${jwt}~${claim}~${claim}~`)).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import './LandingPage.css';
 
 type LandingPageProps = {
   onLaunchDemo: () => void;
+  walletWindowLabel?: string;
 };
 
 const proofSteps = [
@@ -46,7 +47,7 @@ function ArrowIcon() {
   );
 }
 
-export function LandingPage({ onLaunchDemo }: LandingPageProps) {
+export function LandingPage({ onLaunchDemo, walletWindowLabel }: LandingPageProps) {
   return (
     <main className="landing-page">
       <header className="landing-header">
@@ -67,6 +68,7 @@ export function LandingPage({ onLaunchDemo }: LandingPageProps) {
       <section className="landing-hero" id="platform">
         <div className="hero-copy">
           <h1>Verify the fact. Forget the data.</h1>
+          {walletWindowLabel && <p>{walletWindowLabel}</p>}
           <p>
             AskMI is the privacy firewall for digital identity teams. Let wallets prove
             eligibility, role, age, or access rights while raw personal data stays off your

@@ -44,6 +44,12 @@ import {
 import { decodeMdoc as mdocDecodeMdoc, encode as mdocEncode } from '@askmi/mdoc';
 import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
+import {
+  isPublicDemoAgeCredential,
+  PUBLIC_DEMO_AGE_CLAIM,
+  PUBLIC_DEMO_AGE_POLICY_ID,
+  PUBLIC_DEMO_ISSUER,
+} from '../utils/connect-handoff';
 import { DEMO_POLICY } from '../data/DemoPolicy';
 import { ISOLATED_DEMO_POLICY } from '../data/IsolatedDemoPolicy';
 import {
@@ -137,6 +143,13 @@ function mapTrackingPointToIdentityMetadata(
     severity: mapRiskLevel(tracker.riskLevel),
     blocked: false as const,
     source: 'privacy_audit_service' as const,
+    // #245: a heuristic guess must stay distinguishable from an observed
+    // access in the tamper-evident log — persist the marker, not just the guess.
+    // #344: non-heuristic methods write an explicit `false`, so entries without any
+    // marker (recorded before #245) stay distinguishable and are shown as unverified.
+    ...(tracker.detection.method === 'HEURISTIC'
+      ? { heuristic: true as const, confidence: tracker.detection.confidence }
+      : { heuristic: false as const }),
   };
 
   switch (tracker.layer) {
@@ -600,7 +613,23 @@ export class WalletService {
       if (!stored) stored = legacyPolicy;
       localStoreShim.removeItem(LEGACY_POLICY_STORAGE_KEY);
     }
-    const policy = this.normalizePolicy(stored ?? DEFAULT_POLICY);
+    const normalized = this.normalizePolicy(stored ?? DEFAULT_POLICY);
+    // Migrate only the legacy built-in Cloudflare demo allowlist; do not
+    // loosen a custom rule or reset the visitor's other wallet preferences.
+    const policy = CONFIG.ISSUER_ENDPOINT === PUBLIC_DEMO_ISSUER
+      ? {
+          ...normalized,
+          rules: normalized.rules.map((rule) =>
+            rule.id === 'rule-age-proof-live-cf-01' &&
+            rule.verifierPattern === 'did:web:askmi-live-api.askmi.workers.dev:verifier' &&
+            rule.allowedClaims.length === 1 && rule.allowedClaims[0] === 'age'
+              ? { ...rule, allowedClaims: [PUBLIC_DEMO_AGE_CLAIM], deniedClaims: [
+                  ...new Set([...(rule.deniedClaims ?? []), 'age', 'dateOfBirth', 'birthDate', 'birth_date']),
+                ] }
+              : rule
+          ),
+        }
+      : normalized;
     this.policyManifest = policy;
     await this.persistPolicy(policy);
   }
@@ -887,7 +916,8 @@ export class WalletService {
   async evaluateRequest(
     request: VerifierRequest,
     context: EvaluationContext,
-    format?: StoredCredentialMetadata['format']
+    format?: StoredCredentialMetadata['format'],
+    selectedCredentialId?: string
   ): Promise<PolicyEvaluationResult> {
     if (!this.storage || !this.policyEngine) throw new Error('Wallet locked');
 
@@ -896,7 +926,10 @@ export class WalletService {
     // per-member holder binding cannot leak across verifiers (Proof-Randomization, U-12).
     const credentials = selectPoolMembersForPresentation(
       selectablePresentationCredentials(
-        (await this.storage.getAllMetadata()).filter((meta) => !format || meta.format === format)
+        (await this.storage.getAllMetadata()).filter((meta) =>
+          (!format || meta.format === format) &&
+          (selectedCredentialId === undefined || meta.id === selectedCredentialId)
+        )
       )
     );
 
@@ -1732,7 +1765,13 @@ export class WalletService {
    * Returns the storage id of the newly stored credential.
    */
   async fetchAndStoreSdJwtVc(
-    issuerEndpoint = 'http://localhost:3005/credential'
+    issuerEndpoint = `${CONFIG.ISSUER_ENDPOINT}/credential`,
+    opts: {
+      singleUse?: boolean;
+      dateOfBirth?: string;
+      profile?: 'adult' | 'minor' | 'revoked';
+      policyId?: 'age-over-18-v1';
+    } = {}
   ): Promise<string> {
     // Generate an extractable holder key pair so the private JWK can be serialised
     // and durably stored (unlike the non-extractable batch-binding keys).
@@ -1744,20 +1783,31 @@ export class WalletService {
     const publicJwk = await crypto.subtle.exportKey('jwk', holderKeyPair.publicKey);
     const privateJwk = await crypto.subtle.exportKey('jwk', holderKeyPair.privateKey);
 
+    const requestBody: Record<string, unknown> = {
+      proof: { jwk: publicJwk },
+      credential_definition: { type: ['VerifiableCredential', 'AgeCredential'] },
+    };
+    if (opts.policyId) requestBody.policyId = opts.policyId;
+    else if (opts.dateOfBirth) requestBody.dateOfBirth = opts.dateOfBirth;
+    if (opts.profile) requestBody.profile = opts.profile;
+
     const res = await fetch(issuerEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        proof: { jwk: publicJwk },
-        credential_definition: { type: ['VerifiableCredential', 'AgeCredential'] },
-      }),
+      body: JSON.stringify(requestBody),
     });
     if (!res.ok) throw new Error(`Issuer returned ${res.status}`);
     const data = (await res.json()) as { credential?: string; error?: string };
     if (!data.credential) throw new Error(data.error ?? 'No credential in response');
+    if (opts.policyId === PUBLIC_DEMO_AGE_POLICY_ID && !isPublicDemoAgeCredential(data.credential)) {
+      throw new Error('Issuer did not return an age_over_18-only test credential');
+    }
 
-    const id = `vc-sdjwt-${Date.now()}`;
-    await this.addSdJwtVc(id, data.credential, privateJwk, { singleUse: true });
+    const id = `vc-sdjwt-${crypto.randomUUID()}`;
+    await this.addSdJwtVc(id, data.credential, privateJwk, {
+      singleUse: opts.singleUse ?? true,
+      ...(opts.policyId ? { claimProfile: opts.policyId } : {}),
+    });
     return id;
   }
 
@@ -1772,16 +1822,27 @@ export class WalletService {
     id: string,
     sdJwtVc: string,
     holderPrivateJwk: JsonWebKey,
-    opts: { singleUse?: boolean; poolId?: string } = {}
+    opts: { singleUse?: boolean; poolId?: string; claimProfile?: 'age-over-18-v1' } = {}
   ): Promise<void> {
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
+    let resolvedIssuer = 'did:web:localhost%3A3005';
+    try {
+      const seg = sdJwtVc.split('~')[0]?.split('.')[1] ?? '';
+      const norm = seg.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = JSON.parse(atob(norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '='))) as { iss?: unknown };
+      if (typeof decoded.iss === 'string' && decoded.iss) resolvedIssuer = decoded.iss;
+    } catch {
+      // fallback to default local issuer DID
+    }
     const meta: StoredCredentialMetadata = {
       id,
-      issuer: 'did:web:localhost%3A3005',
+      issuer: resolvedIssuer,
       type: ['VerifiableCredential', 'AgeCredential'],
       issuedAt: new Date().toISOString(),
-      claims: ['dateOfBirth', 'isOver18'],
+      claims: opts.claimProfile === PUBLIC_DEMO_AGE_POLICY_ID
+        ? [PUBLIC_DEMO_AGE_CLAIM]
+        : ['age', 'dateOfBirth', 'isOver18'],
       format: 'sd-jwt-vc',
       ...(opts.singleUse ? { singleUse: true } : {}),
       ...(opts.poolId ? { poolId: opts.poolId } : {}),
