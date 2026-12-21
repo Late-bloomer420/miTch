@@ -16,6 +16,15 @@ export function runtimeOriginAllowed(origin: string, demo = isDemoRuntime): bool
   return !demo || origin === demoWalletOrigin;
 }
 
+// UI hint only: the current window can report its mode, not whether another
+// wallet is installed. No app probing, storage access, or network telemetry.
+export function walletWindowMode(
+  matchesStandalone: boolean,
+  appleStandalone?: boolean
+): 'standalone' | 'browser' {
+  return matchesStandalone || appleStandalone === true ? 'standalone' : 'browser';
+}
+
 export function walletRoute(search: string): 'wallet' | 'landing' | 'invalid' {
   const params = new URLSearchParams(search);
   if (['state', 'nonce', 'request_uri'].some((key) => params.has(key))) {

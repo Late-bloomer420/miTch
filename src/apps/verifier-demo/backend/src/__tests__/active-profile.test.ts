@@ -9,6 +9,7 @@ import {
 } from '@askmi/shared-crypto';
 import { ASKMI_DEMO } from '@askmi/shared-types';
 import { app, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList } from './helpers/signed-status-list';
 
 describe('active numeric-age profile', () => {
   let issuer: CryptoKeyPair;
@@ -31,6 +32,14 @@ describe('active numeric-age profile', () => {
       })
     );
     trustListResolver.clearCache();
+    // #293: the active path checks revocation, so stub a signed status list
+    // (VC-JWT from the issuer key) where index 0 is not revoked.
+    await stubSignedStatusList(
+      issuer,
+      ASKMI_DEMO.issuerUri,
+      undefined,
+      'https://issuer.mitch.test/status-list/1'
+    );
   });
   beforeEach(async () => {
     setIssuerKeyResolver(async () => issuer.publicKey);
@@ -62,6 +71,8 @@ describe('active numeric-age profile', () => {
         vct,
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
+        // #293: status claim required — the active verifier path fails closed without it.
+        status: { status_list: { idx: 0, uri: 'https://issuer.mitch.test/status-list/1' } },
         ...claims,
       },
       issuer.privateKey

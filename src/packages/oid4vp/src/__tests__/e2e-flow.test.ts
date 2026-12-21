@@ -45,6 +45,48 @@ async function makeHolderKeyPair(): Promise<CryptoKeyPair> {
     );
 }
 
+// Stub a signed VC-JWT status list (API-05) where only `revokedIdx` is revoked.
+// Returns a cleanup function restoring fetch and the key resolver.
+async function stubSignedStatusList(
+    issuerKeys: CryptoKeyPair,
+    uri: string,
+    revokedIdx?: number
+): Promise<() => void> {
+    const bitstring = new Uint8Array(64);
+    if (revokedIdx !== undefined) {
+        bitstring[Math.floor(revokedIdx / 8)] = 1 << (7 - (revokedIdx % 8)); // MSB-first
+    }
+    const statusList = {
+        '@context': ['https://www.w3.org/2018/credentials/v1'],
+        id: uri,
+        type: ['VerifiableCredential', 'StatusList2021Credential'],
+        issuer: ISSUER_DID,
+        issuanceDate: new Date().toISOString(),
+        credentialSubject: {
+            id: `${uri}#list`,
+            type: 'StatusList2021',
+            statusPurpose: 'revocation',
+            encodedList: Buffer.from(bitstring).toString('base64'),
+        },
+    };
+    const statusJws = await new SignJWT({ iss: ISSUER_DID, vc: statusList })
+        .setProtectedHeader({ alg: 'ES256', typ: 'vc+jwt' })
+        .sign(issuerKeys.privateKey);
+    const fetchFn = vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () => statusJws,
+    });
+    vi.stubGlobal('fetch', fetchFn);
+    statusResolver.setFetch(fetchFn as any);
+    statusResolver.setStatusListKeyResolver(async (iss) =>
+        iss === ISSUER_DID ? issuerKeys.publicKey : null
+    );
+    return () => {
+        statusResolver.setStatusListKeyResolver(undefined);
+        vi.unstubAllGlobals();
+    };
+}
+
 // ─── T-01a: Happy Path — Liquor Store ────────────────────────────────────────
 
 describe('T-01: OID4VP E2E — Liquor Store (age verification)', () => {
@@ -105,6 +147,7 @@ describe('T-01: OID4VP E2E — Liquor Store (age verification)', () => {
         // Keep nonce (stored in nonceStore in production)
         expect(nonce.length).toBeGreaterThan(0);
 
+        const cleanup = await stubSignedStatusList(issuerKeys, 'https://example.com/status-list/happy');
         const { vpTokenString, presentationSubmission } = await buildSDJWTPresentation({
             request,
             issuerPrivateKey: issuerKeys.privateKey,
@@ -112,6 +155,8 @@ describe('T-01: OID4VP E2E — Liquor Store (age verification)', () => {
             claims: AGE_CLAIMS,
             vct: SCENARIO_VCT['liquor-store'],
             issuerDid: ISSUER_DID,
+            statusIdx: 0,
+            statusListUri: 'https://example.com/status-list/happy',
         });
 
         const validation = await validateSDJWTPresentation({
@@ -121,6 +166,7 @@ describe('T-01: OID4VP E2E — Liquor Store (age verification)', () => {
             issuerPublicKey: issuerKeys.publicKey,
         });
 
+        cleanup();
         expect(validation.ok).toBe(true);
         expect(validation.errors).toHaveLength(0);
         expect(validation.disclosedClaims?.age).toBe(24);
@@ -227,6 +273,47 @@ describe('T-01: OID4VP E2E — Revoked Credential', () => {
     });
 });
 
+// ── T-01h: Missing status claim (fail closed, #293) ────────────────────────
+
+describe('T-01: OID4VP E2E — Missing status claim fails closed (#293)', () => {
+    let issuerKeys: CryptoKeyPair;
+    let holderKeys: CryptoKeyPair;
+
+    beforeAll(async () => {
+        issuerKeys = await makeIssuerKeyPair();
+        holderKeys = await makeHolderKeyPair();
+    });
+
+    it('W-04: verifier rejects a credential without a status claim when revocation is checked', async () => {
+        const { request } = buildOID4VPRequest({
+            verifierClientId: VERIFIER_CLIENT_ID,
+            redirectUri: REDIRECT_URI,
+            scenarioId: 'liquor-store',
+        });
+
+        const { vpTokenString, presentationSubmission } = await buildSDJWTPresentation({
+            request,
+            issuerPrivateKey: issuerKeys.privateKey,
+            holderKeyPair: holderKeys,
+            claims: AGE_CLAIMS,
+            vct: SCENARIO_VCT['liquor-store'],
+            issuerDid: ISSUER_DID,
+            // no status claim embedded
+        });
+
+        const validation = await validateSDJWTPresentation({
+            vpTokenString,
+            presentationSubmission,
+            request,
+            issuerPublicKey: issuerKeys.publicKey,
+            checkRevocation: true,
+        });
+
+        expect(validation.ok).toBe(false);
+        expect(validation.errors.join(' ')).toMatch(/no status claim/i);
+    });
+});
+
 // ─── T-01c: Tampered VP Token ─────────────────────────────────────────────────
 
 describe('T-01: OID4VP E2E — Tampered VP Token', () => {
@@ -289,6 +376,7 @@ describe('T-01: OID4VP E2E — Wrong Audience', () => {
             scenarioId: 'liquor-store',
         });
 
+        const cleanup = await stubSignedStatusList(issuerKeys, 'https://example.com/status-list/aud');
         const { vpTokenString, presentationSubmission } = await buildSDJWTPresentation({
             request,
             issuerPrivateKey: issuerKeys.privateKey,
@@ -296,6 +384,8 @@ describe('T-01: OID4VP E2E — Wrong Audience', () => {
             claims: AGE_CLAIMS,
             vct: SCENARIO_VCT['liquor-store'],
             issuerDid: ISSUER_DID,
+            statusIdx: 0,
+            statusListUri: 'https://example.com/status-list/aud',
         });
 
         // Validate with a DIFFERENT verifier client_id
@@ -307,6 +397,7 @@ describe('T-01: OID4VP E2E — Wrong Audience', () => {
             issuerPublicKey: issuerKeys.publicKey,
         });
 
+        cleanup();
         expect(validation.ok).toBe(false);
         expect(validation.errors.join(' ')).toMatch(/aud/);
     });
@@ -330,6 +421,7 @@ describe('T-01: OID4VP E2E — Nonce Mismatch', () => {
             scenarioId: 'liquor-store',
         });
 
+        const cleanup = await stubSignedStatusList(issuerKeys, 'https://example.com/status-list/nonce');
         const { vpTokenString, presentationSubmission } = await buildSDJWTPresentation({
             request,
             issuerPrivateKey: issuerKeys.privateKey,
@@ -337,6 +429,8 @@ describe('T-01: OID4VP E2E — Nonce Mismatch', () => {
             claims: AGE_CLAIMS,
             vct: SCENARIO_VCT['liquor-store'],
             issuerDid: ISSUER_DID,
+            statusIdx: 0,
+            statusListUri: 'https://example.com/status-list/nonce',
         });
 
         // Validate with a DIFFERENT nonce (simulates nonce rotation / replay)
@@ -348,6 +442,7 @@ describe('T-01: OID4VP E2E — Nonce Mismatch', () => {
             issuerPublicKey: issuerKeys.publicKey,
         });
 
+        cleanup();
         expect(validation.ok).toBe(false);
         expect(validation.errors.join(' ')).toMatch(/nonce/);
     });
@@ -366,6 +461,7 @@ describe('T-01: OID4VP E2E — Selective Disclosure (doctor-login)', () => {
             scenarioId: 'doctor-login',
         });
 
+        const cleanup = await stubSignedStatusList(issuerKeys, 'https://example.com/status-list/doctor');
         const { disclosedClaims, vpTokenString, presentationSubmission } = await buildSDJWTPresentation({
             request,
             issuerPrivateKey: issuerKeys.privateKey,
@@ -373,6 +469,8 @@ describe('T-01: OID4VP E2E — Selective Disclosure (doctor-login)', () => {
             claims: DOCTOR_CLAIMS,
             vct: SCENARIO_VCT['doctor-login'],
             issuerDid: ISSUER_DID,
+            statusIdx: 0,
+            statusListUri: 'https://example.com/status-list/doctor',
         });
 
         // Only age, role, licenseId should be disclosed
@@ -388,6 +486,7 @@ describe('T-01: OID4VP E2E — Selective Disclosure (doctor-login)', () => {
             issuerPublicKey: issuerKeys.publicKey,
         });
 
+        cleanup();
         expect(validation.ok).toBe(true);
         expect(validation.disclosedClaims?.salary).toBeUndefined();
     });
