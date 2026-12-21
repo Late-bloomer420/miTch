@@ -243,6 +243,7 @@ export async function issueDemoSdJwtCredential(opts: {
   issuerDid: string;
   holderJwk: JsonWebKey;
   profile: DemoCredentialProfile;
+  ageOver18Only?: boolean;
 }): Promise<
   | {
       ok: true;
@@ -283,7 +284,9 @@ export async function issueDemoSdJwtCredential(opts: {
     return { ok: false, code: 'invalid_holder_jwk' };
   }
 
-  const claims = claimsForProfile(profile);
+  const claims = opts.ageOver18Only
+    ? { age_over_18: profile !== 'minor' }
+    : claimsForProfile(profile);
   const { _sd, disclosures } = await createSdDisclosures(claims);
   const nowSec = Math.floor(Date.now() / 1000);
   const status =

@@ -12,6 +12,12 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 - `POST /credential` — rate-limited; issues holder-bound ES256 `vc+sd-jwt` for fixed fictional presets only (`profile`: `adult` | `minor` | `revoked`; unknown fields and `dateOfBirth` are rejected with HTTP `400`)
 - `POST /askmi/connect/sessions` (+ `/request`, `/opened`, `/presentation`, `/cancel`) — rate-limited session creation; `@askmi/connect` 4-outcome verifier (`CONFIRMED`, `NOT_ELIGIBLE`, `UNVERIFIABLE`, `CANCELLED`)
 
+## Public Boolean-only age profile
+
+Both public clients select `policyId: "age-over-18-v1"` for session creation and demo issuance. The issuer maps the fictional preset to one SD-JWT disclosure, `age_over_18: true | false`, without minting age or birth date in that credential. The signed JWT still carries protocol metadata (issuer, times, holder public key, and a status reference where applicable). The Wallet validates the expected request and disclosure shape before presenting; Connect independently binds the proof to the stored request, checks signature/status via the Worker, and rejects legacy or extra disclosures. A signed `false` means not eligible; missing, wrong type, excess, invalid or revoked means unverifiable. Cancel requires no credential. Checkout gets the decision and claim names, not the credential.
+
+The issuer no longer logs which fictional profile was selected. Worker application logs still record route templates, event and outcome/error classes. Session storage still holds transaction metadata and the outcome; the Wallet stores the credential locally. This change does not establish Cloudflare infrastructure log retention, linkage resistance, or erasure.
+
 ## Key Custody & Rotation
 
 - The issuer ECDSA P-256 signing key is read exclusively from the Cloudflare Worker secret `ISSUER_PRIVATE_JWK` and is never stored in Durable Objects or KV.
@@ -39,7 +45,7 @@ Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifie
 
 - `WALLET_BASE_URL` points to the dedicated hosted Wallet origin (`https://askmi-wallet.pages.dev/` by default in `wrangler.jsonc`). Its HTTPS origin is added automatically to the Worker's CORS allowlist alongside `https://late-bloomer420.github.io` and `https://askmi-live-api.askmi.workers.dev`.
 - **No `localhost` in production defaults (S9):** `localhost` and `127.0.0.1` origins are rejected by default in production (`403 CORS_ORIGIN_DENIED`). For local development, pass comma-separated origins via `CORS_ALLOWED_ORIGINS`.
-- **User impact of the wallet origin split:** Existing IndexedDB credentials/keys and WebAuthn passkeys from `late-bloomer420.github.io` do not carry over to the dedicated wallet origin; `/miTch/wallet/` remains reachable until the separate notice/redirect PR lands.
+- **User impact of the wallet origin split:** Existing IndexedDB credentials/keys and WebAuthn passkeys from `late-bloomer420.github.io` do not carry over to the dedicated wallet origin; `/miTch/wallet/` on GitHub Pages serves a static retirement notice, redirect to `https://askmi-wallet.pages.dev/`, and scoped local cleanup on `github.io`.
 
 ## Rate Limiting
 
@@ -59,8 +65,11 @@ pnpm --filter @askmi/live-api-worker test
 
 Merging changes to `master` does **not** automatically deploy the Cloudflare Worker; deploy changes via the manual `.github/workflows/deploy-worker.yml` workflow (`cloudflare-production` environment) and verify `GET /health` (`issuerKey: "configured"`, `sessionStore: "configured"`, and `deployment.versionId`). Switching from KV to Durable Objects invalidates any in-flight sessions previously stored in KV (acceptable for the demo).
 
+Coordinate public client publication with the Worker release: a new public client intentionally refuses the old numeric profile, including during a split rollout. Before promoting a Worker that points at the dedicated Wallet, publish Wallet Pages there and pass the live header check. Verify the Worker tag, then test the synthetic browser and real-phone QR runs; retain the old Wallet origin until those pass. Do not treat either a successful GitHub Pages build or a local Worker test as proof that the dedicated origin works.
+
 ## Known Limitations
 
 - Uses a self-asserted / demo-signed ECDSA P-256 issuer (not a national eID / EUDI PID).
-- Active `age-liquor-store-v1` Connect profile discloses numeric `age` to the verifier (omitted from checkout result).
+- The public site and hosted Wallet request `age-over-18-v1`. The legacy `age-liquor-store-v1` Connect profile remains available to existing integrations and is not a fallback for either public client.
+- This is an issuer assertion over a fictional scenario, not a zero-knowledge proof, age certification, or proof of unlinkability.
 - Atomic one-shot serialization applies per `sessionId` inside its Durable Object (not globally across independent sessions).

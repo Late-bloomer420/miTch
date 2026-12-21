@@ -233,13 +233,16 @@ describe('DataFlowService', () => {
     expect(txn.events.map(event => event.action)).toEqual(['KEY_CREATED', 'KEY_DESTROYED']);
   });
 
-  it('places a transaction with an unparsable start time last', () => {
+  it('sorts an unparsable transaction start time at the Unix epoch', () => {
+    const entry = (id: string, timestamp: string) =>
+      makeEntry({ action: 'KEY_CREATED', timestamp, metadata: { decision_id: id } });
     const txns = service.buildTransactions([
-      makeEntry({ action: 'KEY_CREATED', timestamp: 'not-a-date', metadata: { decision_id: DEC_ID } }),
-      makeEntry({ action: 'KEY_CREATED', timestamp: '2026-01-01T00:00:00Z', metadata: { decision_id: DEC_ID_2 } }),
+      entry('before-epoch', '1969-12-31T23:59:59.999Z'),
+      entry('unparsable', 'not-a-date'),
+      entry('after-epoch', '1970-01-01T00:00:00.001Z'),
     ]);
 
-    expect(txns.map(txn => txn.transactionId)).toEqual([DEC_ID_2, DEC_ID]);
+    expect(txns.map(txn => txn.transactionId)).toEqual(['after-epoch', 'unparsable', 'before-epoch']);
   });
 
   it('builds single event transaction', () => {
