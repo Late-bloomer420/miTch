@@ -35,7 +35,7 @@ pnpm format
 
 ## Architecture
 
-**Monorepo layout:** `src/packages/` (29 packages) + `src/apps/` (3 apps)
+**Monorepo layout:** `src/packages/` (31 packages) + `src/apps/` (3 apps)
 
 ### Core packages
 
@@ -47,9 +47,9 @@ pnpm format
 
 ### Protocol packages
 
-- **oid4vci** — OpenID for Verifiable Credential Issuance (wallet-side)
+- **oid4vci** — OpenID for Verifiable Credential Issuance (issuer-side `OID4VCIIssuer`; no importer outside the package — see `docs/reference/`)
 - **oid4vp** — repository OID4VP subset; current 1.0/DCQL parity unproven; wallet-side (presentation-request, vp-token, response-builder)
-- **oid4vp-verifier** — OID4VP verifier-side (request-builder, response-verifier)
+- **oid4vp-verifier** — OID4VP verifier-side (request-builder, response-verifier); no app imports it — the verifier-demo backend verifies with `@askmi/oid4vp` `demo-flow.ts`
 - **mdoc** — ISO 18013-5 mDL/mdoc: CBOR codec, COSE Sign1, mdoc types
 - **verifier-sdk** — integration helpers with explicit configuration limits; verifier-browser is an archived prototype, not an active integration
 - **mcp-server** — MCP interface for agents (Claude Desktop)
@@ -81,6 +81,7 @@ pnpm format
 - **No breaking changes** to public package APIs without explicit approval.
 - **policy-engine index.ts** has many exports — check for naming conflicts when adding new modules.
 - **npm scope reality:** AskMI is the active project/package brand. All workspace packages use the `@askmi/*` scope; new packages must stay on that scope.
+- **Reuse before you build:** Before adding code for a capability, search [`docs/reference/capabilities.yaml`](docs/reference/capabilities.yaml) and the code for an existing implementation, and reuse it or say in the PR why not. When you add, move or rename a capability, update its catalog entry in the same PR; `pnpm guard:capabilities` checks the catalog against the code. Package overview: [`docs/reference/README.md`](docs/reference/README.md).
 - **Repo truth sources:** Read `docs/DOCS_CANON.md` before updating status, backlog, QA evidence, session history, or agent-facing instructions.
 - **Never change GitHub repository settings, branch protection, or rulesets via API/CLI on your own.** If a merge or push is blocked by an unexpected rule, stop immediately, list the affected rule(s), and wait for the repo owner's explicit approval before changing anything.
 

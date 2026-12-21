@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runtimeOriginAllowed, walletRoute } from '../runtime';
+import { runtimeOriginAllowed, walletRoute, walletWindowMode } from '../runtime';
 
 describe('wallet entry and isolation boundary', () => {
   it('opens incoming sessions directly without a demo query flag', () => {
@@ -30,4 +30,12 @@ describe('wallet entry and isolation boundary', () => {
     expect(runtimeOriginAllowed('https://localhost:5184', true)).toBe(false);
     expect(runtimeOriginAllowed('http://127.0.0.1:5184', true)).toBe(false);
   });
+});
+
+
+it('describes this window, not any other installed wallet', () => {
+  expect(walletWindowMode(true)).toBe('standalone');
+  expect(walletWindowMode(false, true)).toBe('standalone');
+  expect(walletWindowMode(false, false)).toBe('browser');
+  expect(walletWindowMode(false)).toBe('browser');
 });

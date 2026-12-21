@@ -223,7 +223,7 @@ export function createAskMIConnect(config: AskMIConnectConfig): AskMIConnect {
           audience,
           nonce,
           sessionId,
-        }),
+        }, policy),
         ...(clean.returnUrl !== undefined ? { returnUrl: clean.returnUrl } : {}),
       };
       const handoff = buildAskMIHandoff({
@@ -387,21 +387,22 @@ export function createAskMIConnect(config: AskMIConnectConfig): AskMIConnect {
           return await fail(session.sessionId, mapped.code, mapped.message);
         }
 
+        const policy = lookupPolicy(session.policyId);
+        if (!policy) {
+          return await fail(session.sessionId, 'INTERNAL_ERROR', 'Registered policy disappeared.');
+        }
         const disclosedClaims = validation.disclosedClaims ?? {};
+        const allowed = new Set<string>(policy.requestedClaims);
         if (
-          !matchesCredentialType(body.vp_token) ||
+          !matchesCredentialType(body.vp_token, policy) ||
           ![Object.prototype, null].includes(Object.getPrototypeOf(disclosedClaims)) ||
-          Object.keys(disclosedClaims).some((key) => key !== 'age')
+          Object.keys(disclosedClaims).some((key) => !allowed.has(key))
         ) {
           return await fail(
             session.sessionId,
             'POLICY_DENIED',
             'Credential type or disclosure exceeds the registered profile.'
           );
-        }
-        const policy = lookupPolicy(session.policyId);
-        if (!policy) {
-          return await fail(session.sessionId, 'INTERNAL_ERROR', 'Registered policy disappeared.');
         }
         const missing = policy.requiredClaims.filter(
           (claim) => !Object.prototype.hasOwnProperty.call(disclosedClaims, claim)
@@ -414,6 +415,9 @@ export function createAskMIConnect(config: AskMIConnectConfig): AskMIConnect {
           );
         }
 
+        if (policy.id === 'age-over-18-v1' && typeof disclosedClaims.age_over_18 !== 'boolean') {
+          return await fail(session.sessionId, 'POLICY_DENIED', 'Age eligibility must be a Boolean.');
+        }
         const result = evaluatePolicyResult(policy, disclosedClaims);
         if (!result.eligible) {
           return await fail(
