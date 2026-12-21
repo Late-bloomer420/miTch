@@ -1,4 +1,4 @@
-import { app } from './app';
+import { app } from './app.js';
 
 const defaultPort = 3004; // Standardize on 3004 for Liquor Store Demo
 const rawPort = process.env.PORT || process.env.VERIFIER_PORT;

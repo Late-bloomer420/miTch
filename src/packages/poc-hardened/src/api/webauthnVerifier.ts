@@ -1,3 +1,15 @@
+/**
+ * PoC ONLY — not a WebAuthn/FIDO2 assertion verifier.
+ *
+ * Every mode here (including WEBAUTHN_VERIFY_MODE=native) checks an HMAC over
+ * challenge/rpId/origin/issuedAt with a shared secret, or an allowlist. It does
+ * not parse authenticatorData/clientDataJSON or verify an authenticator
+ * signature against a registered public key. The `webauthn_native_*` counter
+ * names refer to this mode switch, not to native WebAuthn.
+ *
+ * Real assertion verification lives in @askmi/webauthn-verifier and the
+ * wallet (see docs/qa/WEBAUTHN_ASSERTION_VERIFICATION_2026-10-25.md).
+ */
 import { createHmac, timingSafeEqual } from "crypto";
 
 const webauthnTelemetry = {

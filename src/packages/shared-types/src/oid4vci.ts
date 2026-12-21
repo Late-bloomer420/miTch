@@ -5,7 +5,7 @@
  * API contracts for issuer-wallet communication
  */
 
-import { VerifiableCredential } from './vc';
+import { VerifiableCredential } from './vc.js';
 
 /**
  * Credential Issuer Metadata

@@ -13,15 +13,15 @@ import {
     hashPredicateAsync,
     hashRequestAsync,
     canonicalStringify
-} from './canonical';
+} from './canonical.js';
 
 import {
     DecisionProofPayload,
     PredicateEvaluation,
     PredicateResult
-} from './types';
+} from './types.js';
 
-import { computeAgeOnDate } from './age-contract';
+import { computeAgeOnDate } from './age-contract.js';
 
 // ============================================================================
 // COMMON PREDICATES (Helper Functions)

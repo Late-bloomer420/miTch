@@ -1,7 +1,6 @@
 /**
- * ADOPT-1.1 policy registry. The first code slice registers exactly one
- * policy. Applications choose a registered policy id; they never provide
- * claim lists. Additional policies require a later policy-pack gate.
+ * Connect policy registry. Applications choose a registered policy id;
+ * they never provide claim lists.
  */
 
 import type {
@@ -9,9 +8,9 @@ import type {
   AskMIConnectPolicyId,
   AskMIConnectProvenance,
   AskMIConnectResult,
-} from './types';
+} from './types.js';
 
-import type { CreateSessionInput } from './types';
+import type { CreateSessionInput } from './types.js';
 
 export const ageLiquorStorePolicy: AskMIConnectPolicy = Object.freeze({
   id: 'age-liquor-store-v1',
@@ -23,8 +22,19 @@ export const ageLiquorStorePolicy: AskMIConnectPolicy = Object.freeze({
   resultClaim: 'eligible',
 } as const);
 
+export const ageOver18Policy: AskMIConnectPolicy = Object.freeze({
+  id: 'age-over-18-v1',
+  version: 1,
+  purpose: 'Liquor purchase age eligibility',
+  profile: 'sd-jwt-vc-age-over-18-v1',
+  requestedClaims: Object.freeze(['age_over_18'] as const),
+  requiredClaims: Object.freeze(['age_over_18'] as const),
+  resultClaim: 'eligible',
+} as const);
+
 const POLICIES: ReadonlyMap<AskMIConnectPolicyId, AskMIConnectPolicy> = new Map([
   [ageLiquorStorePolicy.id, ageLiquorStorePolicy],
+  [ageOver18Policy.id, ageOver18Policy],
 ]);
 
 export function lookupPolicy(policyId: unknown): AskMIConnectPolicy | null {
@@ -42,6 +52,9 @@ export function evaluatePolicyResult(
   policy: AskMIConnectPolicy,
   disclosedClaims: Record<string, unknown>
 ): AskMIConnectResult {
+  if (policy.id === 'age-over-18-v1') {
+    return { eligible: disclosedClaims['age_over_18'] === true };
+  }
   const age = disclosedClaims['age'];
   const eligible = typeof age === 'number' && Number.isFinite(age) && age >= 18;
   return { eligible };

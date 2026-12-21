@@ -7,7 +7,7 @@ import type {
     PresentationDefinition,
     InputDescriptor,
     ValidationResult,
-} from './types';
+} from './types.js';
 
 // ─── Parser ───────────────────────────────────────────────────────
 

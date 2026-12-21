@@ -25,7 +25,7 @@ import {
 } from '@askmi/shared-crypto';
 import type { JWK } from 'jose';
 import { ASKMI_SCENARIO_VCT, newCorrelationId } from '@askmi/shared-types';
-import type { AuthorizationRequest, PresentationDefinition, PresentationSubmission } from './types';
+import type { AuthorizationRequest, PresentationDefinition, PresentationSubmission } from './types.js';
 
 // ─── Cross-env random helper ──────────────────────────────────────────────────
 
@@ -207,7 +207,9 @@ export interface BuildPresentationOpts {
   issuerDid: string;
   /** If true, embed a status claim to simulate a revoked credential */
   revoked?: boolean;
-  /** StatusList2021 credential URL used when `revoked` is true. */
+  /** Embed a status claim with this list index (default 42 when `revoked`). */
+  statusIdx?: number;
+  /** StatusList2021 credential URL used when a status claim is embedded. */
   statusListUri?: string;
 }
 
@@ -264,10 +266,13 @@ export async function buildSDJWTPresentation(
     ...disclosedClaims,
   };
 
-  // Simulate revocation: embed status claim
-  if (opts.revoked) {
+  // Embed a status claim when requested (`revoked` simulates a revoked credential)
+  if (opts.revoked || opts.statusIdx !== undefined) {
     (payload as SDJWTVCPayload).status = {
-      status_list: { idx: 42, uri: opts.statusListUri ?? 'https://example.com/status-list/1' },
+      status_list: {
+        idx: opts.statusIdx ?? 42,
+        uri: opts.statusListUri ?? 'https://example.com/status-list/1',
+      },
     };
   }
 
@@ -368,8 +373,16 @@ export async function validateSDJWTPresentation(
     }
   }
 
-  // Step 2b: Revocation check (live StatusList check)
-  if (checkRevocation && payload.status) {
+  // Step 2b: Revocation check (live StatusList check). Fail closed (#293):
+  // a credential without a status claim cannot be revocation-checked, so a
+  // requested revocation check rejects it instead of skipping silently.
+  if (checkRevocation) {
+    if (!payload.status) {
+      return {
+        ok: false,
+        errors: ['Credential has no status claim — revocation cannot be verified (fail closed)'],
+      };
+    }
     const result = await statusResolver.checkStatus(payload.status, 'high');
     if (result.decision === 'DENY') {
       return {

@@ -7,8 +7,8 @@ import type {
     AuthorizationResponse,
     PresentationSubmission,
     ValidationResult,
-} from './types';
-import { buildVPToken } from './vp-token';
+} from './types.js';
+import { buildVPToken } from './vp-token.js';
 
 // ─── Consent Decision ─────────────────────────────────────────────
 

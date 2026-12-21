@@ -11,10 +11,10 @@
  * 6. On PROMPT: user consent is requested before proceeding
  */
 
-import type { AuthorizationRequest, AuthorizationResponse, PresentationDefinition, ValidationResult } from './types';
-import { parseAuthorizationRequest } from './presentation-request';
-import { buildAuthorizationResponse } from './response-builder';
-import { extractRequestedPaths, requiresSelectiveDisclosure } from './presentation-request';
+import type { AuthorizationRequest, AuthorizationResponse, PresentationDefinition, ValidationResult } from './types.js';
+import { parseAuthorizationRequest } from './presentation-request.js';
+import { buildAuthorizationResponse } from './response-builder.js';
+import { extractRequestedPaths, requiresSelectiveDisclosure } from './presentation-request.js';
 
 // ─── Policy Bridge Types ───────────────────────────────────────────
 

@@ -1,10 +1,10 @@
 
-export * from './types';
-export * from './VerifierSDK';
+export * from './types.js';
+export * from './VerifierSDK.js';
 
 // Claim/Predicate Contract — ingress validator + re-exported contract for external verifiers
-export { validateClaimRequest } from './claim-validation';
-export type { ClaimRequestValidation } from './claim-validation';
+export { validateClaimRequest } from './claim-validation.js';
+export type { ClaimRequestValidation } from './claim-validation.js';
 export {
     CLAIM_CONTRACT_VERSION,
     CLAIM_CONTRACT_SCHEMA_V1,
@@ -16,7 +16,7 @@ export {
 export type { CanonicalClaim, CredentialFormatId, ClaimFormatBinding } from '@askmi/shared-types';
 
 // Ad-Tech Blind Provider
-export type { NullifierStore } from './ad-nullifier-store';
-export { InMemoryNullifierStore, RedisNullifierStore } from './ad-nullifier-store';
-export type { AdTechVerifierConfig, CreateAdRequestOptions, AdVerificationResult } from './ad-verifier';
-export { AdTechVerifier, verifyAdResponse } from './ad-verifier';
+export type { NullifierStore } from './ad-nullifier-store.js';
+export { InMemoryNullifierStore, RedisNullifierStore } from './ad-nullifier-store.js';
+export type { AdTechVerifierConfig, CreateAdRequestOptions, AdVerificationResult } from './ad-verifier.js';
+export { AdTechVerifier, verifyAdResponse } from './ad-verifier.js';

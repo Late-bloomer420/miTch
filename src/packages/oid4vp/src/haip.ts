@@ -17,7 +17,7 @@ import type {
     InputDescriptor,
     DescriptorConstraints,
     AuthorizationRequest,
-} from './types';
+} from './types.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

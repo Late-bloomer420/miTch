@@ -23,7 +23,7 @@ export interface PolicyManifest {
      * Defines limits, schedule, categories, and quiet periods.
      * Quantized before sending to any verifier — full detail never transmitted.
      */
-    adPreferences?: import('./ad-preferences').UserAdPreferences;
+    adPreferences?: import('./ad-preferences.js').UserAdPreferences;
 
     /**
      * ADR-ADTECH-008: Minimum trust score required for ad-tech verifiers.
@@ -150,7 +150,7 @@ export interface PolicyRule {
         /** Which predicate types are permitted for ad verification */
         allowedAdTechPredicates?: ('age_threshold' | 'region_match' | 'humanity_proof')[];
         /** Per-rule override of the manifest-level ad preferences */
-        adPreferenceOverride?: Partial<import('./ad-preferences').UserAdPreferences>;
+        adPreferenceOverride?: Partial<import('./ad-preferences.js').UserAdPreferences>;
         /** IAB category classification for this verifier (informational) */
         verifierCategory?: string;
     };

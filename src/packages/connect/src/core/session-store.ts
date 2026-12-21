@@ -8,7 +8,7 @@ import type {
   AskMIConnectSessionStore,
   AskMIConnectSessionUpdate,
   AskMIConnectSessionUpdateResult,
-} from './types';
+} from './types.js';
 
 export class InMemoryAskMIConnectSessionStore implements AskMIConnectSessionStore {
   private readonly sessions = new Map<string, AskMIConnectSession>();

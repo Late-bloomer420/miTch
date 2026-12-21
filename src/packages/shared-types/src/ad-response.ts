@@ -14,8 +14,8 @@
  * - Blocked verifiers get POLICY_NO_MATCH — indistinguishable from unknown
  */
 
-import type { AdTechPredicate, AdTechPredicateResult } from './ad-predicates';
-import type { QuantizedBudgetSignal } from './ad-preferences';
+import type { AdTechPredicate, AdTechPredicateResult } from './ad-predicates.js';
+import type { QuantizedBudgetSignal } from './ad-preferences.js';
 
 // ---------------------------------------------------------------------------
 // Request (Verifier → Wallet)

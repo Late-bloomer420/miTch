@@ -8,6 +8,7 @@ import {
 } from '@askmi/shared-crypto';
 import { ASKMI_DEMO, ASKMI_SCENARIO_VCT } from '@askmi/shared-types';
 import { app, defaultResolveIssuerKey, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList, TEST_STATUS_LIST_URI } from './helpers/signed-status-list';
 import { protectedHeaderKid, selectIssuerJwk } from '../issuer-jwks';
 
 // Synthetic keys, JWKS and trust list. Covers issuer-key selection only (#240 `kid`
@@ -103,6 +104,7 @@ describe('active route resolves the issuer key by kid', () => {
       vi.fn().mockImplementation(async () => ({ ok: true, json: async () => ({ keys: jwks }) }))
     );
     setIssuerKeyResolver(defaultResolveIssuerKey);
+    await stubSignedStatusList(keyA, ASKMI_DEMO.issuerUri);
     await request(app).post('/reset').set('X-AskMI-Session-Id', SESSION).expect(200);
   });
 
@@ -123,6 +125,7 @@ describe('active route resolves the issuer key by kid', () => {
         vct: ASKMI_SCENARIO_VCT['liquor-store'],
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
+        status: { status_list: { idx: 0, uri: TEST_STATUS_LIST_URI } },
         age: 24,
       },
       signWith.privateKey,
@@ -177,6 +180,7 @@ describe('active route resolves the issuer key by kid', () => {
         vct: ASKMI_SCENARIO_VCT['liquor-store'],
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
+        status: { status_list: { idx: 0, uri: TEST_STATUS_LIST_URI } },
         age: 24,
       },
       signWith.privateKey,

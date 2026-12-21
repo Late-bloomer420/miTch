@@ -1,4 +1,4 @@
-import type { AskMIHandoff } from '../browser/handoff';
+import type { AskMIHandoff } from '../browser/handoff.js';
 import type { AuthorizationRequest } from '@askmi/oid4vp';
 
 /**
@@ -9,8 +9,8 @@ import type { AuthorizationRequest } from '@askmi/oid4vp';
  * issuer, claim lists or result values are ever accepted as input.
  */
 
-/** The only registered policy id of the first code slice. */
-export type AskMIConnectPolicyId = 'age-liquor-store-v1';
+/** Registered policies, never caller-supplied claim lists. */
+export type AskMIConnectPolicyId = 'age-liquor-store-v1' | 'age-over-18-v1';
 
 /** Session state machine (ADOPT-1.1). */
 export type AskMIConnectSessionStatus =
@@ -43,9 +43,9 @@ export interface AskMIConnectPolicy {
   readonly id: AskMIConnectPolicyId;
   readonly version: 1;
   readonly purpose: 'Liquor purchase age eligibility';
-  readonly profile: 'sd-jwt-vc-age-v1';
-  readonly requestedClaims: readonly ['age'];
-  readonly requiredClaims: readonly ['age'];
+  readonly profile: 'sd-jwt-vc-age-v1' | 'sd-jwt-vc-age-over-18-v1';
+  readonly requestedClaims: readonly ['age'] | readonly ['age_over_18'];
+  readonly requiredClaims: readonly ['age'] | readonly ['age_over_18'];
   readonly resultClaim: 'eligible';
 }
 
@@ -57,7 +57,7 @@ export interface AskMIConnectPolicy {
 export interface AskMIConnectProvenance {
   readonly policyId: AskMIConnectPolicyId;
   readonly policyVersion: 1;
-  readonly credentialProfile: 'sd-jwt-vc-age-v1';
+  readonly credentialProfile: AskMIConnectPolicy['profile'];
   readonly claimsShared: readonly string[];
   readonly claimsWithheld: readonly string[];
   readonly correlationId: string;

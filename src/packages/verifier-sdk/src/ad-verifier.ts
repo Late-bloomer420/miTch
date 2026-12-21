@@ -20,7 +20,7 @@ import type {
     AdVerificationResponse,
     AdTechPredicate,
 } from '@askmi/shared-types';
-import type { NullifierStore } from './ad-nullifier-store';
+import type { NullifierStore } from './ad-nullifier-store.js';
 
 // ---------------------------------------------------------------------------
 // Config & result types

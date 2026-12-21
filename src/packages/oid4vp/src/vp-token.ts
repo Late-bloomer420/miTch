@@ -13,7 +13,7 @@ import type {
     DescriptorMapEntry,
     VPToken,
     PresentationDefinition,
-} from './types';
+} from './types.js';
 
 // ─── VP Token Builder ─────────────────────────────────────────────
 
