@@ -17,7 +17,7 @@ import { PolicyManifest } from '@askmi/shared-types';
 import { ProtectionLayer } from '@askmi/layer-resolver';
 
 export const DEMO_POLICY: PolicyManifest = {
-  version: '1.2',
+  version: '1.4',
 
   globalSettings: {
     // Unbekannte Verifier → DENY (fail-closed)
@@ -34,6 +34,11 @@ export const DEMO_POLICY: PolicyManifest = {
     {
       did: 'did:example:gov-issuer',
       name: 'Government ID Issuer (Demo)',
+      credentialTypes: ['AgeCredential'],
+    },
+    {
+      did: 'did:web:askmi-live-api.askmi.workers.dev',
+      name: 'AskMI Live Cloudflare Edge Issuer (Self-Asserted / Demo-Signed)',
       credentialTypes: ['AgeCredential'],
     },
     {
@@ -75,6 +80,19 @@ export const DEMO_POLICY: PolicyManifest = {
       provenClaims: ['age >= 18'],     // Nur Nachweis (ZKP)
       deniedClaims: ['birthDate', 'name', 'address', 'nationalId'],
       requiresUserConsent: false,      // ← ALLOW (einmalig akzeptiert)
+      requiresTrustedIssuer: true,
+      maxCredentialAgeDays: 365,
+      priority: 10,
+    },
+    {
+      id: 'rule-age-proof-live-cf-01',
+      context: 'Live Age Eligibility Check (Cloudflare Edge Connect Verifier)',
+      verifierPattern: 'did:web:askmi-live-api.askmi.workers.dev:verifier',
+      allowedClaims: ['age'],
+      provenClaims: ['age >= 18'],
+      deniedClaims: ['birthDate', 'dateOfBirth', 'name', 'address', 'nationalId'],
+      minimumLayer: ProtectionLayer.GRUNDVERSORGUNG,
+      requiresUserConsent: false,
       requiresTrustedIssuer: true,
       maxCredentialAgeDays: 365,
       priority: 10,
