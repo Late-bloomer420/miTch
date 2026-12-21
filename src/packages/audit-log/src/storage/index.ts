@@ -6,4 +6,11 @@ export {
     type AnchorVerification,
     type AnchorVerificationStatus,
 } from './l2-anchor-client';
-export { EscrowBackupService, type EscrowConfig, type EncryptedBackup } from './escrow-backup';
+export {
+    EscrowBackupService,
+    type EscrowConfig,
+    type EncryptedBackup,
+    type EscrowUploadStatus,
+    type EscrowBackupResult,
+    type CreateBackupOptions,
+} from './escrow-backup';
