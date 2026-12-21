@@ -44,7 +44,7 @@ Tracked agent/context files currently include:
 - `AGENTS.md`
 - `CLAUDE.md`
 - `CLAUDE_TASKS.md`
-- `GEMINI.md`
+- `GEMINI.md` (empty; removed in #411)
 - `.agent/skills/**`
 - `.codex/agents/miTchDevelopmentAgent.toml`
 

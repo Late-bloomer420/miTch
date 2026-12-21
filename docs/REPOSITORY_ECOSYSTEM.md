@@ -27,7 +27,7 @@ Related repositories are not automatically production components of AskMI. Their
 
 Two GitHub owners are involved: `Late-bloomer420` (this repository, `M.I.T.C.H.`, `miTch-Transparency-Layer`, `mitch-conductor`) and `askmi-dev` (VeriCred, AskMI Control, the workspace and the `ssi-sdk` fork). Roles in one line: VeriCred issues, AskMI (this repository) mediates and presents, the Transparency Layer observes, AskMI Control monitors.
 
-The rows for VeriCred, AskMI Control, askmi-workspace, `ssi-sdk` and `mitch-conductor` come from a read-only survey of their default branches on 2026-12-16 (file lists, READMEs, manifests, blob-hash comparison with this repository); no identical files besides `LICENSE` were found.
+The rows for VeriCred, AskMI Control, askmi-workspace, `ssi-sdk` and `mitch-conductor` record a read-only look at those repositories' default branches on 2026-12-16 (file lists, READMEs, manifests, blob-hash comparison with this repository). They are observations about other repositories at that date, not verifiable from this repository; re-check the repository itself before relying on a row. At that date no tracked file besides `LICENSE` was byte-identical to one here.
 
 Archiving, changing descriptions, or closing repositories is an external action and must be performed only after maintainer review.
 

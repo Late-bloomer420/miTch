@@ -134,13 +134,13 @@ Ordner `docs/`.
 
 ### Einzeldateien und Archiv-Orte
 
-| Pfad                            | Befund                                                                                              | Vorschlag                                                       | Entscheidung Owner                                                  |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `archive/` und `docs/archive/`  | Zwei Archiv-Orte (34 und 9 Dateien). `archive/git-bundles/` belegt 5,3 MB.                          | Einen Ort festlegen; künftige Archivierungen gehen nur dorthin. |                                                                     |
-| `SPRINT_PLAN.md`                | 516 Zeilen, seit mindestens 2026-07-14 unverändert, 6 Dateien verweisen darauf.                     | archivieren                                                     |                                                                     |
-| `REFACTORING_ROADMAP.md` (Root) | 7 Zeilen, nur Weiterleitung auf `docs/REFACTORING_ROADMAP.md`.                                      | Verweise umstellen, dann entfernen                              | entfernt im PR vom 2026-12-16; der Merge ist die Owner-Entscheidung |
-| `GEMINI.md`                     | Leer (0 Zeilen).                                                                                    | füllen oder entfernen                                           | entfernt im PR vom 2026-12-16; der Merge ist die Owner-Entscheidung |
-| `test_wallet_ui.cjs`            | 79 Zeilen, keine Verweise; ruft `http://localhost:5175/?demo=wallet` auf, den Port der Verifier-UI. | entfernen                                                       | entfernt im PR vom 2026-12-16; der Merge ist die Owner-Entscheidung |
+| Pfad                            | Befund                                                                                              | Vorschlag                                                       | Entscheidung Owner |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------ |
+| `archive/` und `docs/archive/`  | Zwei Archiv-Orte (34 und 9 Dateien). `archive/git-bundles/` belegt 5,3 MB.                          | Einen Ort festlegen; künftige Archivierungen gehen nur dorthin. |                    |
+| `SPRINT_PLAN.md`                | 516 Zeilen, seit mindestens 2026-07-14 unverändert, 6 Dateien verweisen darauf.                     | archivieren                                                     |                    |
+| `REFACTORING_ROADMAP.md` (Root) | 7 Zeilen, nur Weiterleitung auf `docs/REFACTORING_ROADMAP.md`.                                      | Verweise umstellen, dann entfernen                              |                    |
+| `GEMINI.md`                     | Leer (0 Zeilen).                                                                                    | füllen oder entfernen                                           |                    |
+| `test_wallet_ui.cjs`            | 79 Zeilen, keine Verweise; ruft `http://localhost:5175/?demo=wallet` auf, den Port der Verifier-UI. | entfernen                                                       |                    |
 
 ## Methode
 
