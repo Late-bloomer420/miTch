@@ -11,7 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
-- docs(eudi): reconcile upstream baseline through December 14; map released fixes, open trust findings and scoped demo evidence ([#322](https://github.com/Late-bloomer420/miTch/pull/322))
+- docs(eudi): reconcile upstream baseline through December 21; map verifier/iOS releases, FCAF beta and EC interim guidance ([#322](https://github.com/Late-bloomer420/miTch/pull/322))
 
 ## 2026-11
 
