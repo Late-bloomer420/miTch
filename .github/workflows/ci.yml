@@ -138,3 +138,24 @@ jobs:
         run: pnpm --filter @askmi/evidence exec vitest run src/__tests__/runner.test.ts
       - name: Typecheck evidence package
         run: pnpm --filter @askmi/evidence typecheck
+
+  site-browser-e2e:
+    name: Public Site Browser E2E
+    # Pinned to ubuntu-24.04 because Playwright 1.58.2 does not support ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run public demo browser E2E tests
+        run: pnpm test:site:browser

@@ -25,6 +25,7 @@
     "guard:archived-imports": "node scripts/guard-archived-imports.mjs",
     "guard:capabilities": "node scripts/check-capability-catalog.mjs",
     "test": "turbo run test --filter=!@askmi/poc-hardened",
+    "test:site:browser": "node --test site/tests/public-demo-browser.test.mjs",
     "test:golden": "pnpm --filter @askmi/integration-tests exec vitest run src/fail-closed-golden.test.ts",
     "clean": "turbo run clean",
     "clean:pnpm": "pnpm -r --filter ./src/packages/* clean",

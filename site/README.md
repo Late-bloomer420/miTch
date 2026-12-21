@@ -51,3 +51,13 @@ icon; opening in Safari is not evidence that the icon is absent. Browser
 simulation checks outcomes but cannot count as any of those device checks.
 
 The wallet manifest on `https://askmi-wallet.pages.dev/` requests a standalone Home Screen launch. It adds no service worker or offline persistence; physical device install behavior still needs on-device verification.
+
+## Automated tests (`site/tests/`)
+
+- **Unit & policy regressions (`node --test site/tests/cost-assumptions.test.mjs`):** Runs `site/index.html` functions in `node:vm` to verify unknown-cost handling, fail-closed claim/policy outcomes, and QR URL sanitization.
+- **Real-browser Chromium E2E (`pnpm test:site:browser` → `site/tests/public-demo-browser.test.mjs`):** Serves `site/index.html` and `site/vendor/qrcode.min.js` on a local HTTP server against an offline-deterministic ephemeral ES256 issuer/verifier mock and runs real headless Chromium (`playwright`) checks:
+  - Clean load, health badge, `0` console/page errors, `0` CSP violations (`T1`).
+  - Real `window.crypto.subtle` ECDSA P-256 SD-JWT + `kb+jwt` signing and server-side signature/`sd_hash`/`nonce` verification for `adult` (`CONFIRMED`), `minor` (`NOT_ELIGIBLE`), `revoked` (`UNVERIFIABLE`), and `cancel` without `/credential` (`CANCELLED`) (`T2`–`T4`).
+  - Fail-closed UI rejection on downgraded policies, extra/legacy claims, missing `eligible: true`, issuer-injected extra disclosures, untrusted/`javascript:` QR handoff URLs, and hostile `<img onerror=...>` XSS payloads (`T5`–`T8`).
+  - Runs in GitHub Actions as the `Public Site Browser E2E` job (`ubuntu-24.04` for Playwright `1.58.2` compatibility).
+- **Honest test boundary:** Both suites use mocked Worker responses locally and do **not** establish live Cloudflare Edge availability, Cloudflare Pages HTTP headers, or physical iOS/Android camera QR behavior. See [`docs/qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md`](../docs/qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md).
