@@ -143,8 +143,8 @@ const liveEnd = html.indexOf('\n    }', liveStart) + '\n    }'.length;
 assert(liveStart >= 0 && liveEnd > liveStart, 'live proof runner must be available');
 
 test('public browser demo presents only fictional scenarios and identifies the data boundary', () => {
-  assert.match(liveSection, /Cloudflare demo issuer uses a preset birth date/);
-  assert.match(liveSection, /verifier receives the test credential's numeric age/);
+  assert.match(liveSection, /Cloudflare demo issuer uses a fictional preset/);
+  assert.match(liveSection, /verifier receives the test credential's Boolean/);
   assert.match(liveSection, /not a national eID or an official age check/);
   assert.doesNotMatch(liveSection, /<input[^>]*type="date"|Your Birth Date|live-dob-input/);
   assert.deepEqual([...liveSection.matchAll(/runLiveCryptoProof\('([^']+)'\)/g)].map(m => m[1]),
@@ -162,10 +162,11 @@ test('direct browser route sends preset names only; old custom mode and cancelle
     document: { getElementById() { return { style: {}, textContent: '' }; } },
     renderLiveSteps() {},
     renderLiveVerdict() {},
+    publicDemoTestReport() {},
     fetch: async (url, options) => {
       calls.push({ url, body: options?.body ? JSON.parse(options.body) : undefined });
       const reply = (value) => ({ ok: true, status: 200, json: async () => value });
-      if (url.endsWith('/sessions')) return reply({ sessionId: 'fixture' });
+      if (url.endsWith('/sessions')) return reply({ sessionId: 'fixture', policy: { id: 'age-over-18-v1' } });
       if (url.endsWith('/request')) return reply({ authRequest: { nonce: 'fixture' } });
       if (url.endsWith('/cancel')) return reply({ outcome: 'CANCELLED' });
       if (url.endsWith('/credential')) return { ok: false, status: 400, json: async () => ({}) };
@@ -177,9 +178,10 @@ test('direct browser route sends preset names only; old custom mode and cancelle
 
   for (const mode of ['adult', 'minor', 'revoked']) {
     await vm.runInContext(`runLiveCryptoProof('${mode}')`, context);
+    assert.deepEqual(calls.find(({url}) => url.endsWith('/sessions')).body, { policyId: 'age-over-18-v1' });
     assert.deepEqual(calls.at(-1), {
       url: 'https://fixture.invalid/credential',
-      body: { proof: { jwk: { kty: 'EC' } }, profile: mode },
+      body: { proof: { jwk: { kty: 'EC' } }, profile: mode, policyId: 'age-over-18-v1' },
     });
   }
   calls.length = 0;
@@ -188,4 +190,74 @@ test('direct browser route sends preset names only; old custom mode and cancelle
   await vm.runInContext("runLiveCryptoProof('cancel')", context);
   assert.equal(calls.at(-1).url, 'https://fixture.invalid/askmi/connect/sessions/fixture/cancel');
   assert(!calls.some(({url}) => url.endsWith('/credential')));
+});
+
+test('only the dedicated wallet origin root can become a QR target', () => {
+  const start = html.indexOf('    function sanitizeWalletHandoffUrl(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const parse = vm.runInNewContext(html.slice(start, end) + '; sanitizeWalletHandoffUrl', { URL });
+  const u = new URL(parse('https://askmi-wallet.pages.dev/?state=fixture&nonce=test'));
+  assert.equal(u.origin, 'https://askmi-wallet.pages.dev');
+  assert.equal(u.pathname, '/');
+  assert.equal(u.searchParams.get('state'), 'fixture');
+  for (const target of [
+    'https://late-bloomer420.github.io/miTch/wallet',
+    'https://late-bloomer420.github.io/miTch/wallet/',
+    'https://late-bloomer420.github.io/other/wallet/',
+    'https://askmi-wallet.pages.dev/other',
+    'https://askmi-wallet.pages.dev.example.org/',
+    'https://user@askmi-wallet.pages.dev/',
+    'http://askmi-wallet.pages.dev/',
+  ]) assert.equal(parse(target), null, target);
+});
+
+test('public demo never shows confirmed without the explicit Boolean-profile decision', () => {
+  const start = html.indexOf('    function liveAgeOutcome(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const outcome = vm.runInNewContext(html.slice(start, end) + '; liveAgeOutcome');
+  const body = { status: 'verified', outcome: 'CONFIRMED', result: { eligible: true },
+    policy: { id: 'age-over-18-v1' }, provenance: { claimsShared: ['age_over_18'] } };
+  assert.equal(outcome(true, body), 'CONFIRMED');
+  assert.equal(outcome(false, body), 'UNVERIFIABLE');
+  for (const change of [{ result: undefined }, { result: { eligible: false } },
+    { policy: { id: 'age-liquor-store-v1' } }, { provenance: { claimsShared: ['age'] } }]) {
+    assert.equal(outcome(true, { ...body, ...change }), 'UNVERIFIABLE');
+  }
+  assert.equal(outcome(false, { status: 'failed', outcome: 'NOT_ELIGIBLE' }), 'NOT_ELIGIBLE');
+  assert.equal(outcome(true, { status: 'failed', outcome: 'CANCELLED' }), 'CANCELLED');
+});
+
+test('test report does not echo session data, unexpected fields or claim names', () => {
+  const start = html.indexOf('    function publicDemoTestReport(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const report = vm.runInNewContext(html.slice(start, end) + '; publicDemoTestReport');
+  const body = {
+    sessionId: 'private-id', vp_token: 'private-token', nonce: 'private-challenge',
+    provenance: { claimsShared: ['age', 'birth_date'], credentialId: 'private-credential' },
+  };
+  assert.deepEqual({ ...report('wallet-qr', 'UNVERIFIABLE', 422, body) }, {
+    test: 'wallet-qr', outcome: 'UNVERIFIABLE', httpStatus: 422, reportedClaims: 'unexpected claim set',
+  });
+  assert.equal(report('browser-simulation', 'CONFIRMED', 200, {
+    provenance: { claimsShared: ['age_over_18'] },
+  }).reportedClaims, 'age_over_18 only');
+  assert.equal(report('browser-simulation', 'CANCELLED', 200, {}).reportedClaims, 'none reported');
+});
+
+test('public site loads no third-party CDN stylesheets, fonts, or scripts on page load', () => {
+  assert.doesNotMatch(
+    html,
+    /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i,
+    'site/index.html must not contact third-party font or asset CDNs'
+  );
+  assert.doesNotMatch(
+    html,
+    /<link[^>]+rel=["'](?:stylesheet|preconnect|dns-prefetch|preload)["'][^>]+href=["']https?:\/\//i,
+    'site/index.html must not preconnect or load external stylesheets'
+  );
+  assert.doesNotMatch(
+    html,
+    /<script[^>]+src=["']https?:\/\//i,
+    'site/index.html must not load external scripts'
+  );
 });

@@ -1,7 +1,6 @@
 /**
  * Pure WebCrypto ES256 SD-JWT VC (draft-ietf-oauth-sd-jwt-vc-11) & KB-JWT (typ: kb+jwt).
- * Zero external runtime dependencies — runs natively on Cloudflare Workers WebCrypto
- * and cross-verifies 1:1 with `@askmi/shared-crypto` (`jose`) and `@askmi/oid4vp`.
+ * Zero external runtime dependencies — runs natively on Cloudflare Workers WebCrypto.
  */
 
 const textEncoder = new TextEncoder();
@@ -13,11 +12,11 @@ export function base64urlEncode(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function base64urlDecode(input: string): Uint8Array {
+export function base64urlDecode(input: string): Uint8Array<ArrayBuffer> {
   const norm = input.replace(/-/g, '+').replace(/_/g, '/');
   const padded = norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '=');
   const binary = atob(padded);
-  const out = new Uint8Array(binary.length);
+  const out = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
   return out;
 }
@@ -55,16 +54,19 @@ export async function verifyEs256Jwt(
   jwt: string,
   publicKey: CryptoKey,
   expectedTyp?: string
-): Promise<{ ok: true; header: Record<string, unknown>; payload: Record<string, unknown> } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; header: Record<string, unknown>; payload: Record<string, unknown> }
+  | { ok: false; error: string }
+> {
   const parts = jwt.split('.');
   if (parts.length !== 3) return { ok: false, error: 'Malformed JWT structure' };
   const [hSeg, pSeg, sSeg] = parts;
   const header = decodeJsonBase64url<Record<string, unknown>>(hSeg);
   const payload = decodeJsonBase64url<Record<string, unknown>>(pSeg);
   if (!header || !payload) return { ok: false, error: 'Malformed JWT JSON' };
-  if (header.alg !== 'ES256') return { ok: false, error: `Unsupported alg: ${String(header.alg)}` };
+  if (header.alg !== 'ES256') return { ok: false, error: 'Unsupported alg' };
   if (expectedTyp && header.typ !== expectedTyp) {
-    return { ok: false, error: `Unexpected typ: ${String(header.typ)}` };
+    return { ok: false, error: 'Unexpected typ' };
   }
   try {
     const sigBytes = base64urlDecode(sSeg);
@@ -76,10 +78,10 @@ export async function verifyEs256Jwt(
     );
     if (!valid) return { ok: false, error: 'ECDSA signature verification failed' };
     return { ok: true, header, payload };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error: `Signature verify threw: ${err instanceof Error ? err.message : String(err)}`,
+      error: 'ECDSA signature verification error',
     };
   }
 }
@@ -98,16 +100,21 @@ export async function createSdDisclosures(
   return { _sd, disclosures };
 }
 
+export type StatusCheckOutcome = 'valid' | 'revoked' | 'invalid_status_reference';
+
 export async function verifySdJwtPresentationWebCrypto(opts: {
   vpTokenString: string;
   issuerPublicKey: CryptoKey;
   expectedAud: string;
   expectedNonce: string;
+  expectedVct: string;
+  expectedKid: string;
   expectedStatusListUri: string;
-  isStatusRevoked: (idx: number) => boolean;
+  checkStatusIndex: (idx: number) => StatusCheckOutcome;
 }): Promise<{
   ok: boolean;
   disclosedClaims?: Record<string, unknown>;
+  failureReason?: 'invalid_status_reference' | 'revoked';
   errors: string[];
 }> {
   const parts = opts.vpTokenString.split('~');
@@ -122,35 +129,65 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
   const disclosureSegments = parts.slice(1, parts.length - 1).filter(Boolean);
   const sdJwtWithDisclosures = parts.slice(0, parts.length - 1).join('~') + '~';
 
-  // 1. Verify Issuer ES256 signature on SD-JWT VC
+  // 1. Verify Issuer ES256 signature, kid, vct, and mandatory exp on SD-JWT VC
   const vcVerify = await verifyEs256Jwt(sdJwtPart, opts.issuerPublicKey, 'vc+sd-jwt');
   if (!vcVerify.ok) {
     return { ok: false, errors: [`Signature verification failed: ${vcVerify.error}`] };
+  }
+  if (vcVerify.header.kid !== opts.expectedKid) {
+    return { ok: false, errors: ['Unexpected or missing issuer kid'] };
   }
   const payload = vcVerify.payload;
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof payload.iss !== 'string' || !payload.iss) {
     return { ok: false, errors: ['Missing iss claim'] };
   }
-  if (typeof payload.vct !== 'string' || !payload.vct) {
-    return { ok: false, errors: ['Missing vct claim'] };
+  if (payload.vct !== opts.expectedVct) {
+    return { ok: false, errors: ['Unexpected credential vct'] };
   }
-  if (typeof payload.exp === 'number' && payload.exp < nowSec) {
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    return { ok: false, errors: ['Missing or invalid exp claim'] };
+  }
+  if (payload.exp <= nowSec) {
     return { ok: false, errors: ['Credential expired'] };
   }
   if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 30) {
     return { ok: false, errors: ['Credential not yet valid'] };
   }
 
-  // 2. Revocation check (StatusList2021) — fail-closed for untrusted status list URI
-  const statusObj = payload.status as { status_list?: { idx?: unknown; uri?: unknown } } | undefined;
-  if (statusObj?.status_list) {
-    const { idx, uri } = statusObj.status_list;
-    if (uri !== opts.expectedStatusListUri || typeof idx !== 'number') {
-      return { ok: false, errors: ['Revocation status list untrusted or malformed'] };
+  // 2. Status check (StatusList2021) — fail-closed; out-of-range index yields invalid_status_reference
+  if (payload.status !== undefined) {
+    const statusObj =
+      payload.status && typeof payload.status === 'object'
+        ? (payload.status as { status_list?: { idx?: unknown; uri?: unknown } })
+        : undefined;
+    const statusList = statusObj?.status_list;
+    if (
+      !statusList ||
+      typeof statusList !== 'object' ||
+      statusList.uri !== opts.expectedStatusListUri ||
+      typeof statusList.idx !== 'number'
+    ) {
+      return {
+        ok: false,
+        failureReason: 'invalid_status_reference',
+        errors: ['invalid_status_reference'],
+      };
     }
-    if (opts.isStatusRevoked(idx)) {
-      return { ok: false, errors: [`Credential revoked (status_list idx: ${idx})`] };
+    const statusOutcome = opts.checkStatusIndex(statusList.idx);
+    if (statusOutcome === 'invalid_status_reference') {
+      return {
+        ok: false,
+        failureReason: 'invalid_status_reference',
+        errors: ['invalid_status_reference'],
+      };
+    }
+    if (statusOutcome === 'revoked') {
+      return {
+        ok: false,
+        failureReason: 'revoked',
+        errors: ['Credential revoked'],
+      };
     }
   }
 
@@ -184,7 +221,11 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
   if (kbPayload.nonce !== opts.expectedNonce) {
     return { ok: false, errors: ['nonce mismatch'] };
   }
-  if (typeof kbPayload.iat !== 'number' || nowSec - kbPayload.iat > 600 || kbPayload.iat > nowSec + 30) {
+  if (
+    typeof kbPayload.iat !== 'number' ||
+    nowSec - kbPayload.iat > 600 ||
+    kbPayload.iat > nowSec + 30
+  ) {
     return { ok: false, errors: ['kb+jwt iat invalid or expired'] };
   }
   const expectedSdHash = await sha256Base64url(sdJwtWithDisclosures);
@@ -194,8 +235,14 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
 
   // 4. Verify selective disclosures against issuer-signed `_sd` digests (fail-closed)
   const sdDigests = new Set(Array.isArray(payload._sd) ? (payload._sd as string[]) : []);
+  const seenSegments = new Set<string>();
+  const seenClaimNames = new Set<string>();
   const disclosedClaims: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const seg of disclosureSegments) {
+    if (seenSegments.has(seg)) {
+      return { ok: false, errors: ['Duplicate SD-JWT disclosure segment'] };
+    }
+    seenSegments.add(seg);
     const digest = await sha256Base64url(seg);
     if (!sdDigests.has(digest)) {
       return { ok: false, errors: ['Disclosed claim digest not present in issuer-signed _sd'] };
@@ -208,6 +255,10 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
     if (claimName === '__proto__' || claimName === 'constructor' || claimName === 'prototype') {
       return { ok: false, errors: ['Disallowed claim name in SD-JWT disclosure'] };
     }
+    if (seenClaimNames.has(claimName)) {
+      return { ok: false, errors: ['Duplicate claim name in SD-JWT disclosures'] };
+    }
+    seenClaimNames.add(claimName);
     disclosedClaims[claimName] = decoded[2];
   }
 
