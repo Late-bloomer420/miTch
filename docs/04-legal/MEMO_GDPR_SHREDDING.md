@@ -65,7 +65,7 @@ as a security measure; it does **not** by itself establish that key destruction 
 *   **Quantum / cryptographic horizon**: if the cipher is later broken, retained ciphertext becomes
     readable again. Mitigation: retention shorter than the cryptographic horizon; PQC roadmap.
 *   **Key leakage before destruction**: if `K_trans` is logged, copied or leaked, erasure is void.
-    Mitigation: memory protection (perspectively TEE), code audits, tests that the key is never logged.
+    Mitigation: memory protection (prospectively a TEE), code audits, tests that the key is never logged.
 *   **Implementation gap**: see caveats in §2.
 
 ## 5. Status
