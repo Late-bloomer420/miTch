@@ -8,6 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0a0e17">
+  <meta name="referrer" content="no-referrer">
+  <!-- GitHub Pages cannot send HTTP response headers (so frame-ancestors is unenforceable here; the hosted Wallet PWA lives on its own Cloudflare Pages origin with HTTP _headers). 'unsafe-inline' remains on this single-file page because of inline scripts/onclick/styles; no 'unsafe-eval'. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://askmi-live-api.askmi.workers.dev; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>AskMI — The Forgetting Layer | Interactive Demo</title>
   <!-- OpenGraph -->
   <meta property="og:title" content="AskMI — The Forgetting Layer">
@@ -20,9 +23,7 @@
   <meta name="twitter:title" content="AskMI — The Forgetting Layer">
   <meta name="twitter:description" content="Privacy Middleware — Reference Demo. Interactive Demo.">
   <meta name="twitter:image" content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630' fill='%230a0e17'%3E%3Crect width='1200' height='630' rx='0'/%3E%3Ctext x='600' y='260' text-anchor='middle' font-family='system-ui' font-size='72' font-weight='800' fill='%236366f1'%3E🔒 AskMI%3C/text%3E%3Ctext x='600' y='340' text-anchor='middle' font-family='system-ui' font-size='36' fill='%238892a8'%3EThe Forgetting Layer%3C/text%3E%3Ctext x='600' y='420' text-anchor='middle' font-family='system-ui' font-size='22' fill='%236366f1'%3EPrivacy Middleware — Reference Demo%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- System font stack only (no third-party font CDN requests on page load). -->
   <script src="vendor/qrcode.min.js"></script>
   <style>
     :root {
@@ -2029,7 +2030,7 @@
 
       <div class="live-edge-actions">
         <button type="button" class="live-edge-btn primary" id="live-btn-qr" onclick="startLiveWalletQrSession()">📱 Test mit Wallet per QR starten</button>
-        <a href="wallet/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 miTch-Wallet öffnen ↗</a>
+        <a href="https://askmi-wallet.pages.dev/" target="_blank" rel="noopener noreferrer" class="live-edge-btn" style="text-decoration:none;display:inline-flex;align-items:center">🔐 AskMI-Wallet öffnen ↗</a>
       </div>
 
       <p style="font-size:0.86rem;color:var(--text-dim)">
@@ -2075,7 +2076,7 @@
         <ul>
           <li><strong>Issuer Trust:</strong> Signed live with real ECDSA P-256 keys by our Cloudflare Edge self-asserted issuer (<code>did:web:askmi-live-api.askmi.workers.dev</code>) — <em>not</em> a government eID (ID Austria / EUDI PID) yet.</li>
           <li><strong>Claim Granularity:</strong> This demo requests <code>age-over-18-v1</code> only; it will not fall back to numeric age. This is an issuer assertion, not a zero-knowledge proof.</li>
-          <li><strong>Edge Session Storage:</strong> Sessions are stored in Cloudflare KV (eventually consistent across global edge PoPs); closed pilot/production upgrades to per-session SQLite Durable Objects.</li>
+          <li><strong>Edge Session Storage:</strong> Sessions are stored in per-session SQLite Durable Objects (atomic one-shot consumption per <code>sessionId</code>, not global across sessions); expired sessions fail closed and are purged via Durable Object alarms.</li>
           <li><strong>Device &amp; Network Boundary:</strong> Selective disclosure prevents excess payload claims, but does not erase browser/JS runtime copies or hide network/IP metadata. Sections below remain illustrative scenarios.</li>
         </ul>
       </div>
@@ -5673,7 +5674,7 @@
       el.replaceChildren(frag);
     }
 
-    // ─── Cross-Device Real Wallet QR Session (Cloudflare Edge + /wallet/) ───
+    // ─── Cross-Device Wallet QR Session (Cloudflare Edge + dedicated askmi-wallet.pages.dev) ───
     let liveQrPollTimer = null;
 
     function stopLiveQrPolling() {
@@ -5709,11 +5710,6 @@
         const parsed = new URL(String(rawUrl));
         if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) {
           return null;
-        }
-        if (parsed.origin === 'https://late-bloomer420.github.io' &&
-            ['/miTch/wallet/', '/miTch/wallet'].includes(parsed.pathname)) {
-          parsed.pathname = '/miTch/wallet/';
-          return parsed.href;
         }
         if (parsed.origin === 'https://askmi-wallet.pages.dev' && parsed.pathname === '/') {
           return parsed.href;
