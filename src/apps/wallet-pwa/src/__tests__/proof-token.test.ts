@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { identityChallenge, type IdentityAssertion } from '@askmi/shared-crypto';
 import {
   createProofToken,
   decodeProofTokenHeader,
   verifyProofToken,
   type ProofTokenSigner,
 } from '../utils/proof-token';
+import { fakePasskey } from './helpers/fake-passkey';
 
 const enc = new TextEncoder();
 const b64url = (bytes: Uint8Array) =>
@@ -13,8 +13,6 @@ const b64url = (bytes: Uint8Array) =>
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
-const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
-  new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
 
 async function p256() {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -22,19 +20,6 @@ async function p256() {
     'verify',
   ]);
   return { keys, jwk: await crypto.subtle.exportKey('jwk', keys.publicKey) };
-}
-
-function p1363ToDer(sig: Uint8Array): Uint8Array {
-  const int = (b: Uint8Array) => {
-    let i = 0;
-    while (i < b.length - 1 && b[i] === 0) i++;
-    let v = b.slice(i);
-    if (v[0] & 0x80) v = Uint8Array.of(0, ...v);
-    return Uint8Array.of(0x02, v.length, ...v);
-  };
-  const r = int(sig.slice(0, 32));
-  const s = int(sig.slice(32));
-  return Uint8Array.of(0x30, r.length + s.length, ...r, ...s);
 }
 
 /** Software signer: raw P-256 ECDSA (P1363), like the wallet's session identity key. */
@@ -57,36 +42,13 @@ async function softwareSigner() {
 
 /** Hardware signer: a simulated passkey answering like navigator.credentials.get. */
 async function passkeySigner(rpId = 'wallet.example') {
-  const { keys, jwk } = await p256();
+  const passkey = await fakePasskey(rpId);
   const signer: ProofTokenSigner = {
     key: 'hardware-passkey',
     kid: 'did:askmi:user-wallet-001#passkey-identity-key',
-    sign: async (input): Promise<IdentityAssertion> => {
-      const clientDataJSON = enc.encode(
-        JSON.stringify({
-          type: 'webauthn.get',
-          challenge: b64url(new Uint8Array(await identityChallenge(input))),
-          origin: 'https://wallet.example',
-        })
-      );
-      const authenticatorData = new Uint8Array(37);
-      authenticatorData.set(await sha256(enc.encode(rpId)), 0);
-      authenticatorData[32] = 0x05;
-      const signed = new Uint8Array([...authenticatorData, ...(await sha256(clientDataJSON))]);
-      const sig = new Uint8Array(
-        await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, signed)
-      );
-      return {
-        version: 1,
-        credentialId: 'cred-1',
-        rpId,
-        authenticatorData: b64url(authenticatorData),
-        clientDataJSON: b64url(clientDataJSON),
-        signature: b64url(p1363ToDer(sig)),
-      };
-    },
+    sign: (input) => passkey.sign(input),
   };
-  return { signer, jwk };
+  return { signer, jwk: passkey.jwk };
 }
 
 const PAYLOAD = { type: 'ProofOfExistence', hash: 'abc123', hashAlg: 'SHA-256' };

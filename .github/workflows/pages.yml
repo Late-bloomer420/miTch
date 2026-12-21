@@ -1,7 +1,9 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ['miTch CI/CD Pipeline']
+    types: [completed]
     branches: [master]
   workflow_dispatch:
 
@@ -12,33 +14,52 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout verified commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Verify live public Boolean demo dependencies
+        run: node deploy/cloudflare-worker/scripts/check-pages-release.mjs
 
       - name: Prepare Pages artifact
         run: |
-          mkdir -p _site
-          # Pages source now lives in the neutral top-level site/ dir (extracted
-          # from poc-hardened so the deploy no longer depends on that package).
+          mkdir -p _site/vendor _site/wallet
           cp site/index.html _site/index.html
-          # Simple 404 redirect to index for SPA-like behaviour
+          cp site/vendor/qrcode.min.js _site/vendor/qrcode.min.js
+          # Legacy /miTch/wallet/ path now serves a static retirement notice, redirect to
+          # https://askmi-wallet.pages.dev/, and scoped local cleanup (no Wallet PWA bundle on github.io).
+          cp site/wallet/index.html _site/wallet/index.html
+          cp site/wallet/style.css _site/wallet/style.css
+          cp site/wallet/cleanup.js _site/wallet/cleanup.js
+          # Simple 404 fallback to index
           cp _site/index.html _site/404.html
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

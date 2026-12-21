@@ -22,6 +22,6 @@ export type {
   WalletOpenedResult,
 } from './core/types.js';
 
-export { ageLiquorStorePolicy, lookupPolicy } from './core/policies.js';
+export { ageLiquorStorePolicy, ageOver18Policy, lookupPolicy } from './core/policies.js';
 export { InMemoryAskMIConnectSessionStore } from './core/session-store.js';
 export { createAskMIConnect } from './core/verifier.js';

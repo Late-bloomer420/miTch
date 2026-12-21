@@ -10,6 +10,7 @@ import {
 } from '@askmi/shared-crypto';
 import { ASKMI_DEMO, ASKMI_SCENARIO_VCT } from '@askmi/shared-types';
 import { app, setIssuerKeyResolver } from '../app';
+import { stubSignedStatusList, TEST_STATUS_LIST_URI } from './helpers/signed-status-list';
 
 describe('integrated Connect numeric-age route', () => {
   let issuer: CryptoKeyPair;
@@ -32,6 +33,7 @@ describe('integrated Connect numeric-age route', () => {
     );
     trustListResolver.clearCache();
     setIssuerKeyResolver(async (iss) => (iss === ASKMI_DEMO.issuerUri ? issuer.publicKey : null));
+    await stubSignedStatusList(issuer, ASKMI_DEMO.issuerUri);
   });
   async function start() {
     const created = await request(app)
@@ -56,6 +58,7 @@ describe('integrated Connect numeric-age route', () => {
         vct,
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
+        status: { status_list: { idx: 0, uri: TEST_STATUS_LIST_URI } },
         ...claims,
       },
       issuer.privateKey
@@ -194,6 +197,7 @@ describe('integrated Connect numeric-age route', () => {
         vct: ASKMI_SCENARIO_VCT['liquor-store'],
         cnf: await buildCNFClaim(holder.publicKey),
         iat: Math.floor(Date.now() / 1000),
+        status: { status_list: { idx: 0, uri: TEST_STATUS_LIST_URI } },
         _sd,
       },
       issuer.privateKey
