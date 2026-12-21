@@ -15,6 +15,7 @@ import { DecisionCapsule } from '@askmi/shared-types';
 import { WebAuthnService } from '@askmi/shared-crypto';
 import { SecureZone } from './SecureZone';
 import { translateReason, translateClaim } from '../utils/i18n';
+import { heldBackClaims } from '../utils/authorized-disclosure';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -215,6 +216,7 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
   }
 
   const hasNoClaims = provenClaims.length === 0 && rawClaims.length === 0;
+  const heldBack = heldBackClaims(capsule);
 
   return (
     <div className="secure-backdrop">
@@ -301,6 +303,15 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
             </span>
           )}
         </div>
+
+        {heldBack.length > 0 && (
+          <div role="group" aria-label="Asked for, not shared" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 8, letterSpacing: 1 }}>
+              ASKED FOR, NOT SHARED
+            </div>
+            <ClaimChips claims={heldBack} variant="blocked" />
+          </div>
+        )}
 
         {/* Inc 3 — DataFlow Transparency: honest linkability statement.
             Factual only, no risk-score. Rendered solely when the caller knows

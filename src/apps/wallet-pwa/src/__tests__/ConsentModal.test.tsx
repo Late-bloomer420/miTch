@@ -313,3 +313,39 @@ describe('ConsentModal — Countdown', () => {
     expect(screen.queryByText(/Session expires/i)).not.toBeInTheDocument();
   });
 });
+
+describe('ConsentModal — asked for but not shared', () => {
+  const requirement = {
+    credential_type: 'EmploymentCredential',
+    allowed_claims: ['role'],
+    proven_claims: ['age >= 18'],
+    selected_credential_id: 'vc-1',
+    issuer_trust_refs: [],
+  };
+  const renderWith = (requested_claims?: string[]) =>
+    render(
+      <ConsentModal
+        capsule={makeCapsule({ authorized_requirements: [{ ...requirement, requested_claims }] })}
+        reasonCodes={[]}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />
+    );
+
+  it('lists what the verifier asked for and does not get', () => {
+    renderWith(['role', 'shoeSize']);
+    const block = screen.getByRole('group', { name: /asked for, not shared/i });
+    expect(block).toHaveTextContent('shoeSize');
+    expect(block).not.toHaveTextContent(/role/i);
+  });
+
+  it('shows no block when nothing was held back', () => {
+    renderWith(['role']);
+    expect(screen.queryByRole('group', { name: /asked for, not shared/i })).toBeNull();
+  });
+
+  it('makes no statement when the original request is unknown', () => {
+    renderWith(undefined);
+    expect(screen.queryByText(/not shared/i)).toBeNull();
+  });
+});
