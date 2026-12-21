@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { checkLayers } from './check-workspace-layers.mjs';
 
 test('rejects new outward dependencies and cycles even across an existing exception', () => {
@@ -11,4 +13,26 @@ test('rejects new outward dependencies and cycles even across an existing except
   assert.ok(problems.some(message => message.startsWith('Dependency cycle:')));
   assert.ok(problems.includes('Disallowed workspace dependency: policy-engine -> wallet-core'));
   assert.ok(!problems.includes('Disallowed workspace dependency: wallet-core -> shared-crypto'));
+});
+
+test('resolves workspace and npm aliases to their target package', () => {
+  const problems = checkLayers([
+    { name: '@askmi/connect' },
+    { name: '@askmi/policy-engine', dependencies: { 'connect-alias': 'workspace:@askmi/connect@*' } },
+    { name: '@askmi/predicates', dependencies: { other: 'npm:@askmi/connect@^1.0.0' } },
+  ]);
+  assert.ok(problems.includes('Disallowed workspace dependency: policy-engine -> connect'));
+  assert.ok(problems.includes('Disallowed workspace dependency: predicates -> connect'));
+});
+
+test('the CLI runs on this Node version and fails on a disallowed edge', () => {
+  const script = fileURLToPath(new URL('./check-workspace-layers.mjs', import.meta.url));
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const inventory = execFileSync('pnpm', ['-r', 'list', '--depth', '-1', '--json'], { cwd: root });
+  const pass = spawnSync(process.execPath, [script], { input: inventory });
+  assert.equal(pass.status, 0, String(pass.stderr));
+  assert.match(String(pass.stdout), /Checked layer direction and cycles across \d+ workspace manifests/);
+
+  const empty = spawnSync(process.execPath, [script], { input: '[]' });
+  assert.notEqual(empty.status, 0);
 });

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Manifest-level model of the layers in docs/03-architecture/ARCHITECTURE_DECOUPLING.md.
 const members = {
@@ -10,7 +11,7 @@ const members = {
     'mdoc', 'mock-issuer', 'oid4vci', 'oid4vp', 'oid4vp-verifier', 'revocation-statuslist',
     'secure-memory', 'secure-storage', 'shared-crypto', 'verifier-sdk', 'webauthn-verifier'],
   entry: ['issuer-mock', 'verifier-demo-root', 'verifier-backend', 'verifier-frontend',
-    'wallet-pwa', 'consent-ui', 'demo-liquor-store', 'mcp-server'],
+    'wallet-pwa', 'consent-ui', 'demo-liquor-store', 'mcp-server', 'live-api-worker'],
   tooling: ['askmi-monorepo', 'benchmarks', 'evidence', 'integration-tests',
     'phase0-security', 'poc-hardened', 'secure-ui-test'],
 };
@@ -34,6 +35,13 @@ const layerByName = new Map(Object.entries(members).flatMap(([layer, names]) =>
   names.map(name => [name, layer])));
 const nameOf = name => name.replace(/^@askmi\//, '');
 
+// An alias such as "x": "workspace:@askmi/connect@*" or "npm:@askmi/connect@^1" links the
+// target package under another key; check the edge against the target, not the key.
+function workspaceTarget(key, spec) {
+  const match = typeof spec === 'string' && /^(?:workspace|npm):((?:@[^/@]+\/)?[^@]+)(?:@.*)?$/.exec(spec);
+  return match ? match[1] : key;
+}
+
 export function checkLayers(manifests) {
   const names = new Set(manifests.map(m => m.name));
   const graph = new Map();
@@ -42,8 +50,10 @@ export function checkLayers(manifests) {
     const name = nameOf(manifest.name);
     const layer = layerByName.get(name);
     if (!layer) problems.push('Unclassified workspace package: ' + manifest.name);
-    const deps = Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies,
-      ...manifest.peerDependencies }).filter(dep => names.has(dep));
+    const deps = [...new Set(Object.entries({ ...manifest.dependencies,
+      ...manifest.optionalDependencies, ...manifest.peerDependencies })
+      .map(([key, spec]) => workspaceTarget(key, spec))
+      .filter(dep => names.has(dep)))];
     graph.set(manifest.name, deps);
     for (const dep of deps) {
       const edge = name + ' -> ' + nameOf(dep);
@@ -70,7 +80,9 @@ export function checkLayers(manifests) {
   return problems;
 }
 
-if (import.meta.main) {
+// import.meta.main needs Node >= 24.2; CI runs Node 22, where it is undefined and would
+// silently skip the check. Compare the entry path instead.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const workspace = JSON.parse(readFileSync(0, 'utf8'));
   if (!workspace.length) throw new Error('Empty workspace inventory');
   const manifests = workspace.map(({ path }) => JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')));
