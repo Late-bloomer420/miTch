@@ -5,7 +5,10 @@
 **Gate targets:** 20 completed interviews; at least 8 problem confirmations; at least 3 interviews that identify a budget owner, procurement trigger, or deadline  
 **Roadmap:** [#142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM tracker:** [#143](https://github.com/Late-bloomer420/miTch/issues/143)  
+**Revision 2026-11-23:** added hypothesis variant B, module D and concept test B for [#338](https://github.com/Late-bloomer420/miTch/issues/338). Gate targets and counting rules are unchanged.
 **Pilot decision (2026-12-11):** [#380 — age-restricted commerce (DACH) replaces hotel as primary pilot](https://github.com/Late-bloomer420/miTch/issues/380)
+**G-ARC gate (#380):** 5 completed interviews with age-restricted commerce operators, held from 22 December 2026; at least 2 problem confirmations that come with a budget owner, procurement trigger or deadline. Pass: build the verifier API (askmi-dev/vericred#66) with age-restricted commerce as the first vertical. Miss: evaluate carsharing/mDL, the next-ranked branch in the market matrix. G-ARC is counted with the rules in section 10 and reported separately in section 11; the G1 targets above are unchanged.
+**Revision 2026-12-12:** added the G-ARC gate, the selection basis (section 1.1), counter-evidence questions for age-restricted commerce (module A, questions 8–10), a per-check price question for operators (question 15), concept test A and the G-ARC report block.
 
 > This kit tests a market hypothesis. It does not claim certification, compliance, production readiness, customers, revenue, or European Commission endorsement.
 
@@ -20,6 +23,25 @@ The interview must test whether an organisation has a concrete problem in decidi
 3. which policy, trust source, registration scope, and software revision produced a decision;
 4. what happens when a rulebook, credential schema, wallet, or connector changes; and
 5. whether review evidence can be retained without retaining complete credential payloads.
+
+### 1.1 Why this workflow: selection basis
+
+The pilot branch was chosen from a verifier market matrix of 13 branches, scored on obligation density, willingness to pay, check volume, market size, EUDI fit, solo-founder sales speed and scalability (#380). Recorded scores: age-restricted commerce 4.25/5, carsharing/mDL 3.60 (fallback if G-ARC misses), hotel 3.00 (contrast cohort).
+
+The full matrix is not yet in this repository; adding it as a dated record is tracked in [#389](https://github.com/Late-bloomer420/miTch/issues/389). Until then, treat the scores as the owner's estimates, not as evidence. The interviews test them: willingness to pay, check volume and sales speed are the scores most exposed to interview evidence.
+
+The strongest known counter-evidence to test (from the #326 baseline, `docs/qa/AGE_VERIFIER_BASELINE_COMPARISON_2026-11-23.md`):
+
+- The EU age verification solution gives a yes/no over-18 proof with no stated fee to the relying party. It does not state an over-16 proof, which German beer and wine sales need.
+- Commercial age checks are already cheap: published prices start around USD 0.10 per check (age estimation), so per-check price alone is not an advantage.
+- Delivery services may already cover the door check (driver ID check, age-verified parcel services).
+- miTch cannot yet verify the EU age credential format (`eu.europa.ec.av.1` mdoc, #97).
+
+### Hypothesis variant B: registration scope before sending (#338)
+
+Relying parties must hold a registration certificate that lists their intended use and the credentials and claims they may request (Implementing Regulation (EU) 2025/848, amended by 2026/1730). The wallet checks a request against that certificate and warns the user when it goes beyond it. Nothing on the relying-party side checks the request **before** it is sent. The test question: does a relying party, intermediary or registrar have a concrete problem with (a) keeping requests within the registered scope as products, schemas and certificates change, and (b) proving afterwards why a request was allowed?
+
+Variant B is tested inside the same interviews and counted under the same rules. It is not a separate programme. Record whether module D was used, so its evidence can be reported separately.
 
 Do not lead with a wallet product, zero-knowledge claims, a feature tour, or a sales pitch. Ask about the interviewee's current workflow before describing AskMI.
 
@@ -48,6 +70,7 @@ Use the S01 cohort as the minimum mix:
 | Integrator/service platform | CTO, identity/IAM lead, solution architect, delivery lead | 3+ |
 | Identity/privacy/security owner | EUDI product owner, IAM lead, privacy engineering, security architecture | 3+ |
 | Second cohort | Fill evidence gaps while preserving role diversity | 10 |
+| — of which, for variant B | Wallet intermediary or connector provider, registration/access-certificate provider, national registrar or supervisor, compliance lead at a regulated relying party (bank, telco, health, transport) | 3+ |
 
 Avoid filling the sample with people who share the same organisation, role, or relationship to the project.
 
@@ -137,6 +160,7 @@ Ask these questions in order. Use the prompts only when the answer needs clarifi
 15. **For one bounded journey, what would make a €12,000–€25,000 readiness engagement credible or impossible?**
     - For an early design partner, test the €7,500–€12,000 range only in exchange for agreed evidence or case-study value.
     - Ask for reasoning; do not negotiate during discovery.
+    - **Age-restricted commerce operators:** skip the readiness-engagement price. Ask instead what they pay per check or per month today, and at what per-check price a wallet-based check would be worth testing. Record the answer for #374; do not quote a price.
 
 ### E. Outcome and referral — 5 minutes
 
@@ -164,6 +188,9 @@ Use one module after question 10. Do not ask every module in the same interview.
 5. Wer haftet bei einer Abgabe an Minderjährige, und was war der teuerste oder unangenehmste Vorfall?
 6. Wer entscheidet über die AV-Lösung und über das Budget dafür? Gibt es einen Auslöser (Kontrolle, Verband, Versicherung, Plattform-Vorgabe)?
 7. Welcher einzelne Prüfschritt (Tür oder Checkout) wäre klein genug für einen Test?
+8. Müssen Sie zwischen 16 und 18 unterscheiden (zum Beispiel Bier und Wein gegenüber Spirituosen)? Wie lösen Sie das heute?
+9. Wenn Kundinnen und Kunden einen kostenlosen staatlichen Altersnachweis aus einer Handy-Wallet zeigen könnten (EU-Altersverifikations-App, nationale EUDI-Wallet): Was bräuchten Sie dann noch, das dieser Nachweis nicht liefert?
+10. Wenn Ihr Lieferpartner das Alter an der Tür bereits prüft: Was bleibt für Sie zu lösen, und wer haftet, wenn diese Prüfung versagt?
 
 #### English
 
@@ -174,6 +201,9 @@ Use one module after question 10. Do not ask every module in the same interview.
 5. Who is liable for a handover to a minor, and what was the most expensive or unpleasant incident?
 6. Who decides on the AV solution and its budget? Is there a trigger (inspection, association, insurer, platform requirement)?
 7. Which single check step (door or checkout) would be small enough to test?
+8. Do you need to tell over-16 from over-18 (for example beer and wine versus spirits)? How do you handle that today?
+9. If customers could show a free, state-issued age proof from a phone wallet (EU age verification app, national EUDI wallet), what would you still need that it does not give you?
+10. If your delivery partner already checks age at the door, what is left for you to solve, and who is liable if that check fails?
 
 ### B. Integrator or service platform
 
@@ -218,6 +248,37 @@ Use one module after question 10. Do not ask every module in the same interview.
 5. Which data must never appear in an evidence record?
 6. Which failures must result in denial by default?
 7. Which claim must a supplier avoid without independent assessment?
+
+### D. Relying-party registration and request scope (variant B, #338)
+
+Use with intermediaries, certificate providers, registrars or regulated relying parties. Ask about their current preparation first. Do not describe a solution before question 6.
+
+#### German
+
+1. Wie bereiten Sie die Registrierung als Relying Party vor, oder wie unterstützen Sie Kunden dabei? Wer legt fest, welche Zwecke und Claims eingetragen werden?
+2. Wie stellen Sie sicher, dass eine konkrete Wallet-Anfrage im registrierten Umfang bleibt? Wer prüft das, und wann?
+3. Was passiert heute, wenn sich ein Produkt, ein Credential-Schema oder das Registrierungszertifikat ändert? Woran merken Sie, dass eine Anfrage nicht mehr passt?
+4. Was wäre die Folge, wenn Nutzer bei Ihrer Anfrage eine Wallet-Warnung sehen, weil sie über die Registrierung hinausgeht? Ist das schon vorgekommen oder getestet worden?
+5. Welchen Nachweis verlangen Datenschutz, Revision oder Aufsicht dafür, warum eine Anfrage zulässig war? Wie erbringen Sie ihn heute?
+6. Bis wann müssen Sie registriert sein oder Wallets akzeptieren, und was treibt diesen Termin?
+7. Wer würde eine Prüfung der Anfrage vor dem Senden bezahlen: die Relying Party, der Intermediär, oder niemand, weil die Wallet ohnehin warnt?
+
+#### English
+
+1. How do you prepare relying-party registration, or support customers with it? Who decides which purposes and claims go into it?
+2. How do you make sure a specific wallet request stays within the registered scope? Who checks that, and when?
+3. What happens today when a product, a credential schema or the registration certificate changes? How do you notice that a request no longer fits?
+4. What would it cost you if users saw a wallet warning because your request goes beyond the registration? Has that happened or been tested?
+5. What evidence do privacy, audit or supervisors require for why a request was allowed? How do you provide it today?
+6. By when must you be registered or accept wallets, and what drives that date?
+7. Who would pay for checking a request before it is sent: the relying party, the intermediary, or nobody, because the wallet warns anyway?
+
+Disconfirming answers to record explicitly:
+- the intermediary or certificate provider already checks requests;
+- a wallet warning is acceptable or never happens in practice;
+- registration scope is set once and never changes;
+- no one asks for evidence beyond the certificate itself.
+- the receipt is seen as too expensive, or the registrar or supervisor does not want to own software assurance (expected tensions named in arXiv 2609.26220, §8).
 
 ## 7. Short 15-minute version
 
@@ -268,6 +329,38 @@ Follow with:
 
 Use the same four follow-up questions above.
 
+### Concept test A: age check at the door (age-restricted commerce, after module A)
+
+#### German
+
+> Ich teste folgende Arbeitshypothese: Bei der Übergabe zeigt die Kundin oder der Kunde mit der Handy-Wallet nur „über 16" oder „über 18", ohne Geburtsdatum und ohne Ausweiskopie. Das Lieferpersonal scannt einen QR-Code, sieht Ja oder Nein, und Sie erhalten einen Nachweis, dass und wie geprüft wurde, ohne personenbezogene Daten zu speichern.  
+>   
+> Welcher Teil wäre für Sie nützlich, welcher unnötig und welcher unklar?
+
+#### English
+
+> I am testing this working hypothesis: at handover, the customer uses a phone wallet to show only "over 16" or "over 18", with no date of birth and no ID copy. The driver scans a QR code and sees yes or no, and you receive a record that the check happened and how, without storing personal data.  
+>   
+> Which part would be useful to you, which part unnecessary, and which part unclear?
+
+Use the same four follow-up questions, plus: what happens at the door when the customer has no wallet?
+
+### Concept test B: registration scope (only after module D)
+
+#### German
+
+> Ich teste eine zweite Arbeitshypothese: Bevor eine Relying Party eine Wallet-Anfrage sendet, prüft eine Komponente sie gegen das eigene Registrierungszertifikat, also gegen Zweck, Credentials und Claims. Sie blockiert Anfragen außerhalb des registrierten Umfangs und erzeugt einen datensparsamen Nachweis, warum eine Anfrage zulässig war. Das soll Wallet-Warnungen vermeiden und die Prüfung nach Änderungen beschleunigen.  
+>   
+> Welcher Teil wäre nützlich, welcher unnötig und welcher unklar?
+
+#### English
+
+> I am testing a second working hypothesis: before a relying party sends a wallet request, a component checks it against the party's own registration certificate (purpose, credentials and claims). It blocks requests outside the registered scope and produces a data-minimised record of why a request was allowed. The aim is to avoid wallet warnings and to speed up review after changes.  
+>   
+> Which part would be useful, which part unnecessary, and which part unclear?
+
+Use the same four follow-up questions.
+
 ## 9. Interview scorecard
 
 > [!WARNING]
@@ -307,11 +400,15 @@ Complete this immediately after the interview, in your private copy.
 | Qualifying buyer signal | Yes / No |
 | Procurement path | |
 | Readiness Sprint price reaction | Credible / Too high / Too low / No budget / Unclear |
+| Current age-check cost (age-restricted commerce) | Per check / per month / none / not asked |
+| Counts toward G-ARC | Yes / No |
 | Required deliverable | |
 | Success measure | |
 | Alternatives | |
 | Objections | |
 | Referral role | |
+| Module D / variant B used | Yes / No |
+| Variant B problem confirmation | Yes / No / Unclear / Not asked |
 | Private evidence reference | |
 | Interviewer inference | |
 | Follow-up action | |
@@ -386,7 +483,17 @@ Publish only anonymised counts and approved findings.
 - Procurement trigger/deadline:
 - Selected age-restricted commerce workflow:
 - Price/procurement finding:
+- Variant B (#338), from interviews with module D only — confirmations / buyer signals / strongest contrary evidence:
 - Strongest contrary evidence:
+
+### G-ARC (age-restricted commerce, #380)
+
+- Completed operator interviews since 22 Dec 2026: X / 5
+- Problem confirmations with a budget owner, trigger or deadline: X / 2
+- Current age-check cost reported (range only): 
+- Counter-evidence: free EU/state wallet proof sufficient / delivery partner already checks / over-16 not needed / other:
+- [ ] PASS — build the verifier API (askmi-dev/vericred#66) with age-restricted commerce as the first vertical.
+- [ ] MISS — evaluate carsharing/mDL as the fallback (market matrix, #389).
 
 ### Decision
 
