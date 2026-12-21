@@ -35,7 +35,7 @@ The lenient variant skipped malformed or unmatched disclosures; RFC 9901 §7.1 r
 - Scope is `audit-log`, `oid4vp` and `shared-crypto` with their built dependencies. Full-repo `pnpm test`, `pnpm lint` and the other CI jobs were not run for this record; CI on master at `4696bce` is the broader check.
 - No real anchoring, contract, provider or verification exists. Nothing here supports an on-chain claim. F-05 / F-06 stay open as mitigated (#294).
 - Approval trail of #297: the PR merged after one approval from a collaborator without a review comment, while the Entire Findings gate had errored because the review agent had no credit. The owner sign-off for the public API behavior change of `verifyAnchor()` required by `CLAUDE.md` is therefore not separately documented. It is open until the repository owner records it (suggested place: #294).
-- The L2A-01 row in `BACKLOG.md` still reads "PR #297 open" on master. PR #339 corrects it; this record does not touch `BACKLOG.md` to avoid a conflicting edit.
+- At `4696bce` the L2A-01 row in `BACKLOG.md` still read "PR #297 open". A later backlog refresh on master corrected it (the row reads "#297 merged" when checked on 2026-12-21), so this record does not touch `BACKLOG.md`. PR #339 also edits that row; its edit is now redundant for L2A-01.
 
 ## Open work
 
@@ -46,7 +46,6 @@ The lenient variant skipped malformed or unmatched disclosures; RFC 9901 §7.1 r
 | L2A-04 `StateAnchorClient` labeling | #296; implemented in #301 (`21fc573`) | Close proposed in the backlog; owner confirmation pending |
 | DID timeout tests racing the 5 s test timeout | #377 | Open; test-only fix or resolver change to be decided |
 | Owner sign-off for the `verifyAnchor()` behavior change | #294 (to record) | Open |
-| Backlog row L2A-01 stale on master | #339 | Fix pending merge of #339 |
 
 ## Provenance
 
