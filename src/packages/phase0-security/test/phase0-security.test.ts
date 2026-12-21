@@ -430,6 +430,38 @@ describe('LocalAuditLog', () => {
         expect(result.valid).toBe(true);
     });
 
+    it('verifies a legacy timestamp before projecting it to null for export', async () => {
+        // Generated with the 4696bce writer, timestamp 1e20 and a fixed test key.
+        const fixture = {
+            sequence: 1, prevHash: 'GENESIS_HASH',
+            hash: 'dadb142391bbf9617e5083b331dfdbb585149f39c83f1841f4b8df32c8c5e006',
+            iv: 'ba2b4dfa39b8083662c0c468',
+            ciphertext: '2225904d89b6fdebbeabd616b506a43203cd5f26e308c2ca3f8428e4c40e5eecdf2eb8aebcf9a582a2c649a1b2b7934f8a26e27002da340abdbea95f3676217120c4b9b4e91cb2d91cef52a2',
+        };
+        const key = await crypto.subtle.importKey('raw', new Uint8Array(32), 'AES-GCM', false, ['decrypt']);
+        const generateKey = vi.spyOn(crypto.subtle, 'generateKey').mockResolvedValueOnce(key);
+        try {
+            await log.initialize();
+        } finally {
+            generateKey.mockRestore();
+        }
+        const storeFixture = (hash: string) => new Promise<void>((resolve, reject) => {
+            const tx = log['db']!.transaction('entries', 'readwrite');
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+            tx.objectStore('entries').put({ ...fixture, hash });
+        });
+        await storeFixture(fixture.hash);
+        expect(await log.verifyIntegrity()).toEqual({ valid: true });
+        expect(await log.exportForUser()).toMatchObject({
+            entries: [{ action: 'KEY_GENERATED', timestamp: null }],
+            integrityProof: { firstTimestamp: null, lastTimestamp: null },
+        });
+
+        await storeFixture('0'.repeat(64));
+        expect(await log.verifyIntegrity()).toEqual({ valid: false, brokenSequence: 1 });
+    });
+
     it('getAllEntries returns appended entries in order', async () => {
         await log.append({ timestamp: 100, action: 'CREDENTIAL_PRESENTED', verdict: 'ALLOW' });
         await log.append({ timestamp: 200, action: 'POLICY_EVALUATED', verdict: 'DENY' });
@@ -455,6 +487,30 @@ describe('LocalAuditLog', () => {
         expect(exported.entries).toHaveLength(0);
         expect(exported.integrityProof.rootHash).toBe('GENESIS_HASH');
         expect(exported.integrityProof.totalEntries).toBe(0);
+        expect(exported.integrityProof.firstTimestamp).toBeNull();
+        expect(exported.integrityProof.lastTimestamp).toBeNull();
+    });
+
+    it('distinguishes a genuine epoch from an unreadable encrypted event on export', async () => {
+        await log.append({ timestamp: 0, action: 'KEY_GENERATED' });
+        expect(await log.exportForUser()).toMatchObject({
+            entries: [{ timestamp: 0 }],
+            integrityProof: { firstTimestamp: 0, lastTimestamp: 0 },
+        });
+
+        const readerWithoutOriginalKey = new LocalAuditLog();
+        const report = await readerWithoutOriginalKey.exportForUser();
+        expect(JSON.parse(JSON.stringify(report))).toMatchObject({
+            entries: [{ action: '[ENCRYPTED - KEY LOST]', timestamp: null }],
+            integrityProof: { totalEntries: 1, firstTimestamp: null, lastTimestamp: null },
+        });
+        expect((await readerWithoutOriginalKey.verifyIntegrity()).valid).toBe(false);
+    });
+
+    it('rejects a non-finite timestamp before JSON encoding', async () => {
+        await expect(log.append({ timestamp: NaN, action: 'KEY_GENERATED' }))
+            .rejects.toThrow('Invalid audit event timestamp');
+        expect(await log.getAllEntries()).toEqual([]);
     });
 
     it('deleteAll clears all entries', async () => {
