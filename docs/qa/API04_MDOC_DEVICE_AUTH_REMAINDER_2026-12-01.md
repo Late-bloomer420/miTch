@@ -104,3 +104,6 @@ Limits: if a wallet holds two credentials of the same docType, the policy engine
 first by ID, so the other cannot be presented by proximity (existing behaviour, fail-closed). Entire's
 Security review and the miTch Privacy & Protocol Guardian did **not** run on this PR: Entire reports
 "Not included in the free plan". No specialist review evidence exists for this change.
+
+Build 32/32, tests 50/50 tasks (2781 passed, 0 failed), lint 14/14 (0 errors, 7 existing warnings),
+Node v22.24.0. The browser smoke check was not rerun for this follow-up. Not a security PASS.
