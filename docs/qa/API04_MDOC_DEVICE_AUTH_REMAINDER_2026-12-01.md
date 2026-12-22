@@ -84,3 +84,23 @@ Linux container, headless Chromium 1243):
 
 The two-tab case is tested with a simulated Web Lock, not with two real browser tabs. Not a
 security PASS; no gate moves.
+
+## 5. Second review follow-up — 2026-12-23
+
+Entire review on `89c7dc7`: 3 medium, 1 low. Two of them concern the `deviceKey` parameter added in §4.
+
+| Finding | Change | Proof (`wallet-pwa/src/__tests__/mdoc-device-auth.test.ts`) |
+|---|---|---|
+| Deleting a credential or resetting the wallet kept the mdoc private key | `deleteCredential` deletes the holder key first; `resetWallet` deletes every mdoc device key. The other holder keys on reset are #357 / PR #359 | "deleting a credential also deletes its private key", "resetting the wallet deletes every mdoc private key" |
+| `addMdocCredential` could leave a credential without its key, or overwrite a usable one | Key is written first and removed again if the credential write fails; an ID that is already stored is rejected | "a failed key write…", "a failed credential write…", "refuses to overwrite…" |
+| Two-tab seeding (raised on `4d870b5`, still open in Entire) | Fixed in §4, no further change | §4 |
+| `validityInfo` passed through a type cast | The builder writes `Date` values as ISO strings, so callers pass real dates. Encoded bytes keep the same form | `mdoc/test/mdoc-builder.test.ts`, issuer-mock round trip |
+
+Against the wallet source at `89c7dc7`, four of the five new tests fail. "A failed credential write
+leaves no private key" passes there too, because the old order wrote the credential first; it guards
+the new order.
+
+Limits: if a wallet holds two credentials of the same docType, the policy engine authorizes only the
+first by ID, so the other cannot be presented by proximity (existing behaviour, fail-closed). Entire's
+Security review and the miTch Privacy & Protocol Guardian did **not** run on this PR: Entire reports
+"Not included in the free plan". No specialist review evidence exists for this change.

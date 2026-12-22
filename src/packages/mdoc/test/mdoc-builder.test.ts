@@ -47,7 +47,7 @@ function makeValidity(): ValidityInfo {
     signed: '2026-01-01T00:00:00Z',
     validFrom: '2026-01-01T00:00:00Z',
     validUntil: '2027-01-01T00:00:00Z',
-  } as unknown as ValidityInfo;
+  };
 }
 
 function makeSessionTranscript(): SessionTranscript {

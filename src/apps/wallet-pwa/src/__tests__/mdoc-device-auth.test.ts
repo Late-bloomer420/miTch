@@ -12,7 +12,9 @@ import {
   verifyDeviceSignature,
 } from '@askmi/mdoc';
 import { WalletService } from '../services/WalletService';
+import * as cryptoDb from '../utils/crypto-db';
 import { deleteKey, getKey, putKey } from '../utils/crypto-db';
+import { SecureStorage } from '@askmi/secure-storage';
 
 // API-04: the wallet's proximity mdoc presentation carries a real DeviceAuth
 // (previously a constant 0xdeadbeef "mock signature").
@@ -166,10 +168,10 @@ describe('API-04: addMdocCredential keeps the device key', () => {
       issuerPrivateKey: issuer.privateKey,
       devicePublicKey,
       validityInfo: {
-        signed: '2026-01-01T00:00:00Z',
-        validFrom: '2026-01-01T00:00:00Z',
-        validUntil: '2027-12-31T00:00:00Z',
-      } as unknown as import('@askmi/mdoc').ValidityInfo,
+        signed: new Date('2026-01-01T00:00:00Z'),
+        validFrom: new Date('2026-01-01T00:00:00Z'),
+        validUntil: new Date('2027-12-31T00:00:00Z'),
+      },
     });
     return encode(document.issuerSigned);
   }
@@ -195,5 +197,59 @@ describe('API-04: addMdocCredential keeps the device key', () => {
       wallet.addMdocCredential('mdoc-wrong-key', cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], await newDeviceKey())
     ).rejects.toThrow(/does not match/);
     expect((await wallet.getCredentials()).some((c) => c.id === 'mdoc-wrong-key')).toBe(false);
+  });
+
+  const stored = async (wallet: WalletService, id: string) =>
+    (await wallet.getCredentials()).some((c) => c.id === id);
+
+  async function importInto(wallet: WalletService, id: string): Promise<void> {
+    const device = await newDeviceKey();
+    const cbor = await issueFor(device.publicKey);
+    await wallet.addMdocCredential(id, cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], device);
+  }
+
+  it('deleting a credential also deletes its private key', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await importInto(wallet, 'mdoc-delete');
+    expect(await wallet.deleteCredential('mdoc-delete')).toBe(true);
+    expect(await getKey('mdoc-delete')).toBeUndefined();
+    expect(wallet.getHolderKey('mdoc-delete')).toBeUndefined();
+  });
+
+  it('resetting the wallet deletes every mdoc private key', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await importInto(wallet, 'mdoc-reset');
+    await wallet.resetWallet();
+    expect(await getKey('mdoc-reset')).toBeUndefined();
+    expect(await getKey(MDL_ID)).toBeUndefined();
+  });
+
+  it('a failed key write leaves no credential behind', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const put = vi.spyOn(cryptoDb, 'putKey').mockRejectedValueOnce(new Error('aborted'));
+    await expect(importInto(wallet, 'mdoc-key-fails')).rejects.toThrow('aborted');
+    put.mockRestore();
+    expect(await stored(wallet, 'mdoc-key-fails')).toBe(false);
+    expect(wallet.getHolderKey('mdoc-key-fails')).toBeUndefined();
+  });
+
+  it('a failed credential write leaves no private key behind', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const save = vi.spyOn(SecureStorage.prototype, 'save').mockRejectedValueOnce(new Error('quota'));
+    await expect(importInto(wallet, 'mdoc-save-fails')).rejects.toThrow('quota');
+    save.mockRestore();
+    expect(await getKey('mdoc-save-fails')).toBeUndefined();
+  });
+
+  it('refuses to overwrite a stored credential, which stays usable', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await importInto(wallet, 'mdoc-again');
+    await expect(importInto(wallet, 'mdoc-again')).rejects.toThrow('already stored');
+    expect(await presentAndVerify(wallet, 'mdoc-again')).toBe(true);
   });
 });

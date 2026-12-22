@@ -124,6 +124,16 @@ export async function buildMobileSecurityObject(opts: {
   };
 }
 
+/** The CBOR encoder has no Date type: dates are written as ISO strings. */
+function encodeValidityDates(validityInfo: ValidityInfo): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(validityInfo).map(([key, value]: [string, unknown]) => [
+      key,
+      value instanceof Date ? value.toISOString() : value,
+    ]),
+  );
+}
+
 /**
  * Sign an MSO with the issuer's private key (COSE_Sign1).
  * Returns the raw issuerAuth bytes.
@@ -134,7 +144,7 @@ export async function signMobileSecurityObject(
   extraProtectedHeaders?: Map<number, unknown>,
 ): Promise<Uint8Array> {
   return createSign1({
-    payload: encode(mso),
+    payload: encode({ ...mso, validityInfo: encodeValidityDates(mso.validityInfo) }),
     privateKey: issuerPrivateKey,
     extraProtectedHeaders,
   });

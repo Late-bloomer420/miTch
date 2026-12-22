@@ -7,7 +7,6 @@ import {
     issueSDJWTVC,
 } from '@askmi/shared-crypto';
 import { buildMdocDocument, MDL_DOCTYPE, MDL_NAMESPACE, MDL_ELEMENTS } from '@askmi/mdoc';
-import type { ValidityInfo } from '@askmi/mdoc';
 import { ASKMI_DEMO, newCorrelationId } from '@askmi/shared-types';
 import type { CredentialResponse } from '@askmi/shared-types';
 import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
@@ -190,8 +189,8 @@ app.post('/credential/mdoc', async (req, res) => {
     }
 
     const now = new Date();
-    const validFrom = now.toISOString();
-    const validUntil = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const validFrom = now;
+    const validUntil = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
 
     try {
         const result = await buildMdocDocument({
@@ -213,7 +212,7 @@ app.post('/credential/mdoc', async (req, res) => {
                 signed: validFrom,
                 validFrom,
                 validUntil,
-            } as unknown as ValidityInfo,
+            },
         });
 
         // Base64url-encode the CBOR document for JSON transport

@@ -70,7 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb } from '../utils/crypto-db';
+import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deletePoolKeys as deleteHolderKeyPoolDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
 import type { TrackingPoint } from './PrivacyAuditService';
@@ -435,6 +435,9 @@ function isIdentityKeyRequired(err: unknown): boolean {
 const PASSKEY_REQUIRED_MESSAGE =
   'This request has to be signed with your device passkey, and none is set up on this device. ' +
   'Set up the passkey, then try again.';
+
+/** Pool id of every mdoc device key in the holder-key store. */
+const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
 
 /** Runs `task` exclusively across tabs of this origin; without Web Locks it just runs. */
 async function withExclusiveLock(name: string, task: () => Promise<void>): Promise<void> {
@@ -867,12 +870,11 @@ export class WalletService {
       },
       issuerPrivateKey: demoIssuer.privateKey,
       devicePublicKey: device.publicKey,
-      // ISO strings, as issuer-mock does: the CBOR encoder has no Date type.
       validityInfo: {
-        signed: now.toISOString(),
-        validFrom: now.toISOString(),
-        validUntil: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      } as unknown as import('@askmi/mdoc').ValidityInfo,
+        signed: now,
+        validFrom: now,
+        validUntil: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+      },
     });
     const mdocCbor = mdocEncode({
       nameSpaces: document.issuerSigned.nameSpaces,
@@ -893,14 +895,19 @@ export class WalletService {
   }
 
   private async saveMdocDeviceKey(credentialId: string, deviceKey: CryptoKeyPair): Promise<void> {
-    this.holderKeys.set(credentialId, deviceKey);
     await putHolderKeyDb({
       credentialId,
-      poolId: 'mdoc-device-keys',
+      poolId: MDOC_DEVICE_KEY_POOL,
       publicKeyJwk: await crypto.subtle.exportKey('jwk', deviceKey.publicKey),
       privateKey: deviceKey.privateKey,
       createdAt: Date.now(),
     });
+    this.holderKeys.set(credentialId, deviceKey);
+  }
+
+  private async deleteHolderKey(credentialId: string): Promise<void> {
+    this.holderKeys.delete(credentialId);
+    await deleteHolderKeyDb(credentialId);
   }
 
   async seedMalicious() {
@@ -1788,6 +1795,7 @@ export class WalletService {
    * @param mdocCborBytes - CBOR of `{ nameSpaces, issuerAuth }` (the IssuerSigned part)
    * @param deviceKey - the key pair the credential was issued for. Rejected if the MSO names
    *   another key. Without it the credential is stored but cannot be presented.
+   * @throws if `id` is already stored: replacing it could destroy a usable credential.
    */
   async addMdocCredential(
     id: string,
@@ -1802,6 +1810,7 @@ export class WalletService {
     if (deviceKey && !(await isMdocDeviceKey(deviceKey.privateKey, mdocCborBytes))) {
       throw new Error('mdoc device key does not match the key named in the credential');
     }
+    if (await this.storage.has(id)) throw new Error(`Credential already stored: ${id}`);
 
     // Store as JSON wrapper with base64-encoded CBOR for SecureStorage compatibility
     const payload = {
@@ -1819,8 +1828,14 @@ export class WalletService {
       format: 'mso_mdoc',
     };
 
-    await this.storage.save(id, payload, meta);
+    // Key first: a failed key write leaves no credential, a failed credential write no key.
     if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
+    try {
+      await this.storage.save(id, payload, meta);
+    } catch (error) {
+      if (deviceKey) await this.deleteHolderKey(id);
+      throw error;
+    }
     await this.auditLog.append('KEY_USED', id, {
       context: 'MDOC_ISSUANCE',
       issuer: issuerDid,
@@ -2493,11 +2508,13 @@ export class WalletService {
   }
 
   /**
-   * Delete a credential from the wallet.
+   * Delete a credential and its holder private key from the wallet.
    * Returns true if the credential existed and was removed, false otherwise.
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
+    // Key first: if this fails, the credential stays visible and the user can retry.
+    await this.deleteHolderKey(id);
     return this.storage.delete(id);
   }
 
@@ -2509,6 +2526,7 @@ export class WalletService {
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
    */
   async resetWallet(): Promise<void> {
+    await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
     this.storage = null;
     this.policyEngine = null;
