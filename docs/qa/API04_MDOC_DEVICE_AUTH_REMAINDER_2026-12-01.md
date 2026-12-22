@@ -71,4 +71,16 @@ Callers that build an `MdocDocument` in memory and pass it to `verifyMdocOffline
 `deviceSigned.nameSpacesBytes`; `parseDeviceResponse` does so for a conformant response. Where Web
 Locks are unavailable, seeding is not exclusive and the start-up check repairs a mismatch.
 
-RESULTS_PLACEHOLDER
+Results at `6663c69` (these fixes merged with `master` @ `3d5bfd7`; Node v22.24.0, pnpm 10.34.9,
+Linux container, headless Chromium 1243):
+
+| Command | Result |
+|---|---|
+| `pnpm build` | 32/32 tasks |
+| `pnpm test` | 50/50 tasks, 2776 tests passed, 0 failed |
+| `pnpm lint` | 14/14 tasks; 0 errors, 7 existing warnings in wallet-pwa |
+| `pnpm demo` + `scripts/demo-wallet-smoke.mjs`, as committed | **fails**, on `master` @ `3d5bfd7` too: the script looks for two button labels the wallet no longer uses |
+| Same script, temporary copy with the current labels ("Get age credential", "Credential ready") | `PASS` |
+
+The two-tab case is tested with a simulated Web Lock, not with two real browser tabs. Not a
+security PASS; no gate moves.
