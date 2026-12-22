@@ -1,16 +1,18 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  buildMdocDocument,
   buildOpenID4VPHandover,
   decodeCoseSign1,
   decodeMdoc,
+  encode,
   importCoseKey,
   openID4VPSessionTranscript,
   parseDeviceResponse,
   verifyDeviceSignature,
 } from '@askmi/mdoc';
 import { WalletService } from '../services/WalletService';
-import { deleteKey } from '../utils/crypto-db';
+import { deleteKey, getKey, putKey } from '../utils/crypto-db';
 
 // API-04: the wallet's proximity mdoc presentation carries a real DeviceAuth
 // (previously a constant 0xdeadbeef "mock signature").
@@ -71,5 +73,127 @@ describe('API-04: wallet proximity DeviceAuth', () => {
         verifierDid: 'did:askmi:proximity-reader',
       })
     ).rejects.toThrow(/device key/);
+  });
+});
+
+const PIN = 'test-pin-1234';
+const SALT = 'mdoc-device-auth-test';
+const MDL_ID = 'mdoc-mdl-001';
+const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+const newDeviceKey = () => crypto.subtle.generateKey(P256, true, ['sign', 'verify']);
+
+/** Presents given_name and checks DeviceAuth against the key named in the MSO. */
+async function presentAndVerify(wallet: WalletService, credentialId: string): Promise<boolean> {
+  const transcript: [null, null, string] = [null, null, 'handover'];
+  const bytes = await wallet.generateProximityResponse(
+    credentialId,
+    [{ ns: NS, element: 'given_name' }],
+    transcript,
+    { decisionId: crypto.randomUUID(), verifierDid: 'did:askmi:proximity-reader' }
+  );
+  const doc = parseDeviceResponse(bytes).documents[0];
+  const { deviceAuth, nameSpacesBytes } = doc.deviceSigned!;
+  const key = await msoDeviceKey(doc.issuerSigned.issuerAuth);
+  return (
+    await verifyDeviceSignature(deviceAuth.deviceSignature!, key, transcript, DOCTYPE, nameSpacesBytes)
+  ).valid;
+}
+
+async function replaceStoredKey(credentialId: string): Promise<void> {
+  const other = await newDeviceKey();
+  await putKey({
+    credentialId,
+    poolId: 'mdoc-device-keys',
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', other.publicKey),
+    privateKey: other.privateKey,
+    createdAt: Date.now(),
+  });
+}
+
+describe('API-04: credential and device key stay paired', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('repairs a stored demo mDL whose device key is not the one in the MSO', async () => {
+    await new WalletService().initialize(PIN, SALT);
+    await replaceStoredKey(MDL_ID);
+
+    const reopened = new WalletService();
+    await reopened.initialize(PIN, SALT);
+    expect(await presentAndVerify(reopened, MDL_ID)).toBe(true);
+  });
+
+  it('refuses to present when the held key is not the one in the MSO', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await replaceStoredKey(MDL_ID);
+    (wallet as unknown as { holderKeys: Map<string, CryptoKeyPair> }).holderKeys.delete(MDL_ID);
+    await expect(presentAndVerify(wallet, MDL_ID)).rejects.toThrow(/does not match/);
+  });
+
+  it('two tabs starting together seed once and both can present', async () => {
+    // Hold the lock until both tabs have found the seed missing, then run them one by one.
+    let bothWaiting = () => {};
+    let tail: Promise<unknown> = new Promise<void>((resolve) => (bothWaiting = resolve));
+    const request = vi.fn((_name: string, task: () => Promise<void>) => {
+      const run = tail.then(task);
+      tail = run.catch(() => undefined);
+      if (request.mock.calls.length === 2) bothWaiting();
+      return run;
+    });
+    vi.stubGlobal('navigator', { ...globalThis.navigator, locks: { request } });
+    await deleteKey(MDL_ID);
+
+    const seed = vi.spyOn(
+      WalletService.prototype as unknown as { seedDeviceBoundMdl: () => Promise<void> },
+      'seedDeviceBoundMdl'
+    );
+    const tabs = [new WalletService(), new WalletService()];
+    await Promise.all(tabs.map((tab) => tab.initialize(PIN, SALT)));
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(seed).toHaveBeenCalledTimes(1);
+    seed.mockRestore();
+    for (const tab of tabs) expect(await presentAndVerify(tab, MDL_ID)).toBe(true);
+  });
+});
+
+describe('API-04: addMdocCredential keeps the device key', () => {
+  async function issueFor(devicePublicKey: CryptoKey): Promise<Uint8Array> {
+    const issuer = await newDeviceKey();
+    const { document } = await buildMdocDocument({
+      docType: DOCTYPE,
+      nameSpaces: { [NS]: { given_name: 'Erika' } },
+      issuerPrivateKey: issuer.privateKey,
+      devicePublicKey,
+      validityInfo: {
+        signed: '2026-01-01T00:00:00Z',
+        validFrom: '2026-01-01T00:00:00Z',
+        validUntil: '2027-12-31T00:00:00Z',
+      } as unknown as import('@askmi/mdoc').ValidityInfo,
+    });
+    return encode(document.issuerSigned);
+  }
+
+  it('presents an imported credential, also after a reload', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const device = await newDeviceKey();
+    const cbor = await issueFor(device.publicKey);
+    await wallet.addMdocCredential('mdoc-imported', cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], device);
+    expect(await getKey('mdoc-imported')).toBeDefined();
+
+    const reopened = new WalletService();
+    await reopened.initialize(PIN, SALT);
+    expect(await presentAndVerify(reopened, 'mdoc-imported')).toBe(true);
+  });
+
+  it('rejects a key that the credential was not issued for and stores nothing', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const cbor = await issueFor((await newDeviceKey()).publicKey);
+    await expect(
+      wallet.addMdocCredential('mdoc-wrong-key', cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], await newDeviceKey())
+    ).rejects.toThrow(/does not match/);
+    expect((await wallet.getCredentials()).some((c) => c.id === 'mdoc-wrong-key')).toBe(false);
   });
 });

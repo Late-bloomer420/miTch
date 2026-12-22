@@ -181,12 +181,19 @@ export async function verifyMdocOffline(
 
   // ── Step 4: Device Auth ────────────────────────────────────────────────
   if (document.deviceSigned) {
+    // The signature covers the bytes as sent; a re-encoded map is not a substitute.
+    const { nameSpacesBytes } = document.deviceSigned;
+    if (!nameSpacesBytes) {
+      const reason = 'deviceSigned.nameSpaces is not DeviceNameSpacesBytes (Tag 24)';
+      steps.push({ step: 'device-auth', valid: false, reason });
+      return { valid: false, steps, mso, reason };
+    }
     const deviceResult = await verifyDeviceAuth(
       document.deviceSigned.deviceAuth,
       mso,
       sessionTranscript,
       opts.eReaderPrivateKey,
-      document.deviceSigned.nameSpacesBytes ?? document.deviceSigned.nameSpaces,
+      nameSpacesBytes,
     );
     steps.push({
       step: 'device-auth',

@@ -32,9 +32,26 @@ describe('API-04: OpenID4VP 1.0 Handover (Appendix B.2.6)', () => {
     expect(h[0]).toBe('OpenID4VPHandover');
     const expected = sha256(encode(['x509_san_dns:verifier.example', 'n-0S6_WzA2Mj', null, 'https://verifier.example/post']));
     expect(hex(h[1] as Uint8Array)).toBe(hex(expected));
-    // CBOR head of the info array: array(4) (0x84), and the null at index 2 (0xf6)
-    const info = encode(['a', 'b', null, 'c']);
-    expect(info[0]).toBe(0x84);
+  });
+
+  test('matches the example hashes in OpenID4VP 1.0 Appendix B.2.6.1 and B.2.6.2', async () => {
+    const nonce = 'exc7gBkxjx1rdc9udRrveKvSsJIq80avlXeLHhGwqtA';
+    const jwkThumbprint = new Uint8Array(
+      Buffer.from('4283ec927ae0f208daaa2d026a814f2b22dca52cf85ffa8f3f8626c6bd669047', 'hex')
+    );
+    const redirect = await buildOpenID4VPHandover({
+      clientId: 'x509_san_dns:example.com',
+      nonce,
+      jwkThumbprint,
+      responseUri: 'https://example.com/response',
+    });
+    expect(hex(redirect[1] as Uint8Array)).toBe(
+      '048bc053c00442af9b8eed494cefdd9d95240d254b046b11b68013722aad38ac'
+    );
+    const dcApi = await buildOpenID4VPDCAPIHandover({ origin: 'https://example.com', nonce, jwkThumbprint });
+    expect(hex(dcApi[1] as Uint8Array)).toBe(
+      'fbece366f4212f9762c74cfdbf83b8c69e371d5d68cea09cb4c48ca6daab761a'
+    );
   });
 
   test('redirect handover binds jwkThumbprint (encrypted response) and every field', async () => {

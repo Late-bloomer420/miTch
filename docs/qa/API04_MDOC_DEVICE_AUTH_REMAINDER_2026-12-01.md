@@ -40,6 +40,9 @@ The OpenID4VP structure was checked against the specification text
   plug in without changing the signing code.
 - **Demo issuer:** the seeded mDL is signed by an ephemeral demo key (`did:example` issuer). A
   verifier must not trust it; issuer trust for mdoc is not wired.
+- **Issuance into the wallet:** no wallet flow calls issuer-mock `/credential/mdoc`.
+  `addMdocCredential` can keep a matching device key (§4), but only tests call it. "End to end" in
+  this record means the components verify each other's output in tests, not a user-facing flow.
 - **No active mdoc route** in verifier-demo or Connect; `@askmi/oid4vp-verifier`
   `verifyMdocPresentation` takes the SessionTranscript from its caller.
 - **EMacKey / COSE_Mac0:** key derivation unchanged.
@@ -48,3 +51,24 @@ The OpenID4VP structure was checked against the specification text
   Behaviour change: issuer-mock `/credential/mdoc` now requires `proof.jwk`.
 - **API-07** (OpenID4VP 1.0 request/response protocol: DCQL, Client ID prefixes, `response_uri`)
   is unchanged; the handover builder is a building block for it, not the migration itself.
+
+## 4. Review follow-up — 2026-12-22
+
+Findings of the Entire review on head `4d870b5` (3 medium, 6 low), each checked against the code.
+Each behaviour change has a negative test that was also run against the source at `4d870b5` and
+failed there.
+
+| Finding | Change | Proof |
+|---|---|---|
+| Two tabs can pair the demo mDL with the wrong device key; start-up only checked that a key exists | Seeding runs under a Web Lock and re-checks inside it. Start-up compares the held key with the MSO device key and re-seeds the demo mDL on a mismatch. Presentation refuses a key the MSO does not name | `wallet-pwa/src/__tests__/mdoc-device-auth.test.ts` |
+| `verifyMdocOffline` fell back to a re-encoded map when DeviceNameSpaces had no Tag 24 | **Stricter:** missing `nameSpacesBytes` fails the device-auth step (owner approval 2026-12-22). `buildDeviceResponse` always emits Tag 24 | `mdoc/test/verifier.test.ts`, `oid4vp-verifier/src/__tests__/mdoc-verifier.test.ts` |
+| `addMdocCredential` had no way to keep the device key | Optional `deviceKey` parameter; a key the MSO does not name is rejected before anything is stored | `mdoc-device-auth.test.ts` |
+| Handover test asserted the CBOR library | Replaced by the example hashes of OpenID4VP 1.0 Appendix B.2.6.1 and B.2.6.2 | `mdoc/test/handover-api04.test.ts` |
+| Type cast in the wallet, untyped issuer-mock test, two comments | Cleaned up, no behaviour change | — |
+| Agent rules in `CLAUDE.md` | Moved to a separate PR | — |
+
+Callers that build an `MdocDocument` in memory and pass it to `verifyMdocOffline` must now set
+`deviceSigned.nameSpacesBytes`; `parseDeviceResponse` does so for a conformant response. Where Web
+Locks are unavailable, seeding is not exclusive and the start-up check repairs a mismatch.
+
+RESULTS_PLACEHOLDER

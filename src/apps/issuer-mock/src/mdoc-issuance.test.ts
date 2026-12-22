@@ -10,6 +10,7 @@ import {
   verifyMdocOffline,
   openID4VPSessionTranscript,
   buildOpenID4VPHandover,
+  type IssuerSigned,
 } from '@askmi/mdoc';
 
 // API-04: the mDL is bound to the wallet's device key; the holder can produce a valid DeviceAuth.
@@ -45,6 +46,11 @@ describe('issuer-mock /credential/mdoc', () => {
     const docBytes = Buffer.from(res.body.credential, 'base64url');
     const doc = decodeMdoc<Map<string, unknown>>(new Uint8Array(docBytes));
     const docType = doc.get('docType') as string;
+    const issued = doc.get('issuerSigned') as Map<string, unknown>;
+    const issuerSigned = {
+      nameSpaces: issued.get('nameSpaces'),
+      issuerAuth: issued.get('issuerAuth'),
+    } as IssuerSigned;
 
     const transcript = openID4VPSessionTranscript(
       await buildOpenID4VPHandover({ clientId: 'verifier', nonce: 'n-1', responseUri: 'https://verifier/post' })
@@ -58,9 +64,9 @@ describe('issuer-mock /credential/mdoc', () => {
       const responseBytes = buildDeviceResponse([
         {
           docType,
-          issuerSigned: { nameSpaces: doc.get('issuerSigned') ? (doc.get('issuerSigned') as Map<string, any>).get('nameSpaces') : new Map(), issuerAuth: (doc.get('issuerSigned') as Map<string, any>).get('issuerAuth') },
+          issuerSigned,
           deviceSigned: { nameSpaces: new Map(), deviceAuth: { deviceSignature } },
-        } as any,
+        },
       ]);
       const parsed = parseDeviceResponse(responseBytes);
       return verifyMdocOffline({

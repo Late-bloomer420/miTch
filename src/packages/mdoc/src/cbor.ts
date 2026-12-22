@@ -22,18 +22,7 @@ export const CBOR_TAGS = {
     COSE_MAC0: 17,
 } as const;
 
-/**
- * cborg decode options with tag handlers for mdoc-relevant CBOR tags.
- * Tags are a sparse array indexed by tag number (cborg TagDecoder[] API).
- * - Tag 17 = COSE_Mac0: pass through as-is.
- * - Tag 18 = COSE_Sign1: pass through as-is.
- * - Tag 24 = embedded CBOR: decode the inner byte string as CBOR.
- */
-/**
- * Original inner bytes of every Tag 24 item that decoded to an object (Map, array, ...).
- * Signatures over embedded CBOR (e.g. DeviceNameSpacesBytes in DeviceAuthentication,
- * ISO/IEC 18013-5 §9.1.3.4) must use the bytes as received, not a re-encoding.
- */
+/** Original inner bytes of every Tag 24 item that decoded to an object (Map, array, ...). */
 const embeddedCborBytes = new WeakMap<object, Uint8Array>();
 
 function rememberEmbedded(innerBytes: Uint8Array, value: unknown): unknown {
@@ -46,6 +35,13 @@ export function getEmbeddedCborBytes(value: unknown): Uint8Array | undefined {
     return value !== null && typeof value === 'object' ? embeddedCborBytes.get(value) : undefined;
 }
 
+/**
+ * cborg decode options with tag handlers for mdoc-relevant CBOR tags.
+ * Tags are a sparse array indexed by tag number (cborg TagDecoder[] API).
+ * - Tag 17 = COSE_Mac0: pass through as-is.
+ * - Tag 18 = COSE_Sign1: pass through as-is.
+ * - Tag 24 = embedded CBOR: decode the inner byte string as CBOR, remember its bytes.
+ */
 const decodeTags = [] as ((inner: any) => any)[];
 decodeTags[CBOR_TAGS.COSE_MAC0] = (value: any) => value;
 decodeTags[CBOR_TAGS.COSE_SIGN1] = (value: any) => value;

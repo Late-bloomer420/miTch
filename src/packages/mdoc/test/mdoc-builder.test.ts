@@ -14,7 +14,7 @@ import {
 } from '../src/mdoc-builder';
 import { verifyMdocOffline } from '../src/verifier';
 import { verifySign1 } from '../src/cose';
-import { decode, decodeMdoc } from '../src/cbor';
+import { decode, decodeMdoc, encode } from '../src/cbor';
 import { digestItem } from '../src/mso';
 import { createSign1, buildDeviceAuthenticationBytes } from '../src/index';
 import {
@@ -264,6 +264,7 @@ describe('buildMdocDocument → verifyMdocOffline roundtrip', () => {
       ...result.document,
       deviceSigned: {
         nameSpaces: new Map(),
+        nameSpacesBytes: encode(new Map()),
         deviceAuth: { deviceSignature },
       },
     };
@@ -302,6 +303,7 @@ describe('buildMdocDocument → verifyMdocOffline roundtrip', () => {
       ...result.document,
       deviceSigned: {
         nameSpaces: new Map(),
+        nameSpacesBytes: encode(new Map()),
         deviceAuth: { deviceSignature },
       },
     };
