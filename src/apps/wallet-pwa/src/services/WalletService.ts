@@ -442,6 +442,7 @@ const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
 /**
  * An mdoc and its device key live in two databases, so no transaction covers both. Every
  * operation that writes or deletes such a pair holds this lock, or another tab could split it.
+ * `addCredential` is for other credential types and does not: never pass it the ID of an mdoc.
  */
 const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
 
@@ -879,7 +880,7 @@ export class WalletService {
     // key is an ephemeral demo key (did:example issuer): verifiers must not trust it. A seed
     // without the device key its MSO names (older version, interrupted write) is replaced.
     // Demo data only: a failing holder-key store must not lock the user out of the other
-    // credentials. Without its key the demo mDL cannot be presented (fail-closed).
+    // credentials. Without its key the demo mDL is not disclosed, in person or online.
     try {
       await this.ensureDemoMdl();
     } catch (error) {
@@ -1394,6 +1395,16 @@ export class WalletService {
       },
     ];
 
+    // Before anything is disclosed or audited, and for all mdocs of the request first: a refusal
+    // must not leave a success entry for another one.
+    const stored = await this.storage.getAllMetadata();
+    for (const { selected_credential_id: id } of requirements) {
+      if (id && stored.some((meta) => meta.id === id && meta.format === 'mso_mdoc')) {
+        const mdoc = await this.storage.load<{ cborBase64?: string }>(id);
+        await this.requireMdocDeviceKey(id, mdoc?.cborBase64);
+      }
+    }
+
     for (const req of requirements) {
       const selectedId = req.selected_credential_id;
       if (!selectedId) continue;
@@ -1414,7 +1425,6 @@ export class WalletService {
       if (!credentialData) {
         throw new Error(`Failed to load credential data for ${selectedId}`);
       }
-      if (credMeta.format === 'mso_mdoc') requireWebLocks();
 
       await this.auditLog.append('KEY_USED', selectedId, {
         context: 'CREDENTIAL_DECRYPTION',
@@ -1861,6 +1871,21 @@ export class WalletService {
     return stored?.privateKey;
   }
 
+  /**
+   * The device key of a stored mdoc. Throws if it is missing or not the one its MSO names, so an
+   * mdoc is never disclosed after its key was deleted. On the online path this is a check inside
+   * the wallet only: no DeviceAuth is sent, so the verifier gets no proof of the key.
+   */
+  private async requireMdocDeviceKey(id: string, cborBase64?: string): Promise<CryptoKey> {
+    requireWebLocks();
+    const deviceKey = await this.resolveHolderKey(id);
+    if (!deviceKey) throw new Error('mdoc device key unavailable — credential is not device-bound');
+    if (!cborBase64 || !(await isMdocDeviceKey(deviceKey, base64ToUint8Array(cborBase64)))) {
+      throw new Error('mdoc device key does not match the key named in the credential');
+    }
+    return deviceKey;
+  }
+
   /** Retained holder keypair for a batch member (session-scoped; consumed at presentation in C1). */
   getHolderKey(credentialId: string): CryptoKeyPair | undefined {
     return this.holderKeys.get(credentialId);
@@ -1875,7 +1900,8 @@ export class WalletService {
    *
    * @param mdocCborBytes - CBOR of `{ nameSpaces, issuerAuth }` (the IssuerSigned part)
    * @param deviceKey - the key pair the credential was issued for. Rejected if the MSO names
-   *   another key or the private key is extractable. Without it the credential is stored but cannot be presented.
+   *   another key or the private key is extractable. Without it the credential is stored, but
+   *   never disclosed, in person or online.
    * @throws if `id` is already stored: replacing it could destroy a usable credential.
    */
   async addMdocCredential(
@@ -2283,11 +2309,7 @@ export class WalletService {
     // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3:
     //    detached COSE_Sign1 by the MSO-bound device key over DeviceAuthenticationBytes.
     //    No device key, or not the one the MSO names → no presentation (fail-closed).
-    const deviceKey = await this.resolveHolderKey(credId);
-    if (!deviceKey) throw new Error('mdoc device key unavailable — credential is not device-bound');
-    if (!(await isMdocDeviceKey(deviceKey, base64ToUint8Array(credData.cborBase64)))) {
-      throw new Error('mdoc device key does not match the key named in the credential');
-    }
+    const deviceKey = await this.requireMdocDeviceKey(credId, credData.cborBase64);
     const deviceNameSpacesBytes = mdocEncode(new Map());
     const deviceAuth: import('@askmi/mdoc').DeviceAuth = {
       deviceSignature: await createSign1({

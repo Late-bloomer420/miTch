@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMdocDocument, encode } from '@askmi/mdoc';
 import { SecureStorage } from '@askmi/secure-storage';
+import { canonicalStringify } from '@askmi/shared-crypto';
+import type { DecisionCapsule } from '@askmi/shared-types';
 import { WalletService } from '../services/WalletService';
 import * as cryptoDb from '../utils/crypto-db';
 import { getKey } from '../utils/crypto-db';
@@ -296,4 +298,112 @@ describe('cleanup after a failed credential write', () => {
       expect.objectContaining({ message: 'quota exceeded' })
     );
   });
+});
+
+describe('online disclosure needs the device key named in the mdoc', () => {
+  /** Policy decision for a request of `given_name` from the demo mDL. */
+  async function decide(wallet: WalletService): Promise<DecisionCapsule> {
+    const verifier = await crypto.subtle.generateKey(
+      {
+        name: 'RSA-OAEP',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['encrypt', 'wrapKey', 'decrypt', 'unwrapKey']
+    );
+    const result = await wallet.evaluateRequest(
+      {
+        verifierId: 'did:askmi:proximity-reader',
+        nonce: crypto.randomUUID(),
+        requirements: [{ credentialType: DOCTYPE, requestedClaims: ['given_name'] }],
+        ephemeralResponseKey: verifier.publicKey,
+      },
+      { timestamp: Date.now(), userDID: 'did:askmi:wallet-holder' },
+      'mso_mdoc'
+    );
+    expect(result.verdict).toBe('ALLOW');
+    return result.decisionCapsule!;
+  }
+  /** Audit actions that say a credential was used or a presentation was made. */
+  const usage = (wallet: WalletService) =>
+    wallet
+      .getRecentAuditLogs(200)
+      .filter((e) => ['KEY_USED', 'VP_GENERATED', 'VP_SENT'].includes(e.action)).length;
+
+  it('control: with its key the mdoc is disclosed and audited', async () => {
+    const wallet = await open();
+    const before = usage(wallet);
+    await wallet.generatePresentation(await decide(wallet));
+    expect(usage(wallet)).toBeGreaterThan(before);
+  });
+
+  it('refuses after a half-finished deletion', async () => {
+    const wallet = await open();
+    const capsule = await decide(wallet);
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('store down'));
+    await expect(wallet.deleteCredential(DEMO_MDL)).rejects.toMatchObject({
+      name: 'DeletionIncompleteError',
+    });
+    const before = usage(wallet);
+    await expect(wallet.generatePresentation(capsule)).rejects.toThrow(/device key unavailable/);
+    expect(usage(wallet)).toBe(before);
+  });
+
+  it('refuses a key that is not the one in the mdoc', async () => {
+    const wallet = await open();
+    const capsule = await decide(wallet);
+    const other = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'sign',
+      'verify',
+    ]);
+    await cryptoDb.putKey({ ...(await getKey(DEMO_MDL))!, privateKey: other.privateKey });
+    const before = usage(wallet);
+    await expect(wallet.generatePresentation(capsule)).rejects.toThrow(/does not match/);
+    expect(usage(wallet)).toBe(before);
+  });
+
+  it('refuses the whole request if one of two mdocs has no key, without an entry for the other', async () => {
+    const wallet = await open();
+    await importMdoc(wallet);
+    const { wallet_attestation: _signature, ...decision } = await decide(wallet);
+    const [requirement] = decision.authorized_requirements!;
+    const both = {
+      ...decision,
+      authorized_requirements: [DEMO_MDL, IMPORTED].map((id) => ({
+        ...requirement,
+        selected_credential_id: id,
+      })),
+    };
+    const { identityKeyGuardian } = wallet as unknown as {
+      identityKeyGuardian: { signIdentityPayload(p: string): Promise<{ signature: string }> };
+    };
+    const { signature } = await identityKeyGuardian.signIdentityPayload(canonicalStringify(both));
+    await cryptoDb.deleteKey(IMPORTED);
+    const before = usage(wallet);
+    await expect(
+      wallet.generatePresentation({ ...both, wallet_attestation: signature } as DecisionCapsule)
+    ).rejects.toThrow(/device key unavailable/);
+    expect(usage(wallet)).toBe(before);
+  });
+});
+
+it('an import whose storage transaction aborts is not audited and leaves no key', async () => {
+  const wallet = await open();
+  const realPut = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    ...args: Parameters<IDBObjectStore['put']>
+  ) {
+    const request = realPut.apply(this, args);
+    if ((args[0] as { id?: string }).id === IMPORTED) {
+      request.addEventListener('success', () => this.transaction.abort());
+    }
+    return request;
+  });
+  await expect(importMdoc(wallet)).rejects.toThrow();
+  expect(await ids(wallet)).not.toContain(IMPORTED);
+  expect(await getKey(IMPORTED)).toBeUndefined();
+  expect(JSON.stringify(wallet.getRecentAuditLogs(200))).not.toContain(IMPORTED);
 });

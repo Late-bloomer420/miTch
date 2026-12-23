@@ -30,3 +30,25 @@ describe('BrowserIndexedDBAdapter.delete', () => {
         expect(await adapter.delete('vc-1')).toBe(false);
     });
 });
+
+describe('BrowserIndexedDBAdapter.save', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('rejects when the transaction aborts after the put request succeeded', async () => {
+        const adapter = new BrowserIndexedDBAdapter('save-commit-test');
+        const realPut = IDBObjectStore.prototype.put;
+        vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (
+            this: IDBObjectStore,
+            ...args: Parameters<IDBObjectStore['put']>
+        ) {
+            const request = realPut.apply(this, args);
+            request.addEventListener('success', () => this.transaction.abort());
+            return request;
+        });
+
+        await expect(adapter.save(entry)).rejects.toThrow();
+        expect(await adapter.has('vc-1')).toBe(false);
+        await adapter.save(entry);
+        expect(await adapter.has('vc-1')).toBe(true);
+    });
+});
