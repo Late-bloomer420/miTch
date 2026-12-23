@@ -1,4 +1,6 @@
-# miTch Live Demo Script
+# miTch Live Demo Script (historisch)
+
+> Dieses Skript beschreibt ältere lokale Szenarien und ist kein aktueller Testnachweis. Für die [öffentliche Demo](https://late-bloomer420.github.io/miTch/) und die Abgrenzung zum lokalen Referenzpfad siehe [README](../README.md#what-is-askmi).
 **Zielgruppe:** Uni-Präsentation, technisch-informiertes Publikum
 **Dauer:** 8–12 Min Demo + Fragen
 **Setup-Zeit:** 5 Min vorher
@@ -22,7 +24,7 @@ pnpm dev
 
 # 3. Sanity Check: Tests müssen grün sein
 pnpm test
-# Erwartete Ausgabe: 45/45 tasks, 1820+ tests passed
+# Ergebnisse mit Revision und Testumfang dokumentieren; keine feste historische Sollzahl.
 
 ```
 
@@ -51,7 +53,7 @@ alten Prozess stoppen und die Wallet wieder auf `5174` starten.
 
 ## Szenario 1 — Liquor Store (Altersverifikation) 🍺
 
-**Narrative:** "Alice, 25 Jahre alt, kauft online Wein. Der Shop fragt nach Altersverifikation. Sie teilt NUR den Beweis 'Alter ≥ 18' — kein Geburtsdatum, kein Name."
+**Illustratives Szenario:** Alice kauft online Wein; der Shop fordert einen Altersnachweis. Welche Daten der Verifier sieht, hängt vom gewählten Profil ab.
 
 ### Schritte
 1. Browser öffnen: `http://localhost:5174`
@@ -60,13 +62,11 @@ alten Prozess stoppen und die Wallet wieder auf `5174` starten.
 4. Policy Engine evaluiert — Consent Sheet erscheint
 5. **Was der Zuschauer sieht:**
    - Grünes "Low Risk"-Banner
-   - Claims-Chip: `✅ age >= 18` (ZKP — kein Rohdatum!)
-   - Kein Name, kein Geburtsdatum in der Disclosure
+   - Claims-Anzeige prüfen. Der [historisch geprüfte lokale SD-JWT-Pfad](qa/ACTIVE_AGE_PROFILE_2026-10-25.md) übermittelte numerisches `age`; die öffentliche Demo übermittelt stattdessen den signierten Boolean.
 6. **"✅ Approve Disclosure"** klicken
-7. Console zeigt: `Pairwise DID: did:peer:0z...`
-8. Console zeigt: `VP Token sent — Key shredded ♻️`
+7. Die Verifier-Antwort und den offengelegten Claim für das ausgewählte Profil prüfen.
 
-**Talking Point:** "Jede Interaktion erzeugt eine einmalige, nicht verknüpfbare DID. Der Liquor Store sieht nie zweimal denselben Identifier."
+**Nicht aus der Anzeige ableiten:** Zero-Knowledge, Schlüsselvernichtung oder Unverknüpfbarkeit. [#171](https://github.com/Late-bloomer420/miTch/issues/171) verfolgt den separaten Single-use-Nachweis.
 
 ---
 

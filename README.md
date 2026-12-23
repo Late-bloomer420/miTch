@@ -7,13 +7,13 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![pnpm](https://img.shields.io/badge/maintained%20with-pnpm-cc00ff.svg)](https://pnpm.io/)
 
-**[🔴 Live Demo](https://late-bloomer420.github.io/miTch/)** — browser simulation using synthetic examples; separate from the multi-service real SD-JWT reference flow.
+**[🔴 Live Demo](https://late-bloomer420.github.io/miTch/)** — browser simulation and QR handoff to the hosted Wallet, both using fictional credentials. Separate from the local multi-service SD-JWT reference flow.
 
 ---
 
 ## What is AskMI?
 
-AskMI develops policy and verifier integration components for identity transactions. The accepted Connect design places the verifier at the relying party; the wallet retains custody and the original issuer remains authoritative. The real SD-JWT reference flow disclosed numeric `age` to the verifier in the [25 October 2026 test](docs/qa/ACTIVE_AGE_PROFILE_2026-10-25.md); returning an eligibility result to the application does not mean the verifier received only a boolean. An issuer-authenticated boolean or zero-knowledge age proof and official-wallet interoperability remain open work ([#97](https://github.com/Late-bloomer420/miTch/issues/97)).
+AskMI develops policy and verifier integration components for identity transactions. The accepted Connect design places the verifier at the relying party; the wallet retains custody and the original issuer remains authoritative. The public demo ([#406](https://github.com/Late-bloomer420/miTch/pull/406)) verifies an issuer-signed `age_over_18` boolean as its only substantive claim. It does not disclose numeric age or date of birth, and it is not a zero-knowledge proof. The separate local SD-JWT reference flow disclosed numeric `age` to the verifier in the [25 October 2026 test](docs/qa/ACTIVE_AGE_PROFILE_2026-10-25.md); an eligibility result returned to the application does not imply the verifier received only a boolean. Zero-knowledge age proof and official-wallet interoperability remain open ([#97](https://github.com/Late-bloomer420/miTch/issues/97)); this is not a claim about unlinkability, logging or retention across either flow.
 
 - **Not a wallet product** — the reference wallet is a test harness; national EUDI wallet interoperability remains to be demonstrated
 - **Not a blockchain** — ephemeral keys, crypto-shredding, no on-chain PII
@@ -27,7 +27,7 @@ AskMI develops policy and verifier integration components for identity transacti
 
 At source `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`, targeted checks reproduced request-binding/replay gaps on `/oid4vp-present` (#170) and a stored-SD-JWT single-use/UI mismatch (#171). Issuer-signature, disclosure-digest and holder-binding work remains implemented. #172 covers scoped audit-export integration; #173 covers evidence provenance and report serialization. These findings do not invalidate unrelated component tests.
 
-See the [finding index](docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md), [dated probes](docs/qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), and [release roadmap](docs/RELEASE_READINESS_ROADMAP.md). Accepted Connect contracts (#158–#160) are designs; the Connect package is not implemented at this baseline.
+See the [finding index](docs/security/REPO_EVIDENCE_STATUS_2026-10-14.md), [dated probes](docs/qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), and [release roadmap](docs/RELEASE_READINESS_ROADMAP.md). The Connect contracts (#158–#160) were designs at that baseline. This is a historical finding: the public demo Worker now uses `@askmi/connect` for its scoped Boolean flow ([#406](https://github.com/Late-bloomer420/miTch/pull/406)).
 
 ## Quick Start
 
@@ -174,7 +174,7 @@ pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 
 ## Use Cases
 
-- **🍺 Age Verification** — Age-policy recipe; real SD-JWT demo shares numeric age
+- **🍺 Age Verification** — Public demo: signed `age_over_18`; separate October reference run: numeric `age`
 - **🎓 Student Discount** — Prove enrollment without sharing student ID
 - **🏥 Health Data (EHDS)** — Emergency access with WebAuthn step-up + audit trail
 - **📺 Ad-Tech Blind Provider** — Demographic verification without tracking (nullifier-based sybil protection)
@@ -190,7 +190,7 @@ pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 | Architecture | [docs/presentation/ARCHITECTURE.md](docs/presentation/ARCHITECTURE.md) |
 | Demo Script | [docs/presentation/DEMO_SCRIPT.md](docs/presentation/DEMO_SCRIPT.md) |
 | Specs (114) | [docs/specs/](docs/specs/) |
-| ADRs (12) | [docs/03-architecture/mvp/](docs/03-architecture/mvp/) |
+| ADRs | [docs/03-architecture/mvp/](docs/03-architecture/mvp/) |
 | P0 Evidence Pack | [docs/ops/EVIDENCE_PACK_P0.md](docs/ops/EVIDENCE_PACK_P0.md) |
 | Compliance Matrix | [docs/compliance/EUDI_CIR_MATRIX.md](docs/compliance/EUDI_CIR_MATRIX.md) |
 | Refactoring Roadmap | [docs/REFACTORING_ROADMAP.md](docs/REFACTORING_ROADMAP.md) |

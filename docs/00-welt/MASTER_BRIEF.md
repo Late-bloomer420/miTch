@@ -1,5 +1,5 @@
 # MASTER BRIEF: miTch – The Forgetting Layer
-**Single Source of Truth v1.0**
+> **Historisches Konzeptpapier v1.0.** Die folgenden Visionen und Hypothesen sind keine Betriebs- oder Compliance-Nachweise. Den aktuellen Demo- und Produktumfang beschreibt das [README](../../README.md#what-is-askmi).
 
 ## 1. One-liner
 miTch ist eine technische Convenor-Infrastruktur, die digitalen Diensten **Compliance-as-a-Service** bietet, indem sie **automatisiertes, kryptografisches Vergessen** (Crypto-Shredding) und datensparsame Verifikationen (z.B. Altersnachweis) durchsetzt, ohne selbst Daten zu speichern.
@@ -17,7 +17,7 @@ miTch ist eine technische Convenor-Infrastruktur, die digitalen Diensten **Compl
 
 ## 4. Beachhead-PoC: "Altersnachweis ohne Tracking"
 *   **Problem:** EU-DSGVO-Bericht fordert strengeren Kinderschutz, aber Alterschecks führen oft zu massiver Datensammlung (Pasing-Scans, Tracking) oder sind unsicher.
-*   **Lösung:** Ein "Zero-Knowledge Age Check". Der Nutzer beweist "Ich bin über 18", ohne Geburtsdatum oder Namen an den Shop zu geben. Der Shop erhält die Garantie, speichert aber keine toxischen Kundendaten.
+*   **Ziel:** Die Altersbedingung nachweisen, ohne Geburtsdatum oder Namen zu übermitteln. Die öffentliche Demo prüft heute einen signierten `age_over_18`-Boolean mit fiktiven Daten ([#406](https://github.com/Late-bloomer420/miTch/pull/406)). Sie zeigt keinen Zero-Knowledge-Beweis und sagt nichts über die Speicherung bei einem angebundenen Shop aus.
 *   **Warum jetzt?** Hoher regulatorischer Druck (EU-DSGVO Review, DSA, EUDI Wallet Roadmap). KMUs und Plattformen brauchen eine Haftungsbefreiung („Liability Shield“).
 
 ## 5. Monetarisierung (Hypothese)
