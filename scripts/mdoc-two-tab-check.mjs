@@ -118,6 +118,26 @@ try {
     console.log('PASS: a reset waits for the other tab and leaves neither key nor vault');
   }
   {
+    const { context, tabs } = await openTabs(3);
+    const [hanging, other, fresh] = tabs;
+    await other.evaluate(() => window.open_());
+    await hanging.evaluate(() => {
+      const name = 'askmi_demo_wallet_v1:credential-key-pair';
+      return new Promise((held) => {
+        navigator.locks.request(name, () => (held(), new Promise(() => {}))).catch(() => {});
+      });
+    });
+    await other.evaluate(() => window.wallet.resetWallet());
+    assert.equal(
+      await other.evaluate(async (id) => (await window.keys.getKey(id)) !== undefined, MDL),
+      false
+    );
+    await fresh.evaluate(() => window.open_());
+    assert.deepEqual(await state(fresh), { listed: true, key: true, usable: true });
+    await context.close();
+    console.log('PASS: a reset takes over from a hanging tab, and a new tab starts cleanly');
+  }
+  {
     const { context, tabs } = await openTabs(2, { webLocks: false });
     const [first, second] = tabs;
     await Promise.all(tabs.map((tab) => tab.evaluate(() => window.open_())));

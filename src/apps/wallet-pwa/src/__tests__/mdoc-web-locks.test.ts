@@ -191,6 +191,30 @@ describe('a wallet reset is always possible', () => {
     await expectWiped();
   });
 
+  it('after waiting in vain, keeps new tabs out until the wipe is complete', async () => {
+    const locks = createWebLocks();
+    setWebLocks(locks);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    void locks.request(`${walletDatabaseName}:credential-key-pair`, () => held);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+
+    // The old tab lets go and a new tab opens after the vault is gone, before the wipe is done.
+    let opening!: Promise<WalletService>;
+    const realReset = SecureStorage.reset.bind(SecureStorage);
+    vi.spyOn(SecureStorage, 'reset').mockImplementation(async (adapter) => {
+      await realReset(adapter);
+      release();
+      opening = open();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await wallet.resetWallet();
+
+    const newTab = await opening;
+    expect(await ids(newTab)).toContain(DEMO_MDL);
+    expect(await present(newTab, DEMO_MDL)).toBeInstanceOf(Uint8Array);
+  });
+
   it('removes a key that another tab writes while the vault is being deleted', async () => {
     setWebLocks(undefined);
     const key = (await getKey(IMPORTED))!;

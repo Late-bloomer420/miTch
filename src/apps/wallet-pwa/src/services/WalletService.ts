@@ -459,7 +459,7 @@ export class DeletionIncompleteError extends Error {
   }
 }
 
-/** A reset waits this long for another tab, then continues: wiping must always be possible. */
+/** A reset waits this long for another tab, then takes over: wiping must always be possible. */
 const RESET_LOCK_WAIT_MS = 5000;
 
 /** The browser cannot keep an mdoc and its key consistent across tabs, so mdoc is refused. */
@@ -2635,27 +2635,32 @@ export class WalletService {
       started = true;
       return this.wipeStores();
     };
+    // Wait for a running operation first. If its tab does not finish, take the lock over: new
+    // operations in other tabs then queue until the wipe is complete.
+    const attempts: (() => LockOptions)[] = [
+      () => ({ signal: AbortSignal.timeout(RESET_LOCK_WAIT_MS) }),
+      () => ({ steal: true }),
+    ];
     const locks = webLocks();
-    if (locks) {
+    for (const options of locks ? attempts : []) {
       try {
-        const signal = AbortSignal.timeout(RESET_LOCK_WAIT_MS);
-        await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal }, wipe);
+        await locks!.request(CREDENTIAL_KEY_PAIR_LOCK, options(), wipe);
         return;
       } catch (error) {
         if (started) throw error;
-        console.warn('[WalletService] Reset continues without the lock:', error);
+        console.warn('[WalletService] Reset did not get the lock:', error);
       }
     }
-    await wipe();
+    await wipe(); // no Web Locks, or none granted: mdoc writes are refused in this browser anyway
   }
 
-  /** Safe without the lock: deleting the vault closes it for other tabs, so they cannot add to it. */
+  /** Deleting the vault also closes it for other tabs, so an operation still running there fails. */
   private async wipeStores(): Promise<void> {
     // Keys first, for the same reason as in deleteCredential().
     await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     try {
       await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
-      // Again: without the lock, another tab may have stored a key in the meantime.
+      // Again: an operation still running in another tab may have stored a key in the meantime.
       await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     } catch (error) {
       throw new DeletionIncompleteError(
