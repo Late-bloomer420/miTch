@@ -67,7 +67,8 @@ export class SDJWTStatusResolver {
      */
     async checkStatus(
         status: StatusClaim,
-        riskTier: RiskTier = 'high'
+        riskTier: RiskTier = 'high',
+        expectedIssuer?: string
     ): Promise<RevocationCheckResult> {
         // Map SD-JWT VC status_list to StatusList2021Entry
         const entry: StatusListEntry = {
@@ -76,6 +77,7 @@ export class SDJWTStatusResolver {
             statusPurpose: 'revocation',
             statusListIndex: status.status_list.idx.toString(),
             statusListCredential: status.status_list.uri,
+            expectedIssuer,
         };
 
         return this.checker.checkRevocation(entry, riskTier);

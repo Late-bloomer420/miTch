@@ -1,11 +1,11 @@
 import type { AuthorizationRequest, PresentationDefinition } from '@askmi/oid4vp';
-import { ASKMI_SCENARIO_VCT } from '@askmi/shared-types';
+import { ASKMI_SCENARIO_VCT, VERICRED_AGE_PILOT } from '@askmi/shared-types';
 
 /**
  * Identifiers of the active verifier profiles. The application receives one of
  * these with an eligibility result, never the underlying claim value.
  */
-export type ActiveProfileId = 'askmi-numeric-age-v0' | 'askmi-age-over-18-exploration-v0';
+export type ActiveProfileId = 'askmi-numeric-age-v0' | 'askmi-age-over-18-exploration-v0' | 'vericred-age-pilot-v0';
 
 /**
  * Profile C (docs/tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md): an issuer-signed
@@ -46,6 +46,19 @@ export const AGE_OVER_18_EXPLORATION_DEFINITION: PresentationDefinition = {
   ],
 };
 
+export const VERICRED_AGE_PILOT_DEFINITION: PresentationDefinition = {
+  id: 'pd-vericred-age-pilot',
+  name: 'VeriCred age pilot',
+  purpose: 'Verify the issuer-signed age eligibility boolean',
+  input_descriptors: [{
+    id: 'vericred-age-credential',
+    constraints: {
+      limit_disclosure: 'required',
+      fields: [{ path: ['$.age_over_18'], filter: { type: 'boolean' } }],
+    },
+  }],
+};
+
 interface ProfileSpec {
   id: ActiveProfileId;
   definitionId: string;
@@ -56,6 +69,14 @@ interface ProfileSpec {
 }
 
 const PROFILES: readonly ProfileSpec[] = [
+  {
+    id: 'vericred-age-pilot-v0',
+    definitionId: VERICRED_AGE_PILOT_DEFINITION.id,
+    descriptorId: VERICRED_AGE_PILOT_DEFINITION.input_descriptors[0].id,
+    vct: VERICRED_AGE_PILOT.vct,
+    claim: VERICRED_AGE_PILOT.claim,
+    accepts: (value) => typeof value === 'boolean',
+  },
   {
     id: 'askmi-numeric-age-v0',
     definitionId: 'pd-age-verification',

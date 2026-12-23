@@ -10,7 +10,7 @@
  * - Key Binding JWT (kb+jwt) compliance
  */
 
-import { SignJWT, jwtVerify, importJWK, exportJWK } from 'jose';
+import { SignJWT, jwtVerify, importJWK, exportJWK, decodeProtectedHeader, calculateJwkThumbprint } from 'jose';
 import type { JWK } from 'jose';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -23,6 +23,7 @@ export interface SDJWTVCHeader {
 export interface CNFClaim {
     /** JSON Web Key — holder's public key for Key Binding */
     jwk?: JWK;
+    jkt?: string;
 }
 
 export interface StatusClaim {
@@ -244,6 +245,18 @@ export async function validateSDJWTVC(
     };
 }
 
+export function readSdJwtHeader(jwt: string) {
+    return decodeProtectedHeader(jwt);
+}
+
+export async function createCredentialIssuanceProof(
+    audience: string, nonce: string, publicJwk: JWK, privateKey: CryptoKey
+): Promise<string> {
+    return new SignJWT({ aud: audience, nonce, iat: Math.floor(Date.now() / 1000) })
+        .setProtectedHeader({ alg: 'ES256', typ: 'openid4vci-proof+jwt', jwk: publicJwk })
+        .sign(privateKey);
+}
+
 // ─── Key Binding JWT ──────────────────────────────────────────────────────────
 
 /**
@@ -255,6 +268,7 @@ export async function createKeyBindingJWT(
         aud: string;
         nonce: string;
         sdJwtWithDisclosures: string;
+        holderPublicJwk?: JWK;
     },
     holderPrivateKey: CryptoKey
 ): Promise<string> {
@@ -268,8 +282,33 @@ export async function createKeyBindingJWT(
     };
 
     return new SignJWT(kbPayload as unknown as Record<string, unknown>)
-        .setProtectedHeader({ alg: 'ES256', typ: 'kb+jwt' })
+        .setProtectedHeader({
+            alg: 'ES256',
+            typ: 'kb+jwt',
+            ...(opts.holderPublicJwk ? { jwk: opts.holderPublicJwk } : {}),
+        })
         .sign(holderPrivateKey);
+}
+
+/**
+ * A KB-JWT can carry the public key for an issuer-signed thumbprint binding.
+ * The key is usable only when its RFC 7638 thumbprint matches the issuer claim.
+ */
+export async function resolveSdJwtHolderKey(cnf: CNFClaim | undefined, kbJwt: string): Promise<JWK | undefined> {
+    if (!cnf?.jkt) return cnf?.jwk;
+    try {
+        const { jwk } = decodeProtectedHeader(kbJwt);
+        if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' ||
+            typeof jwk.x !== 'string' || typeof jwk.y !== 'string' || 'd' in jwk) {
+            return undefined;
+        }
+        const key: JWK = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+        if (await calculateJwkThumbprint(key, 'sha256') !== cnf.jkt) return undefined;
+        if (cnf.jwk && await calculateJwkThumbprint(cnf.jwk, 'sha256') !== cnf.jkt) return undefined;
+        return key;
+    } catch {
+        return undefined;
+    }
 }
 
 /**
@@ -292,9 +331,10 @@ export async function validateKeyBindingJWT(
     try {
         const key = holderPublicKey instanceof CryptoKey
             ? holderPublicKey
-            : await importJWK(holderPublicKey as JWK);
+            : await importJWK(holderPublicKey as JWK, 'ES256');
         const result = await jwtVerify(kbJwt, key, {
             typ: 'kb+jwt',
+            algorithms: ['ES256'],
         });
         payload = result.payload as unknown as KeyBindingJWTPayload;
     } catch (e: unknown) {
@@ -468,7 +508,7 @@ export async function buildSdJwtPresentation(
     sdJwtVc: string,
     requestedClaimNames: string[],
     holderPrivateKey: CryptoKey,
-    opts: { aud: string; nonce: string }
+    opts: { aud: string; nonce: string; holderPublicJwk?: JWK }
 ): Promise<{ vpToken: string; disclosedClaims: Record<string, unknown> }> {
     const segments = sdJwtVc.split('~');
     const issuerJwt = segments[0];
@@ -496,7 +536,7 @@ export async function buildSdJwtPresentation(
     }
     const presented = selected.length > 0 ? `${issuerJwt}~${selected.join('~')}~` : `${issuerJwt}~`;
     const kbJwt = await createKeyBindingJWT(
-        { aud: opts.aud, nonce: opts.nonce, sdJwtWithDisclosures: presented },
+        { ...opts, sdJwtWithDisclosures: presented },
         holderPrivateKey
     );
     return { vpToken: `${presented}${kbJwt}`, disclosedClaims };

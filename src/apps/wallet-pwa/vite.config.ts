@@ -13,6 +13,8 @@ const securityHeaders = {
   'X-Frame-Options': 'DENY',
 };
 
+const pilotIssuerUrl = process.env.VITE_VERICRED_PILOT_ISSUER_URL;
+
 export default defineConfig(({ command, mode }) => ({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [
@@ -74,6 +76,13 @@ export default defineConfig(({ command, mode }) => ({
     host: mode === 'demo' ? 'localhost' : true,
     allowedHosts: mode === 'demo' ? ['localhost'] : true,
     headers: securityHeaders,
+    proxy: pilotIssuerUrl ? {
+      '^/vericred-pilot/(?:\\.well-known/(?:openid-credential-issuer|jwks\\.json)|token|credentials)$': {
+        target: pilotIssuerUrl,
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/vericred-pilot/, ''),
+      },
+    } : undefined,
   },
 
   preview: {
