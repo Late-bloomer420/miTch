@@ -43,6 +43,10 @@ export interface StatusListCache {
   credential: StatusListCredential;
   fetchedAt: number;
   expiresAt: number;
+  /** Hard deadline from the authenticated JWT, if supplied; even grace cannot cross it. */
+  signedExpiresAt?: number;
+  /** Deadline derived from the authenticated JWT TTL, if supplied. */
+  signedTtlExpiresAt?: number;
 }
 
 /**
