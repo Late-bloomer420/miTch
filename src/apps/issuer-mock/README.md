@@ -23,6 +23,7 @@ wallet-pwa (over HTTP); started by `pnpm dev:issuer` / `pnpm demo`
 
 - `/credential/batch` signs plain VC-JWTs with `dateOfBirth` and does not reuse the SD-JWT issuance (#171, ADR-013 in #360).
 - Status URI base is `ISSUER_BASE_URL` (default `http://localhost:<PORT>`), see #342.
+- `POST /credential/mdoc` requires an OID4VCI key proof (`proof.jwt`, ES256, audience = `credential_issuer`, at most 5 minutes old). There is no nonce, so a proof can be replayed within that time. `POST /credential` still takes a bare `proof.jwk`.
 - Mock issuer: demo keys, no real identity proofing.
 
 ## Not for

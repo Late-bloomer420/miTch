@@ -189,6 +189,8 @@ function WalletApp() {
   const [guidedDemoActive, setGuidedDemoActive] = useState(false);
   const [showSecondary, setShowSecondary] = useState(false);
   const [activeScenario, setActiveScenario] = useState<DemoScenarioId>('liquor-store');
+  /** Lock screen after a failed reset, on a device without a registered passkey. */
+  const [opensWithoutPasskey, setOpensWithoutPasskey] = useState(false);
   const [activeWalletPage, setActiveWalletPage] = useState<WalletPage>('credentials');
   const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
 
@@ -450,7 +452,8 @@ function WalletApp() {
   // Auto-init for Demo
   // Holds the latest bootstrap routine so an explicit reset can re-run first-run
   // enrollment in place (no full page reload).
-  const bootstrapRef = useRef<() => Promise<void>>(async () => {});
+  // Resolves to false if the wallet could not be opened.
+  const bootstrapRef = useRef<() => Promise<boolean>>(async () => false);
   // StrictMode (main.tsx) runs mount effects twice in development. Boot only once per
   // mount; an explicit reset still re-runs bootstrap through bootstrapRef.
   const hasBootstrappedRef = useRef(false);
@@ -500,10 +503,12 @@ function WalletApp() {
           setShowPasskeyPrompt(true);
         }
         setStatus(nextStatus);
+        return true;
       } catch (e) {
         console.error(e);
         const message = e instanceof Error ? e.message : String(e);
         addLog(`❌ Init Failed: ${message || 'Unknown error'}`, 'error');
+        return false;
       }
     };
     bootstrapRef.current = init;
@@ -535,10 +540,24 @@ function WalletApp() {
     } catch (e) {
       const message = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
       addLog(`❌ ${message}`, 'error');
+      setOpensWithoutPasskey(await hasNoPasskey());
       setStatus('LOCKED_PASSKEY');
       // The lock screen hides the log and would otherwise look like a finished reset.
       window.alert?.(message);
     }
+  };
+
+  // After a failed reset on a device without a registered passkey, where the unlock button could
+  // never succeed: same start-up as a reload, on an explicit click. Never offered with a passkey.
+  const handleOpenWithoutPasskey = async () => {
+    if (!(await hasNoPasskey())) {
+      setOpensWithoutPasskey(false);
+      return;
+    }
+    setStatus('UNLOCKING');
+    if (await bootstrapRef.current()) return;
+    setStatus('LOCKED_PASSKEY');
+    window.alert?.('The wallet could not be opened. Close other wallet tabs and try again.');
   };
 
   // First-run account creation (G-130.1 Task 3) — the deliberate, framed gesture that
@@ -1768,11 +1787,14 @@ function WalletApp() {
             <div style={{ fontSize: 64, marginBottom: 20 }}>🔐</div>
             <h2 style={{ fontSize: 24, marginBottom: 12 }}>Wallet Locked</h2>
             <p style={{ color: '#94a3b8', marginBottom: 32 }}>
-              Use your Passkey (Fingerprint, Face ID or Windows Hello) to unlock your AskMI Wallet
-              before any credential is shown or presented.
+              {opensWithoutPasskey
+                ? 'The reset did not finish. No passkey is set up on this device, so you can open ' +
+                  'the wallet without one, or reset it again.'
+                : 'Use your Passkey (Fingerprint, Face ID or Windows Hello) to unlock your AskMI ' +
+                  'Wallet before any credential is shown or presented.'}
             </p>
             <button
-              onClick={handlePasskeyUnlock}
+              onClick={opensWithoutPasskey ? handleOpenWithoutPasskey : handlePasskeyUnlock}
               style={{
                 width: '100%',
                 padding: '16px',
@@ -1786,7 +1808,7 @@ function WalletApp() {
                 boxShadow: '0 4px 14px 0 rgba(8, 145, 178, 0.39)',
               }}
             >
-              Unlock with Biometrics
+              {opensWithoutPasskey ? 'Open wallet without resetting' : 'Unlock with Biometrics'}
             </button>
             <button
               onClick={handleResetWallet}
@@ -2675,6 +2697,15 @@ function WalletApp() {
       />
     </div>
   );
+}
+
+/** True only if it is certain that no passkey is registered on this device. */
+async function hasNoPasskey(): Promise<boolean> {
+  try {
+    return !(await WebAuthnService.isIdentityRegistered());
+  } catch {
+    return false;
+  }
 }
 
 export default function App() {

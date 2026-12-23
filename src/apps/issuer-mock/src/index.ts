@@ -10,6 +10,7 @@ import { buildMdocDocument, MDL_DOCTYPE, MDL_NAMESPACE, MDL_ELEMENTS } from '@as
 import { ASKMI_DEMO, newCorrelationId } from '@askmi/shared-types';
 import type { CredentialResponse } from '@askmi/shared-types';
 import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
+import { HolderProofError, verifyHolderProof } from './holder-proof.js';
 
 export const app: Express = express();
 const allowedOrigins = new Set([
@@ -47,6 +48,8 @@ app.use(express.static('public'));
 let issuerKeys: CryptoKeyPair | null = null;
 // API-01.4: same constant the verifier trusts by default (did:web, ':' encoded as %3A).
 const ISSUER_DID = ASKMI_DEMO.issuerUri;
+/** Credential issuer identifier in the metadata, and the audience of holder proofs. */
+const CREDENTIAL_ISSUER = 'http://localhost:3005';
 
 // Initialize keys on startup — resolved before any request is handled.
 // Exported as `ready` so tests can await key initialisation without binding a port.
@@ -74,7 +77,7 @@ app.get('/', (req, res) => {
 // OID4VCI Metadata Endpoint
 app.get('/.well-known/openid-credential-issuer', (req, res) => {
     res.json({
-        credential_issuer: 'http://localhost:3005',
+        credential_issuer: CREDENTIAL_ISSUER,
         credential_endpoint: 'http://localhost:3005/credential',
         credentials_supported: [
             {
@@ -169,24 +172,14 @@ app.post('/credential/mdoc', async (req, res) => {
     console.log('📝 Received mdoc Credential Request');
     console.log(`🔗 Correlation ID: ${correlationId}`);
 
-    // The MSO names the key sent in proof.jwk (DeviceKeyInfo). Demo only: the mock does not check
-    // that the caller holds the private key (no proof of possession).
-    // Fail-closed: no P-256 public JWK, no credential.
-    const deviceJwk = (req.body?.proof?.jwk) as JsonWebKey | undefined;
-    if (!deviceJwk || deviceJwk.kty !== 'EC' || deviceJwk.crv !== 'P-256' || 'd' in deviceJwk) {
-        return res.status(400).json({ error: 'device_key_required' });
-    }
+    // The MSO names the key from the proof header (DeviceKeyInfo). Fail-closed: no credential
+    // unless the sender proves that it holds the private key.
     let devicePublicKey: CryptoKey;
     try {
-        devicePublicKey = await crypto.subtle.importKey(
-            'jwk',
-            { kty: 'EC', crv: 'P-256', x: deviceJwk.x, y: deviceJwk.y },
-            { name: 'ECDSA', namedCurve: 'P-256' },
-            true,
-            ['verify'],
-        );
-    } catch {
-        return res.status(400).json({ error: 'device_key_invalid' });
+        devicePublicKey = await verifyHolderProof(req.body?.proof?.jwt, CREDENTIAL_ISSUER);
+    } catch (error) {
+        const code = error instanceof HolderProofError ? error.code : 'invalid_proof';
+        return res.status(400).json({ error: code });
     }
 
     const now = new Date();

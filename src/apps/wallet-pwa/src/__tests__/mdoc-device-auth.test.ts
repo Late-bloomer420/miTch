@@ -137,7 +137,7 @@ describe('credential and device key stay paired', () => {
     // Hold the lock until both tabs have found the seed missing, then run them one by one.
     let bothWaiting = () => {};
     let tail: Promise<unknown> = new Promise<void>((resolve) => (bothWaiting = resolve));
-    const request = vi.fn((_name: string, task: () => Promise<void>) => {
+    const request = vi.fn((_name: string, _options: LockOptions, task: () => Promise<void>) => {
       const run = tail.then(task);
       tail = run.catch(() => undefined);
       if (request.mock.calls.length === 2) bothWaiting();
@@ -417,6 +417,15 @@ describe('deleting while another tab writes a credential and its key', () => {
 });
 
 describe('interrupted deletion is reported and can be finished', () => {
+  const POOL = 'mdoc-device-keys';
+  /** Name of the credential-key-pair lock, as the wallet requests it. */
+  async function lockName(): Promise<string> {
+    const request = vi.spyOn(navigator.locks, 'request');
+    await wallet.deleteCredential('no-such-credential');
+    const name = request.mock.calls[0][0];
+    request.mockRestore();
+    return name;
+  }
   const ID = 'mdoc-interrupted';
   let wallet: WalletService;
 
@@ -438,7 +447,7 @@ describe('interrupted deletion is reported and can be finished', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('a failed key deletion deletes nothing and can be retried', async () => {
-    vi.spyOn(cryptoDb, 'deleteKey').mockRejectedValueOnce(new Error('key store down'));
+    vi.spyOn(cryptoDb, 'markKeyDeleted').mockRejectedValueOnce(new Error('key store down'));
     await expect(wallet.deleteCredential(ID)).rejects.toThrow('key store down');
     expect(await getKey(ID)).toBeDefined();
     expect(await isStored(wallet, ID)).toBe(true);
@@ -460,13 +469,54 @@ describe('interrupted deletion is reported and can be finished', () => {
     await expect(presentAndVerify(wallet, ID)).rejects.toThrow();
   });
 
-  it('an incomplete deletion can be finished after a restart', async () => {
+  it('an incomplete deletion can be finished by deleting again', async () => {
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('down'));
+    await expect(wallet.deleteCredential(ID)).rejects.toThrow();
+    expect(await wallet.deleteCredential(ID)).toBe(true);
+    expect(await isStored(wallet, ID)).toBe(false);
+    expect(await cryptoDb.getDeletedKeyIds(POOL)).toEqual([]);
+  });
+
+  it('the next start finishes an interrupted deletion by itself', async () => {
     vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('down'));
     await expect(wallet.deleteCredential(ID)).rejects.toThrow();
 
     const reopened = await openWallet();
-    expect(await reopened.deleteCredential(ID)).toBe(true);
     expect(await isStored(reopened, ID)).toBe(false);
+    expect(await cryptoDb.getDeletedKeyIds(POOL)).toEqual([]);
+  });
+
+  it('the next start keeps an mdoc that was stored without a key and never deleted', async () => {
+    const device = await newDeviceKey();
+    const keyless = 'mdoc-keyless';
+    await wallet.addMdocCredential(keyless, await issueFor(device.publicKey), DOCTYPE, 'did:example:gov-issuer', ['given_name']);
+    expect(await isStored(await openWallet(), keyless)).toBe(true);
+  });
+
+  it('a new credential under the ID of an old deletion is not deleted at the next start', async () => {
+    // The deletion removed the credential, but its marker was left behind.
+    vi.spyOn(cryptoDb, 'deleteKey').mockRejectedValueOnce(new Error('marker not removed'));
+    expect(await wallet.deleteCredential(ID)).toBe(true);
+    expect(await cryptoDb.getDeletedKeyIds(POOL)).toEqual([ID]);
+
+    // The import cannot clear the marker beforehand, as if another tab held the lock at that moment.
+    vi.spyOn(cryptoDb, 'getDeletedKeyIds').mockResolvedValueOnce([]);
+    const device = await newDeviceKey();
+    await wallet.addMdocCredential(ID, await issueFor(device.publicKey), DOCTYPE, 'did:example:gov-issuer', ['given_name']);
+    expect(await isStored(await openWallet(), ID)).toBe(true);
+  });
+
+  it('a start does not finish a deletion while another tab holds the lock', async () => {
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('down'));
+    await expect(wallet.deleteCredential(ID)).rejects.toThrow();
+    let release!: () => void;
+    const held = navigator.locks.request(await lockName(), () => new Promise<void>((r) => (release = r)));
+    const reopened = await openWallet();
+    expect(await isStored(reopened, ID)).toBe(true);
+    await expect(presentAndVerify(reopened, ID)).rejects.toThrow(/device key unavailable/);
+    release();
+    await held;
+    expect(await isStored(await openWallet(), ID)).toBe(false);
   });
 
   it('another tab cannot present with a cached copy of a deleted key', async () => {
@@ -513,7 +563,7 @@ describe('interrupted deletion is reported and can be finished', () => {
   });
 });
 
-it('an old demo mDL without its key is repaired after a start on which the key write failed', async () => {
+it('an old demo mDL without its key is removed if the key write keeps failing, and seeded at the next start', async () => {
   await new WalletService().initialize(PIN, SALT);
   await deleteKey(MDL_ID);
 
@@ -521,9 +571,19 @@ it('an old demo mDL without its key is repaired after a start on which the key w
   const failing = new WalletService();
   await failing.initialize(PIN, SALT);
   put.mockRestore();
-  await expect(presentAndVerify(failing, MDL_ID)).rejects.toThrow(/device key unavailable/);
+  expect((await failing.getCredentials()).map((c) => c.id)).not.toContain(MDL_ID);
 
   const reopened = new WalletService();
   await reopened.initialize(PIN, SALT);
   expect(await presentAndVerify(reopened, MDL_ID)).toBe(true);
+});
+
+it('a single failed demo key write is retried in the same start', async () => {
+  await new WalletService().initialize(PIN, SALT);
+  await deleteKey(MDL_ID);
+  const put = vi.spyOn(cryptoDb, 'putKey').mockRejectedValueOnce(new Error('aborted'));
+  const wallet = new WalletService();
+  await wallet.initialize(PIN, SALT);
+  put.mockRestore();
+  expect(await presentAndVerify(wallet, MDL_ID)).toBe(true);
 });
