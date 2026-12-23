@@ -71,17 +71,15 @@ export class BrowserIndexedDBAdapter implements IStorageAdapter {
         return new Promise((resolve, reject) => {
             const transaction = db.transaction(STORE_NAME, 'readwrite');
             const store = transaction.objectStore(STORE_NAME);
+            let existed = false;
             const getReq = store.get(id);
             getReq.onsuccess = () => {
-                if (!getReq.result) {
-                    resolve(false);
-                    return;
-                }
-                const delReq = store.delete(id);
-                delReq.onsuccess = () => resolve(true);
-                delReq.onerror = () => reject(delReq.error);
+                existed = getReq.result !== undefined;
+                if (existed) store.delete(id);
             };
-            getReq.onerror = () => reject(getReq.error);
+            // Only a committed transaction counts: it can still abort after the request succeeded.
+            transaction.oncomplete = () => resolve(existed);
+            transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB delete aborted.'));
         });
     }
 

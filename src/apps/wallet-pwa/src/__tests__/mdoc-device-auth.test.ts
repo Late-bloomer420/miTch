@@ -431,3 +431,115 @@ describe('deleting while another tab writes a credential and its key', () => {
     expect(await getKey('mdoc-race')).toBeUndefined();
   });
 });
+
+describe('interrupted deletion is reported and can be finished', () => {
+  const ID = 'mdoc-interrupted';
+  let wallet: WalletService;
+
+  async function openWallet(): Promise<WalletService> {
+    const opened = new WalletService();
+    await opened.initialize(PIN, SALT);
+    return opened;
+  }
+  const isStored = async (w: WalletService, id: string) =>
+    (await w.getCredentials()).some((c) => c.id === id);
+
+  beforeEach(async () => {
+    wallet = await openWallet();
+    if (await isStored(wallet, ID)) await wallet.deleteCredential(ID);
+    const device = await newDeviceKey();
+    const cbor = await issueFor(device.publicKey);
+    await wallet.addMdocCredential(ID, cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], device);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a failed key deletion deletes nothing and can be retried', async () => {
+    vi.spyOn(cryptoDb, 'deleteKey').mockRejectedValueOnce(new Error('key store down'));
+    await expect(wallet.deleteCredential(ID)).rejects.toThrow('key store down');
+    expect(await getKey(ID)).toBeDefined();
+    expect(await isStored(wallet, ID)).toBe(true);
+
+    expect(await wallet.deleteCredential(ID)).toBe(true);
+    expect(await getKey(ID)).toBeUndefined();
+    expect(await isStored(wallet, ID)).toBe(false);
+  });
+
+  it('a failed credential deletion is reported as incomplete, never as success', async () => {
+    const cause = new Error('credential store down');
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(cause);
+    await expect(wallet.deleteCredential(ID)).rejects.toMatchObject({
+      name: 'DeletionIncompleteError',
+      cause,
+    });
+    expect(await getKey(ID)).toBeUndefined();
+    expect(await isStored(wallet, ID)).toBe(true);
+    await expect(presentAndVerify(wallet, ID)).rejects.toThrow();
+  });
+
+  it('an incomplete deletion can be finished after a restart', async () => {
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('down'));
+    await expect(wallet.deleteCredential(ID)).rejects.toThrow();
+
+    const reopened = await openWallet();
+    expect(await reopened.deleteCredential(ID)).toBe(true);
+    expect(await isStored(reopened, ID)).toBe(false);
+  });
+
+  it('another tab cannot present with a cached copy of a deleted key', async () => {
+    const [cached, other] = [wallet, await openWallet()];
+    vi.spyOn(SecureStorage.prototype, 'delete').mockRejectedValueOnce(new Error('down'));
+    await expect(other.deleteCredential(ID)).rejects.toThrow();
+    await expect(presentAndVerify(cached, ID)).rejects.toThrow(/device key unavailable/);
+  });
+
+  it('a reset that fails after deleting the keys locks the wallet and keeps no key usable', async () => {
+    const cause = new Error('IndexedDB delete blocked.');
+    vi.spyOn(SecureStorage, 'reset').mockRejectedValueOnce(cause);
+    await expect(wallet.resetWallet()).rejects.toMatchObject({
+      name: 'DeletionIncompleteError',
+      cause,
+    });
+    expect(await getKey(ID)).toBeUndefined();
+    expect(wallet.getHolderKey(ID)).toBeUndefined();
+    await expect(wallet.getCredentials()).rejects.toThrow('Wallet locked');
+
+    // Unlocking again must not bring the key back.
+    await wallet.initialize(PIN, SALT);
+    await expect(presentAndVerify(wallet, ID)).rejects.toThrow();
+  });
+
+  it('a reset that fails before deleting anything locks the wallet and loses nothing', async () => {
+    vi.spyOn(cryptoDb, 'deletePoolKeys').mockRejectedValueOnce(new Error('key store down'));
+    await expect(wallet.resetWallet()).rejects.toThrow('key store down');
+    await expect(wallet.getCredentials()).rejects.toThrow('Wallet locked');
+
+    await wallet.initialize(PIN, SALT);
+    expect(await isStored(wallet, ID)).toBe(true);
+    expect(await getKey(ID)).toBeDefined();
+  });
+
+  it('a failed reset can be retried without unlocking', async () => {
+    vi.spyOn(SecureStorage, 'reset').mockRejectedValueOnce(new Error('blocked'));
+    await expect(wallet.resetWallet()).rejects.toThrow();
+    await wallet.resetWallet();
+
+    await wallet.initialize(PIN, SALT);
+    expect(await isStored(wallet, ID)).toBe(false);
+    expect(await presentAndVerify(wallet, MDL_ID)).toBe(true);
+  });
+});
+
+it('an old demo mDL without its key is repaired after a start on which the key write failed', async () => {
+  await new WalletService().initialize(PIN, SALT);
+  await deleteKey(MDL_ID);
+
+  const put = vi.spyOn(cryptoDb, 'putKey').mockRejectedValue(new Error('aborted'));
+  const failing = new WalletService();
+  await failing.initialize(PIN, SALT);
+  put.mockRestore();
+  await expect(presentAndVerify(failing, MDL_ID)).rejects.toThrow(/device key unavailable/);
+
+  const reopened = new WalletService();
+  await reopened.initialize(PIN, SALT);
+  expect(await presentAndVerify(reopened, MDL_ID)).toBe(true);
+});

@@ -4,7 +4,7 @@
 [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)
 (that record stays unchanged). **Scope of the commit references:** §1–§3 are the dated record of
 2026-12-01, for base `master` @ `f203034` and code head `168f6a1`; they do not describe the final
-head of PR #340. The branch now contains `master` @ `3d5bfd7`; §4–§8 name the head each later
+head of PR #340. The branch now contains `master` @ `3d5bfd7`; §4–§9 name the head each later
 review and test run refers to. Runtime of §1–§3: Node v22.23.5, pnpm 10.34.9, Linux container,
 headless Chromium 1243 for the browser check.
 **Method:** code changes with tests; each new negative was also run against the previous code
@@ -123,7 +123,7 @@ Node v22.24.0. The browser smoke check was not rerun for this follow-up. Not a s
 
 | Finding | Assessment |
 |---|---|
-| Medium: if the credential delete fails after the key delete, the credential is unusable | **Order kept, accepted by the owner on 2026-12-23.** The user asked for deletion, sees the error and can retry. The other order could leave a private key behind unnoticed. Same for reset |
+| Medium: if the credential delete fails after the key delete, the credential is unusable | **Order kept, accepted by the owner on 2026-12-23.** The user asked for deletion, sees the error and can retry. The other order could leave a private key behind unnoticed. Same for reset. **Superseded by §9:** the order stays, partial failure is now handled |
 | Medium: two-tab seeding | Already fixed in §4 (lock, re-check, start-up repair, tests); the finding cites line numbers of `4d870b5` |
 | Low: `parse5` override unrelated to the title | Kept; reason is in the PR description |
 | Low: ticket ids in code comments | Removed |
@@ -193,3 +193,34 @@ Results for §8, run locally on the changed tree before the commit: build 32/32,
 (2789 passed, 0 failed), lint 14/14 (0 errors, 7 existing warnings), dependency audit 0 high / 0
 critical, browser smoke check `PASS` (script copy with current labels, §4). Node v22.24.0. Not a
 security PASS; no gate moves.
+
+## 9. Interrupted deletion — 2026-12-23
+
+**Owner decision (2026-12-23), replaces the acceptance in §6:** key-first deletion stays, but a
+partial failure must be explicit, recoverable and retryable. Failing tests were written first.
+
+| Case | Behaviour now | Before (`1f343fd`) |
+|---|---|---|
+| Key deletion fails | Error; key and credential are both still there; retry works | Same |
+| Credential deletion fails after the key is gone | `DeletionIncompleteError`; the credential stays listed and cannot be presented; retry finishes it, also after a restart | Raw storage error |
+| Storage transaction aborts after the delete request succeeded | Error | **Reported as success** (`BrowserIndexedDBAdapter.delete`) |
+| Another tab used the key earlier | mdoc device keys are no longer cached in memory, so the deleted key is unusable there too | **The other tab could still present** |
+| Reset fails, before or after the keys are deleted | The wallet is locked and its memory cleared before anything is deleted; retry works without unlocking | Wallet stayed open with its cached keys |
+| Old demo mDL without a key, key write fails at start | Cannot be presented; the next start with a working store repairs it | Same |
+
+The app shows a failed delete or reset in an alert, because the lock screen hides the log.
+Tests: `wallet-pwa/src/__tests__/mdoc-device-auth.test.ts`, `secure-storage/test/delete-commit.test.ts`.
+Five of the nine new tests fail against `1f343fd`; the others guard behaviour that already held.
+The two alerts have no automated test.
+
+Limits: an interrupted deletion is finished by repeating it, not automatically at the next start.
+`BrowserIndexedDBAdapter.save` still reports success before its transaction commits (unchanged).
+Browsers without Web Locks stay an open finding: no safe fallback and no explicit restriction yet.
+
+`scripts/demo-wallet-smoke.mjs` now uses the current button labels, so no temporary copy is needed.
+`SMOKE_BROWSER_PATH` selects a Chromium build other than the installed Chrome.
+
+Results for §9, run locally on the changed tree before the commit: build 32/32, tests 50/50 tasks
+(2798 passed, 0 failed), lint 14/14 (0 errors, 7 existing warnings), three guards pass, dependency
+audit 0 high / 0 critical, `pnpm demo` + `pnpm demo:smoke` as committed `PASS` (headless Chromium
+1243). Node v22.24.0. Not a security PASS; no gate moves.

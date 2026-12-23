@@ -445,6 +445,20 @@ const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
  */
 const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
 
+/**
+ * Deletion stopped half-way: private keys are deleted, but stored credential data is not.
+ * Repeating the same deletion finishes it.
+ */
+export class DeletionIncompleteError extends Error {
+  constructor(
+    message: string,
+    readonly cause: unknown
+  ) {
+    super(message);
+    this.name = 'DeletionIncompleteError';
+  }
+}
+
 /** Runs `task` exclusively across tabs of this origin; without Web Locks it just runs. */
 async function withExclusiveLock<T>(name: string, task: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
@@ -843,7 +857,6 @@ export class WalletService {
     if (await this.isDemoMdlUsable()) return;
     await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
       // Another tab may have seeded while this one waited: re-check against durable state.
-      this.holderKeys.delete(MDOC_MDL_CREDENTIAL.id);
       if (await this.isDemoMdlUsable()) return;
       console.log('Seeding mdoc mDL Credential (device-bound)...');
       await this.seedDeviceBoundMdl();
@@ -917,6 +930,7 @@ export class WalletService {
     }
   }
 
+  /** Stored only, never cached: a key deleted by another tab must not stay usable in this one. */
   private async saveMdocDeviceKey(credentialId: string, deviceKey: CryptoKeyPair): Promise<void> {
     await putHolderKeyDb({
       credentialId,
@@ -925,7 +939,6 @@ export class WalletService {
       privateKey: deviceKey.privateKey,
       createdAt: Date.now(),
     });
-    this.holderKeys.set(credentialId, deviceKey);
   }
 
   private async deleteHolderKey(credentialId: string): Promise<void> {
@@ -2542,15 +2555,24 @@ export class WalletService {
   /**
    * Delete a credential and its holder private key from the wallet.
    * Returns true if the credential existed and was removed, false otherwise.
+   * @throws DeletionIncompleteError if the key is deleted but the credential is still stored.
+   *   Any other error means that nothing was deleted. Both can be retried.
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
     const storage = this.storage;
     return withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
-      // Key first: a failure must never leave a private key behind unnoticed. If the credential
-      // delete then fails, the credential stays visible but unusable and the user can retry.
+      // Key first: a failure must never leave a private key behind unnoticed.
       await this.deleteHolderKey(id);
-      return storage.delete(id);
+      try {
+        return await storage.delete(id);
+      } catch (error) {
+        throw new DeletionIncompleteError(
+          'The credential is still stored. Any private key for it is already deleted. ' +
+            'Delete it again to finish.',
+          error
+        );
+      }
     });
   }
 
@@ -2560,13 +2582,11 @@ export class WalletService {
    * resets in-memory state so a subsequent initialize() re-seeds from a clean slate.
    * The device passkey/identity meta is cleared separately at the UI layer
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
+   * A failed reset leaves the wallet locked; it can be retried without unlocking.
+   * @throws DeletionIncompleteError if the mdoc device keys are deleted but the vault is not.
    */
   async resetWallet(): Promise<void> {
-    await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
-      // Keys first, for the same reason as in deleteCredential().
-      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
-      await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
-    });
+    // Before anything is deleted: a reset that fails must not leave keys usable in memory.
     this.storage = null;
     this.policyEngine = null;
     this.policyManifest = null;
@@ -2575,6 +2595,20 @@ export class WalletService {
     this.holderKeys.clear();
     this.initPromise = null;
     this.initialized = false;
+
+    await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
+      // Keys first, for the same reason as in deleteCredential().
+      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+      try {
+        await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+      } catch (error) {
+        throw new DeletionIncompleteError(
+          'The stored credentials are not deleted yet. The mdoc device keys are already deleted. ' +
+            'Reset the wallet again to finish.',
+          error
+        );
+      }
+    });
   }
 
   /**
