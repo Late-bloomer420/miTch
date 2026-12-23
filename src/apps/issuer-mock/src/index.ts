@@ -169,7 +169,7 @@ app.post('/credential/mdoc', async (req, res) => {
     console.log('📝 Received mdoc Credential Request');
     console.log(`🔗 Correlation ID: ${correlationId}`);
 
-    // API-04: the MSO binds the wallet's own device key (DeviceKeyInfo).
+    // The MSO binds the wallet's own device key (DeviceKeyInfo).
     // Fail-closed: no P-256 public JWK, no credential.
     const deviceJwk = (req.body?.proof?.jwk) as JsonWebKey | undefined;
     if (!deviceJwk || deviceJwk.kty !== 'EC' || deviceJwk.crv !== 'P-256' || 'd' in deviceJwk) {

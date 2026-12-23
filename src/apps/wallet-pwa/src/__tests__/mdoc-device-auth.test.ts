@@ -16,7 +16,7 @@ import * as cryptoDb from '../utils/crypto-db';
 import { deleteKey, getKey, putKey } from '../utils/crypto-db';
 import { SecureStorage } from '@askmi/secure-storage';
 
-// API-04: the wallet's proximity mdoc presentation carries a real DeviceAuth
+// The wallet's proximity mdoc presentation carries a real DeviceAuth
 // (previously a constant 0xdeadbeef "mock signature").
 
 const NS = 'org.iso.18013.5.1';
@@ -30,7 +30,7 @@ async function msoDeviceKey(issuerAuth: Uint8Array): Promise<CryptoKey> {
   return importCoseKey(deviceKeyInfo.get('deviceKey') as Map<number, unknown>);
 }
 
-describe('API-04: wallet proximity DeviceAuth', () => {
+describe('wallet proximity DeviceAuth', () => {
   let wallet: WalletService;
   beforeEach(async () => {
     wallet = new WalletService();
@@ -112,7 +112,7 @@ async function replaceStoredKey(credentialId: string): Promise<void> {
   });
 }
 
-describe('API-04: credential and device key stay paired', () => {
+describe('credential and device key stay paired', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('repairs a stored demo mDL whose device key is not the one in the MSO', async () => {
@@ -159,7 +159,7 @@ describe('API-04: credential and device key stay paired', () => {
   });
 });
 
-describe('API-04: addMdocCredential keeps the device key', () => {
+describe('addMdocCredential keeps the device key', () => {
   async function issueFor(devicePublicKey: CryptoKey): Promise<Uint8Array> {
     const issuer = await newDeviceKey();
     const { document } = await buildMdocDocument({

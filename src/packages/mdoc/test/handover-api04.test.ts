@@ -22,7 +22,7 @@ beforeAll(async () => {
 const sha256 = (b: Uint8Array) => new Uint8Array(createHash('sha256').update(b).digest());
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
-describe('API-04: OpenID4VP 1.0 Handover (Appendix B.2.6)', () => {
+describe('OpenID4VP 1.0 Handover (Appendix B.2.6)', () => {
   test('redirect handover = ["OpenID4VPHandover", sha256(CBOR([clientId, nonce, null, responseUri]))]', async () => {
     const h = await buildOpenID4VPHandover({
       clientId: 'x509_san_dns:verifier.example',
@@ -92,7 +92,7 @@ describe('API-04: OpenID4VP 1.0 Handover (Appendix B.2.6)', () => {
   });
 });
 
-describe('API-04: DeviceNameSpacesBytes are verified as received', () => {
+describe('DeviceNameSpacesBytes are verified as received', () => {
   // Non-canonical encoding: keys in descending order. A canonical re-encoder sorts them,
   // which changes the bytes; the signature covers the bytes as sent.
   const rawNameSpaces = new Uint8Array([

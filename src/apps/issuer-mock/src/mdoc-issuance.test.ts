@@ -13,7 +13,7 @@ import {
   type IssuerSigned,
 } from '@askmi/mdoc';
 
-// API-04: the mDL is bound to the wallet's device key; the holder can produce a valid DeviceAuth.
+// The mDL is bound to the wallet's device key; the holder can produce a valid DeviceAuth.
 
 async function issuerKey(): Promise<CryptoKey> {
   const jwks = await request(app).get('/.well-known/jwks.json');

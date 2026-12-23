@@ -820,7 +820,7 @@ export class WalletService {
     }
 
     // 4. mdoc mDL Credential (ISO 18013-5)
-    // API-04: the demo mDL is a real issuerSigned structure whose MSO binds a device key held
+    // The demo mDL is a real issuerSigned structure whose MSO binds a device key held
     // by this wallet, so proximity presentations carry a real DeviceAuth signature. The issuer
     // key is an ephemeral demo key (did:example issuer): verifiers must not trust it. A seed
     // without the device key its MSO names (older version, interrupted write) is replaced.
@@ -2187,7 +2187,7 @@ export class WalletService {
       }
     }
 
-    // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3 (API-04):
+    // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3:
     //    detached COSE_Sign1 by the MSO-bound device key over DeviceAuthenticationBytes.
     //    No device key, or not the one the MSO names → no presentation (fail-closed).
     const deviceKey = await this.resolveHolderKey(credId);
@@ -2513,7 +2513,8 @@ export class WalletService {
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
-    // Key first: if this fails, the credential stays visible and the user can retry.
+    // Key first: a failure must never leave a private key behind unnoticed. If the credential
+    // delete then fails, the credential stays visible but unusable and the user can retry.
     await this.deleteHolderKey(id);
     return this.storage.delete(id);
   }
@@ -2526,6 +2527,7 @@ export class WalletService {
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
    */
   async resetWallet(): Promise<void> {
+    // Keys first, for the same reason as in deleteCredential().
     await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
     this.storage = null;
