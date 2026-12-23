@@ -364,14 +364,13 @@ describe('online disclosure needs the device key named in the mdoc', () => {
     expect(usage(wallet)).toBe(before);
   });
 
-  it('refuses the whole request if one of two mdocs has no key, without an entry for the other', async () => {
-    const wallet = await open();
-    await importMdoc(wallet);
+  /** The same decision for exactly these credentials, signed by the wallet. */
+  async function decideFor(wallet: WalletService, selected: string[]): Promise<DecisionCapsule> {
     const { wallet_attestation: _signature, ...decision } = await decide(wallet);
     const [requirement] = decision.authorized_requirements!;
-    const both = {
+    const capsule = {
       ...decision,
-      authorized_requirements: [DEMO_MDL, IMPORTED].map((id) => ({
+      authorized_requirements: selected.map((id) => ({
         ...requirement,
         selected_credential_id: id,
       })),
@@ -379,13 +378,85 @@ describe('online disclosure needs the device key named in the mdoc', () => {
     const { identityKeyGuardian } = wallet as unknown as {
       identityKeyGuardian: { signIdentityPayload(p: string): Promise<{ signature: string }> };
     };
-    const { signature } = await identityKeyGuardian.signIdentityPayload(canonicalStringify(both));
+    const { signature } = await identityKeyGuardian.signIdentityPayload(
+      canonicalStringify(capsule)
+    );
+    return { ...capsule, wallet_attestation: signature } as DecisionCapsule;
+  }
+  const OTHER = 'vc-other';
+  const addOther = (wallet: WalletService) =>
+    wallet.addCredential(
+      OTHER,
+      { given_name: 'Erika' },
+      { issuer: 'did:example:i', type: ['T'], claims: ['given_name'], issuedAt: '2026-01-01' }
+    );
+
+  it('refuses the whole request if one of two mdocs has no key, without an entry for the other', async () => {
+    const wallet = await open();
+    await importMdoc(wallet);
+    const capsule = await decideFor(wallet, [DEMO_MDL, IMPORTED]);
     await cryptoDb.deleteKey(IMPORTED);
     const before = usage(wallet);
-    await expect(
-      wallet.generatePresentation({ ...both, wallet_attestation: signature } as DecisionCapsule)
-    ).rejects.toThrow(/device key unavailable/);
+    await expect(wallet.generatePresentation(capsule)).rejects.toThrow(/device key unavailable/);
     expect(usage(wallet)).toBe(before);
+  });
+
+  /** Runs `action` right after the credential was read for disclosure (an mdoc is checked first). */
+  function afterDisclosureRead(id: string, action: () => Promise<unknown>): void {
+    const { load } = SecureStorage.prototype;
+    let remaining = id === OTHER ? 1 : 2;
+    vi.spyOn(SecureStorage.prototype, 'load').mockImplementation(async function (
+      this: SecureStorage,
+      requested: string
+    ) {
+      const data = await load.call(this, requested);
+      if (requested === id && --remaining === 0) await action();
+      return data as never;
+    });
+  }
+
+  for (const [kind, id, add] of [
+    ['mdoc', IMPORTED, importMdoc],
+    ['other credential', OTHER, addOther],
+  ] as const) {
+    it(`refuses the whole request if one selected ${kind} was deleted before it`, async () => {
+      const wallet = await open();
+      await add(wallet);
+      const capsule = await decideFor(wallet, [DEMO_MDL, id]);
+      await wallet.deleteCredential(id);
+      const before = usage(wallet);
+      await expect(wallet.generatePresentation(capsule)).rejects.toThrow(`${id} not found`);
+      expect(usage(wallet)).toBe(before);
+    });
+
+    it(`refuses the whole request if one selected ${kind} is deleted while it runs`, async () => {
+      const wallet = await open();
+      await add(wallet);
+      const capsule = await decideFor(wallet, [DEMO_MDL, id]);
+      afterDisclosureRead(id, () => wallet.deleteCredential(id));
+      const before = usage(wallet);
+      await expect(wallet.generatePresentation(capsule)).rejects.toThrow(`${id} not found`);
+      expect(usage(wallet)).toBe(before);
+    });
+  }
+
+  it('refuses if only the device key is deleted while the request runs', async () => {
+    const wallet = await open();
+    const capsule = await decide(wallet);
+    afterDisclosureRead(DEMO_MDL, () => cryptoDb.deleteKey(DEMO_MDL));
+    const before = usage(wallet);
+    await expect(wallet.generatePresentation(capsule)).rejects.toThrow(/device key unavailable/);
+    expect(usage(wallet)).toBe(before);
+  });
+
+  it('control: an mdoc and another credential are presented and audited together', async () => {
+    const wallet = await open();
+    await addOther(wallet);
+    const before = usage(wallet);
+    await wallet.generatePresentation(await decideFor(wallet, [DEMO_MDL, OTHER]));
+    const added = wallet.getRecentAuditLogs(200).filter((e) => e.action === 'KEY_USED');
+    expect(added.map((e) => JSON.stringify(e)).join()).toContain(OTHER);
+    expect(usage(wallet)).toBe(before + 4);
   });
 });
 

@@ -45,14 +45,8 @@ export class BrowserIndexedDBAdapter implements IStorageAdapter {
     }
 
     async save(entry: EncryptedDocument): Promise<void> {
-        const db = await this.dbPromise;
-        return new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, 'readwrite');
-            const store = transaction.objectStore(STORE_NAME);
+        await this.write('save', (store) => {
             store.put(entry);
-            // Only a committed transaction counts: it can still abort after the request succeeded.
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB save aborted.'));
         });
     }
 
@@ -68,20 +62,15 @@ export class BrowserIndexedDBAdapter implements IStorageAdapter {
     }
 
     async delete(id: string): Promise<boolean> {
-        const db = await this.dbPromise;
-        return new Promise((resolve, reject) => {
-            const transaction = db.transaction(STORE_NAME, 'readwrite');
-            const store = transaction.objectStore(STORE_NAME);
-            let existed = false;
+        let existed = false;
+        await this.write('delete', (store) => {
             const getReq = store.get(id);
             getReq.onsuccess = () => {
                 existed = getReq.result !== undefined;
                 if (existed) store.delete(id);
             };
-            // Only a committed transaction counts: it can still abort after the request succeeded.
-            transaction.oncomplete = () => resolve(existed);
-            transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB delete aborted.'));
         });
+        return existed;
     }
 
     async has(id: string): Promise<boolean> {
@@ -115,6 +104,34 @@ export class BrowserIndexedDBAdapter implements IStorageAdapter {
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
             request.onblocked = () => reject(new Error('IndexedDB delete blocked.'));
+        });
+    }
+
+    /**
+     * Runs a write. Only a committed transaction counts as success: it can still abort after its
+     * requests succeeded. If the browser force-closes the database (e.g. site data cleared),
+     * Chromium may send only `close` and a request error, but no `abort`. Every one of them ends
+     * the write, so a caller never waits forever while holding a lock.
+     */
+    private async write(name: string, run: (store: IDBObjectStore) => void): Promise<void> {
+        const db = await this.dbPromise;
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(STORE_NAME, 'readwrite');
+            const fail = (error?: DOMException | null) =>
+                reject(error ?? new Error(`IndexedDB ${name} aborted.`));
+            const onClose = () => fail();
+            const stopListening = () => db.removeEventListener('close', onClose);
+            db.addEventListener('close', onClose);
+            transaction.oncomplete = () => {
+                stopListening();
+                resolve();
+            };
+            transaction.onabort = () => {
+                stopListening();
+                fail(transaction.error);
+            };
+            transaction.onerror = (event) => fail((event.target as IDBRequest).error);
+            run(transaction.objectStore(STORE_NAME));
         });
     }
 }

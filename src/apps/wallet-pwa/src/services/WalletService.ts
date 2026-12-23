@@ -1395,15 +1395,13 @@ export class WalletService {
       },
     ];
 
-    // Before anything is disclosed or audited, and for all mdocs of the request first: a refusal
-    // must not leave a success entry for another one.
-    const stored = await this.storage.getAllMetadata();
-    for (const { selected_credential_id: id } of requirements) {
-      if (id && stored.some((meta) => meta.id === id && meta.format === 'mso_mdoc')) {
-        const mdoc = await this.storage.load<{ cborBase64?: string }>(id);
-        await this.requireMdocDeviceKey(id, mdoc?.cborBase64);
-      }
-    }
+    const selectedIds = requirements.flatMap((r) => r.selected_credential_id ?? []);
+    await this.requirePresentable(selectedIds);
+
+    // Written only after every credential of the request is confirmed: a refusal must not leave a
+    // success entry for another one.
+    const usageEntries: Array<Parameters<AuditLog['append']>> = [];
+    const noteUsage = (...entry: Parameters<AuditLog['append']>) => usageEntries.push(entry);
 
     for (const req of requirements) {
       const selectedId = req.selected_credential_id;
@@ -1426,7 +1424,7 @@ export class WalletService {
         throw new Error(`Failed to load credential data for ${selectedId}`);
       }
 
-      await this.auditLog.append('KEY_USED', selectedId, {
+      noteUsage('KEY_USED', selectedId, {
         context: 'CREDENTIAL_DECRYPTION',
         decision_id: capsule.decision_id,
         requirement_type: req.credential_type,
@@ -1454,7 +1452,7 @@ export class WalletService {
           `📄 mdoc [${mdocPayload.docType}] selective disclosure: ${Object.keys(disclosure).join(', ')}`
         );
 
-        await this.auditLog.append('VP_GENERATED', selectedId, {
+        noteUsage('VP_GENERATED', selectedId, {
           context: 'MDOC_PRESENTATION',
           decision_id: capsule.decision_id,
           claims_shared: Object.keys(disclosure),
@@ -1566,6 +1564,10 @@ export class WalletService {
         // credentialId intentionally omitted to prevent discovery
       });
     }
+
+    // A credential or its device key may have been deleted since it was read, e.g. in another tab.
+    await this.requirePresentable(selectedIds);
+    for (const entry of usageEntries) await this.auditLog.append(...entry);
 
     logs.push(`✅ Presentation Bundle Prepared (${bundles.length} VCs)`);
 
@@ -1871,10 +1873,23 @@ export class WalletService {
     return stored?.privateKey;
   }
 
+  /** Throws unless all these credentials are stored and the mdocs among them have their key. */
+  private async requirePresentable(ids: string[]): Promise<void> {
+    if (!this.storage) throw new Error('Wallet locked');
+    const stored = await this.storage.getAllMetadata();
+    for (const id of ids) {
+      const meta = stored.find((m) => m.id === id);
+      if (!meta) throw new Error(`Credential ${id} not found.`);
+      if (meta.format !== 'mso_mdoc') continue;
+      const mdoc = await this.storage.load<{ cborBase64?: string }>(id);
+      await this.requireMdocDeviceKey(id, mdoc?.cborBase64);
+    }
+  }
+
   /**
-   * The device key of a stored mdoc. Throws if it is missing or not the one its MSO names, so an
-   * mdoc is never disclosed after its key was deleted. On the online path this is a check inside
-   * the wallet only: no DeviceAuth is sent, so the verifier gets no proof of the key.
+   * The device key of a stored mdoc. Throws if it is missing or not the one its MSO names. On the
+   * online path this is a check inside the wallet only: no DeviceAuth is sent, so the verifier
+   * gets no proof of the key.
    */
   private async requireMdocDeviceKey(id: string, cborBase64?: string): Promise<CryptoKey> {
     requireWebLocks();

@@ -62,7 +62,7 @@ The OpenID4VP structure was checked against the specification text
 
 ## 4. Changes after review — 2026-12-22 and 2026-12-23
 
-Condensed from the review rounds on `4d870b5` … `de43db7`; the longer version is in the git history
+Condensed from the review rounds on `4d870b5` … `d613b99`; the longer version is in the git history
 of this file. Every behaviour change has a negative test that failed on the code before it.
 
 **mdoc credentials in the wallet**
@@ -70,23 +70,26 @@ of this file. Every behaviour change has a negative test that failed on the code
 | Topic | Behaviour now |
 |---|---|
 | Credential and key in two databases | Seeding, import, deletion and reset hold one Web Lock. The key is written first and removed again if the credential write fails |
-| Browser without Web Locks, or lock request fails | mdoc import, presentation (proximity and online) and single deletion are refused and change nothing; no demo mDL is seeded. Other credentials do not use the lock |
+| Browser without Web Locks, or lock request fails | mdoc import, presentation (proximity and online) and single deletion are refused and change nothing; no demo mDL is seeded. Other credentials need the lock only while a missing or unusable demo mDL is being seeded |
 | Deletion fails half-way | Key first. If the credential cannot be removed, `DeletionIncompleteError`; its claims are no longer disclosed, in person or online, and deleting again finishes it, also after a restart. If the key store itself keeps failing, neither deletion nor reset gets past the first step |
 | Wallet reset | The wallet locks and clears its memory first, then deletes keys, vault, and keys again. With Web Locks it never runs without the lock: after 5 s it stops with `ResetBlockedError`, deletes nothing, stays locked and asks to close the other wallet tabs and retry. Without Web Locks it wipes directly, because no tab can write an mdoc. A partial failure is reported and can be retried without unlocking; if another tab blocks the database, the retry waits until that tab is closed. The other holder keys on reset are #357 / PR #359 |
 | Key held by another tab | mdoc keys are read from storage, not from a cache, so a deleted key is unusable everywhere |
 | Failed demo-key write at start | No new demo mDL is stored. An old one without a key is not disclosed, in person or online; the next start or credential import repairs it. Synthetic data only |
 | Failed deletion or reset | Shown in an alert, because the lock screen hides the log |
 | `addMdocCredential` | Rejects an extractable key, a key the MSO does not name, and an ID that is already stored |
-| Device key missing or not the one in the MSO | No disclosure and no success entry in the audit log, in person or online. A request for several mdocs is refused as a whole |
+| Device key missing or not the one in the MSO | No disclosure and no success entry in the audit log, in person or online. A request for several credentials is refused as a whole if one of them is missing, also if it or its key is deleted while the request runs: all are checked before use and again directly before the first audit entry. There is no lock, so a deletion that finishes after the second check counts as after the presentation |
 | Cleanup after a failed credential write | A failing cleanup is logged; the caller gets the original error |
-| No authorized element | Nothing is sent, because the MSO alone makes the credential recognizable |
+| No authorized element, in person | Nothing is sent, because the MSO alone makes the credential recognizable. Online, where no MSO is sent, a presentation without claims is still sent and audited |
 
 **Packages**
 
 - `verifyMdocOffline` rejects a `DeviceSigned` without Tag 24 `nameSpacesBytes` (owner approval
   2026-12-22). Callers that build an `MdocDocument` in memory must set it.
 - `BrowserIndexedDBAdapter.save` and `delete` report success only after their transaction has
-  committed. An aborted import is reported as failed, is not audited and leaves no key.
+  committed. An aborted import is reported as failed, is not audited and leaves no key. A write
+  also fails, instead of waiting forever with the lock held, if the browser force-closes the
+  database; Chromium then may send only `close` and a request error, but no `abort`. The wallet
+  has to be reloaded afterwards.
 - Handover tests use the example hashes of OpenID4VP 1.0 Appendix B.2.6.1 and B.2.6.2.
 - issuer-mock does not check proof of possession; the comment says so.
 
@@ -97,7 +100,9 @@ says nothing about interoperability.
 **Known limit:** start-up waits without a time limit while another tab holds the lock, if the demo mDL
 is missing or unusable; the wallet opens once that tab is closed. After a failed reset, a device without
 a passkey has to reload. Both are [#428](https://github.com/Late-bloomer420/miTch/issues/428), accepted
-for synthetic use only.
+for synthetic use only. The success entry of an online presentation is written before single-use
+consumption and encryption; if one of these fails, nothing is sent but the entry stays (same order on
+`master`, not changed here).
 
 **Rejected alternatives:** taking the lock over from a hanging tab (its import could be reported as failed,
 still succeed, and miss its audit entry) or wiping without the lock after a timeout; a home-made lock for browsers without Web Locks (hard to prove safe);
@@ -109,7 +114,9 @@ without the authoring conversation reviewed `4f48ed6` read-only: no critical or 
 decision of 2026-12-23: this is accepted as compensating evidence for this scoped development merge,
 not as independent assurance or production approval. A second review of this kind covered `de43db7`:
 no blocker for synthetic use, but it found the online disclosure without a key and the early success of
-`save`, both fixed after it. Later commits are not part of these reviews.
+`save`, both fixed after it. A third one covered `d613b99`: no blocker for synthetic use, but it found
+the hanging write after a forced close and the leftover entry of a refused multi-credential request, both
+fixed after it. Later commits are not part of these reviews.
 
 **Release blockers for any real-world mdoc deployment** (on `master`, not changed here, no route in
 use reaches them): self-asserted issuer trust
@@ -122,9 +129,10 @@ Linux container, headless Chromium 1243):
 
 | Command | Result |
 |---|---|
-| `pnpm build` / `pnpm test` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2824 tests passed, 0 failed / 14/14 tasks, 0 errors, 7 existing warnings |
+| `pnpm build` / `pnpm test` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2834 tests passed, 0 failed / 14/14 tasks, 0 errors, 7 existing warnings |
 | `pnpm guard:rebrand`, `guard:archived-imports`, `guard:capabilities`; `pnpm audit` | pass; 0 high, 0 critical |
 | `pnpm demo` + `pnpm demo:smoke` | `PASS` |
 | `pnpm demo` + `pnpm demo:two-tab` | `PASS`, 5 scenarios: two real tabs with real Web Locks and IndexedDB; without the lock in deletion the check fails |
+| Forced database close during a vault write (site data cleared over CDP, script not in the repository) | Adapter alone, 40 saves and 40 deletions: 12 hung before the fix, 0 after. Whole wallet, 15 mdoc imports and 15 deletions with the close timed just before the write: 30 hung with the lock held before, 0 after; lock free, no success entry |
 
-The two browser checks are run by hand, not in CI. Not a security PASS; no gate moves.
+The browser checks are run by hand, not in CI. Not a security PASS; no gate moves.
