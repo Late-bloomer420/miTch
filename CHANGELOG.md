@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs(roadmap): record owner scope decisions of 2026-12-09 ([#354](https://github.com/Late-bloomer420/miTch/pull/354))
 - fix(mdoc): API-04 remainder — received DeviceNameSpacesBytes, OpenID4VP 1.0 handover, device-bound wallet DeviceAuth ([#340](https://github.com/Late-bloomer420/miTch/pull/340)) — evidence: [`API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md`](docs/qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md)
 - fix(site,ci): remove third-party Google Fonts CDN requests and unused CSP font origins from `site/index.html`, pin remaining GitHub Actions in `ci-security.yml` and `container-smoke.yml` to 40-char commit SHAs, and add regression guards — evidence: [`PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md`](docs/qa/PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md)
 - fix(deps): override semver 7 to >=7.8.6 <8 for GHSA-rfgr-cjwv-66j6
