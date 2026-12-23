@@ -434,7 +434,9 @@ function WalletApp() {
         addLog(`⚠️ Credential ${label} was not found in the wallet.`, 'warning');
       }
     } catch (e) {
-      addLog(`❌ Credential delete failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      const message = `Credential delete failed: ${e instanceof Error ? e.message : String(e)}`;
+      addLog(`❌ ${message}`, 'error');
+      window.alert?.(message);
     }
   }, []);
 
@@ -531,8 +533,11 @@ function WalletApp() {
       setStatus('LOCKED');
       await bootstrapRef.current();
     } catch (e) {
-      addLog(`❌ Reset failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      const message = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
+      addLog(`❌ ${message}`, 'error');
       setStatus('LOCKED_PASSKEY');
+      // The lock screen hides the log and would otherwise look like a finished reset.
+      window.alert?.(message);
     }
   };
 

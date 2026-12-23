@@ -142,7 +142,7 @@ async function buildValidDocument(overrides?: {
     issuerSigned: { nameSpaces, issuerAuth },
     deviceSigned: overrides?.skipDeviceSigned
       ? undefined
-      : { nameSpaces: new Map(), deviceAuth: { deviceSignature } },
+      : { nameSpaces: new Map(), nameSpacesBytes: encode(new Map()), deviceAuth: { deviceSignature } },
   };
 
   return { document, items };
@@ -270,6 +270,22 @@ describe('verifyMdocOffline', () => {
   });
 
   // ── Device auth failures ──────────────────────────────────────────────
+
+  test('fail-closed: deviceSigned without the received DeviceNameSpacesBytes', async () => {
+    const { document } = await buildValidDocument();
+    delete document.deviceSigned!.nameSpacesBytes;
+
+    const result = await verifyMdocOffline({
+      document,
+      sessionTranscript: makeSessionTranscript(),
+      issuerPublicKey: issuerKeyPair.publicKey,
+      now: new Date('2026-06-15T00:00:00Z'),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.steps.find((s) => s.step === 'device-auth')?.valid).toBe(false);
+    expect(result.reason).toContain('Tag 24');
+  });
 
   test('fail-closed: missing deviceSigned', async () => {
     const { document } = await buildValidDocument({ skipDeviceSigned: true });

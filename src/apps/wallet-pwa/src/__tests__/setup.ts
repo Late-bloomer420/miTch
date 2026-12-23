@@ -6,6 +6,7 @@ import '@testing-library/jest-dom';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { __resetConnectionForTests } from '../utils/crypto-db';
+import { createWebLocks, setWebLocks } from './helpers/web-locks';
 
 // Hard-reset IndexedDB before every test by swapping in a brand-new factory.
 // This is fake-indexeddb's recommended isolation idiom: a fresh IDBFactory has
@@ -17,6 +18,7 @@ import { __resetConnectionForTests } from '../utils/crypto-db';
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory(); // empty mitch_wallet_v1 + mitch_holder_keys_v1
   __resetConnectionForTests();             // drop crypto-db's cached connection to the old factory
+  setWebLocks(createWebLocks());           // mdoc operations refuse to run without Web Locks
 });
 
 // Mock IndexedDB for jsdom environment
