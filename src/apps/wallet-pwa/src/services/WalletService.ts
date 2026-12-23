@@ -890,18 +890,25 @@ export class WalletService {
       nameSpaces: document.issuerSigned.nameSpaces,
       issuerAuth: document.issuerSigned.issuerAuth,
     });
-    await this.storage.save(
-      MDOC_MDL_CREDENTIAL.id,
-      { _mdoc: true, docType: MDOC_MDL_CREDENTIAL.docType, cborBase64: uint8ArrayToBase64(mdocCbor) },
-      {
-        issuer: MDOC_MDL_CREDENTIAL.issuer,
-        type: ['VerifiableCredential', MDOC_MDL_CREDENTIAL.docType],
-        issuedAt: now.toISOString(),
-        claims: MDOC_MDL_CREDENTIAL.claims,
-        format: 'mso_mdoc',
-      }
-    );
+    // Key first: a failed key write leaves no credential without a key. If the credential write
+    // fails, the new key is removed again; an older credential is then re-seeded at next start.
     await this.saveMdocDeviceKey(MDOC_MDL_CREDENTIAL.id, device);
+    try {
+      await this.storage.save(
+        MDOC_MDL_CREDENTIAL.id,
+        { _mdoc: true, docType: MDOC_MDL_CREDENTIAL.docType, cborBase64: uint8ArrayToBase64(mdocCbor) },
+        {
+          issuer: MDOC_MDL_CREDENTIAL.issuer,
+          type: ['VerifiableCredential', MDOC_MDL_CREDENTIAL.docType],
+          issuedAt: now.toISOString(),
+          claims: MDOC_MDL_CREDENTIAL.claims,
+          format: 'mso_mdoc',
+        }
+      );
+    } catch (error) {
+      await this.deleteHolderKey(MDOC_MDL_CREDENTIAL.id);
+      throw error;
+    }
   }
 
   private async saveMdocDeviceKey(credentialId: string, deviceKey: CryptoKeyPair): Promise<void> {

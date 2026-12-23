@@ -47,8 +47,8 @@ The OpenID4VP structure was checked against the specification text
   `verifyMdocPresentation` takes the SessionTranscript from its caller.
 - **Linkability:** repeated presentations of one mdoc are linkable across verifiers through the
   device key, MSO, digests, salts and issuer signature. This does not meet ADR-001 ("No cross-RP
-  stable identifiers in proof artifacts"). Not for real-person use across relying parties until
-  each presentation uses its own device key and MSO (batch or single-use mdocs).
+  stable identifiers in proof artifacts"). The fix is one device key
+  and MSO per presentation (batch or single-use mdocs). Synthetic holders only. Real-person data remains prohibited for mdoc while this linkability is unresolved.
 - **Wire format:** `issuerAuth` and `deviceSignature` are wrapped in byte strings and
   `IssuerSignedItem`s are not Tag 24. The parser rejects the inline COSE_Sign1 form, so third-party
   wallets and readers are not expected to interoperate (existed before this change).
@@ -141,15 +141,35 @@ outside review, and **not** the Entire specialist reviews. Result: no critical o
 
 All four new tests in `mdoc-device-auth.test.ts` fail against the wallet source at `4f48ed6`.
 
-**Found on `master`, not changed here; no route in use reaches them.** To be fixed before any mdoc
-route goes live:
+**Found on `master`, not changed here; no route in use reaches them.** Release blockers for any
+real-world mdoc deployment; each needs a negative regression test before it is closed:
 
-- `verifyMdocOffline` accepts a self-signed issuer certificate when neither `issuerPublicKey` nor
-  `trustAnchorVerifier` is given (medium).
-- `verifyMdocPresentation` merges the claims of several documents into one result, even if they
-  belong to different device keys (medium).
-- Duplicate CBOR map keys are accepted, the last one wins (low).
+- Issuer trust is self-asserted when neither `issuerPublicKey` nor `trustAnchorVerifier` is given
+  (medium): [#348](https://github.com/Late-bloomer420/miTch/issues/348).
+- A second verifier defect (medium), reported privately to the owner per `SECURITY.md`; a private
+  security advisory is still to be filed.
+
+Also open, not a blocker by itself: duplicate CBOR map keys are accepted, the last one wins (low).
 
 Results for these fixes: build 32/32, tests 50/50 tasks (2785 passed, 0 failed), lint 14/14 (0 errors,
 7 existing warnings), Node v22.24.0. Browser smoke check `PASS` in headless Chromium 1243 with a
 temporary copy of the script using the current button labels (§4). Not a security PASS; no gate moves.
+
+## 7. Final follow-up — 2026-12-23
+
+**Entire on `793df7c`: 3 medium, 2 low.** Three were assessed in §6 (deletion order, two-tab seeding,
+`parse5`). The other two:
+
+| Finding | Change |
+|---|---|
+| Medium: a failed device-key write during demo seeding left the demo mDL without its key | Key is written first and removed again if the credential write fails. Test "a failed demo key write…" fails against the source at `793df7c`. Test "…no orphaned private key" passes there too; it guards the new order |
+| Low: the issuer-mock comment overstated the key check | Comment now says that the mock does not check proof of possession |
+
+**Review decision (owner, 2026-12-23).** The separate Claude review in §6 is accepted as compensating
+evidence for this scoped development merge. It is not independent security assurance and not a
+production approval. Entire's Security review and Privacy & Protocol Guardian did not run. Mandatory
+repository checks are not bypassed.
+
+Results for §7, run locally on the committed tree: build 32/32, tests 50/50 tasks (2787 passed, 0
+failed), lint 14/14 (0 errors, 7 existing warnings), dependency audit 0 high / 0 critical, browser
+smoke check `PASS` (headless Chromium 1243, script copy with current labels, §4). Node v22.24.0.

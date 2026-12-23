@@ -290,6 +290,42 @@ describe('failure and minimal-disclosure boundaries', () => {
     put.mockRestore();
   });
 
+  it('a failed demo key write leaves no demo mDL without a key; the next start repairs it', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await wallet.deleteCredential(MDL_ID);
+
+    const put = vi.spyOn(cryptoDb, 'putKey').mockRejectedValue(new Error('aborted'));
+    const failing = new WalletService();
+    await failing.initialize(PIN, SALT);
+    put.mockRestore();
+    expect((await failing.getCredentials()).some((c) => c.id === MDL_ID)).toBe(false);
+
+    const reopened = new WalletService();
+    await reopened.initialize(PIN, SALT);
+    expect(await presentAndVerify(reopened, MDL_ID)).toBe(true);
+  });
+
+  it('a failed demo mDL write leaves no orphaned private key', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await wallet.deleteCredential(MDL_ID);
+
+    const realSave = SecureStorage.prototype.save;
+    const save = vi.spyOn(SecureStorage.prototype, 'save').mockImplementation(async function (
+      this: SecureStorage,
+      ...args: Parameters<SecureStorage['save']>
+    ) {
+      if (args[0] === MDL_ID) throw new Error('quota');
+      return realSave.apply(this, args);
+    });
+    const failing = new WalletService();
+    await failing.initialize(PIN, SALT);
+    save.mockRestore();
+    expect(await getKey(MDL_ID)).toBeUndefined();
+    expect(failing.getHolderKey(MDL_ID)).toBeUndefined();
+  });
+
   it('retries opening the holder-key store after a failure', async () => {
     cryptoDb.__resetConnectionForTests();
     const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
