@@ -440,7 +440,7 @@ const PASSKEY_REQUIRED_MESSAGE =
 const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
 
 /**
- * A credential and its holder key live in two databases, so no transaction covers both. Every
+ * An mdoc and its device key live in two databases, so no transaction covers both. Every
  * operation that writes or deletes such a pair holds this lock, or another tab could split it.
  */
 const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
@@ -459,11 +459,34 @@ export class DeletionIncompleteError extends Error {
   }
 }
 
-/** Runs `task` exclusively across tabs of this origin; without Web Locks it just runs. */
-async function withExclusiveLock<T>(name: string, task: () => Promise<T>): Promise<T> {
-  const locks = globalThis.navigator?.locks;
-  if (!locks) return task();
-  return (await locks.request(name, task)) as T;
+/** A reset waits this long for another tab, then continues: wiping must always be possible. */
+const RESET_LOCK_WAIT_MS = 5000;
+
+/** The browser cannot keep an mdoc and its key consistent across tabs, so mdoc is refused. */
+export class WebLocksRequiredError extends Error {
+  constructor() {
+    super(
+      'mdoc credentials need the Web Locks API, which this browser does not provide. ' +
+        'Other credentials and a full wallet reset still work.'
+    );
+    this.name = 'WebLocksRequiredError';
+  }
+}
+
+/** Web Locks of this browser. Only mdoc operations and the reset use them. */
+function webLocks(): LockManager | undefined {
+  return globalThis.navigator?.locks;
+}
+
+function requireWebLocks(): LockManager {
+  const locks = webLocks();
+  if (!locks) throw new WebLocksRequiredError();
+  return locks;
+}
+
+/** Runs an mdoc write or delete exclusively across tabs. Refuses without Web Locks. */
+async function withCredentialKeyPairLock<T>(task: () => Promise<T>): Promise<T> {
+  return (await requireWebLocks().request(CREDENTIAL_KEY_PAIR_LOCK, task)) as T;
 }
 
 /** True if `privateKey` is the private half of the device key named in the credential's MSO. */
@@ -854,8 +877,9 @@ export class WalletService {
   }
 
   private async ensureDemoMdl(): Promise<void> {
+    if (!webLocks()) return; // no mdoc in this browser, see WebLocksRequiredError
     if (await this.isDemoMdlUsable()) return;
-    await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
+    await withCredentialKeyPairLock(async () => {
       // Another tab may have seeded while this one waited: re-check against durable state.
       if (await this.isDemoMdlUsable()) return;
       console.log('Seeding mdoc mDL Credential (device-bound)...');
@@ -1370,6 +1394,7 @@ export class WalletService {
       if (!credentialData) {
         throw new Error(`Failed to load credential data for ${selectedId}`);
       }
+      if (credMeta.format === 'mso_mdoc') requireWebLocks();
 
       await this.auditLog.append('KEY_USED', selectedId, {
         context: 'CREDENTIAL_DECRYPTION',
@@ -1841,6 +1866,7 @@ export class WalletService {
     claimNames: string[],
     deviceKey?: CryptoKeyPair
   ): Promise<void> {
+    requireWebLocks();
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
     if (deviceKey?.privateKey.extractable) {
@@ -1867,7 +1893,7 @@ export class WalletService {
     };
 
     const storage = this.storage;
-    await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
+    await withCredentialKeyPairLock(async () => {
       if (await storage.has(id)) throw new Error(`Credential already stored: ${id}`);
       // Key first: a failed key write leaves no credential, a failed credential write no key.
       if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
@@ -2153,6 +2179,7 @@ export class WalletService {
     decision?: { decisionId?: string; correlationId?: string; verifierDid?: string }
   ): Promise<Uint8Array> {
     if (!this.storage) throw new Error('Wallet locked');
+    requireWebLocks();
 
     const requestNonce = decision?.decisionId ?? `proximity-${crypto.randomUUID()}`;
     const correlationId = resolveCorrelationId({
@@ -2229,7 +2256,8 @@ export class WalletService {
       }
     }
 
-    // The issuer-signed part identifies the credential even without any element.
+    // Send nothing if no element is disclosed: the MSO alone would already make this
+    // credential recognizable to the reader.
     if (disclosedElements.length === 0) throw new Error('No authorized element available');
 
     // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3:
@@ -2557,11 +2585,12 @@ export class WalletService {
    * Returns true if the credential existed and was removed, false otherwise.
    * @throws DeletionIncompleteError if the key is deleted but the credential is still stored.
    *   Any other error means that nothing was deleted. Both can be retried.
+   * @throws WebLocksRequiredError for an mdoc in a browser without Web Locks.
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
     const storage = this.storage;
-    return withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
+    const remove = async (): Promise<boolean> => {
       // Key first: a failure must never leave a private key behind unnoticed.
       await this.deleteHolderKey(id);
       try {
@@ -2573,7 +2602,11 @@ export class WalletService {
           error
         );
       }
-    });
+    };
+    const stored = (await storage.getAllMetadata()).find((meta) => meta.id === id);
+    // An ID that is not stored may be an mdoc that another tab is writing right now.
+    const needsLock = stored ? stored.format === 'mso_mdoc' : webLocks() !== undefined;
+    return needsLock ? withCredentialKeyPairLock(remove) : remove();
   }
 
   /**
@@ -2583,7 +2616,8 @@ export class WalletService {
    * The device passkey/identity meta is cleared separately at the UI layer
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
    * A failed reset leaves the wallet locked; it can be retried without unlocking.
-   * @throws DeletionIncompleteError if the mdoc device keys are deleted but the vault is not.
+   * Works without Web Locks, and when another tab does not release the lock.
+   * @throws DeletionIncompleteError if only part of the data is deleted.
    */
   async resetWallet(): Promise<void> {
     // Before anything is deleted: a reset that fails must not leave keys usable in memory.
@@ -2596,19 +2630,39 @@ export class WalletService {
     this.initPromise = null;
     this.initialized = false;
 
-    await withExclusiveLock(CREDENTIAL_KEY_PAIR_LOCK, async () => {
-      // Keys first, for the same reason as in deleteCredential().
-      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    let started = false;
+    const wipe = () => {
+      started = true;
+      return this.wipeStores();
+    };
+    const locks = webLocks();
+    if (locks) {
       try {
-        await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+        const signal = AbortSignal.timeout(RESET_LOCK_WAIT_MS);
+        await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal }, wipe);
+        return;
       } catch (error) {
-        throw new DeletionIncompleteError(
-          'The stored credentials are not deleted yet. The mdoc device keys are already deleted. ' +
-            'Reset the wallet again to finish.',
-          error
-        );
+        if (started) throw error;
+        console.warn('[WalletService] Reset continues without the lock:', error);
       }
-    });
+    }
+    await wipe();
+  }
+
+  /** Safe without the lock: deleting the vault closes it for other tabs, so they cannot add to it. */
+  private async wipeStores(): Promise<void> {
+    // Keys first, for the same reason as in deleteCredential().
+    await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    try {
+      await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+      // Again: without the lock, another tab may have stored a key in the meantime.
+      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    } catch (error) {
+      throw new DeletionIncompleteError(
+        'Some wallet data may still be stored. Reset the wallet again to finish.',
+        error
+      );
+    }
   }
 
   /**

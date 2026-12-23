@@ -345,20 +345,6 @@ describe('deleting while another tab writes a credential and its key', () => {
     vi.restoreAllMocks();
   });
 
-  /** Web Lock stand-in shared by all wallets of a test: one task at a time per lock name. */
-  function stubWebLocks(): void {
-    const tails = new Map<string, Promise<unknown>>();
-    const request = <T>(name: string, task: () => Promise<T>): Promise<T> => {
-      const run = (tails.get(name) ?? Promise.resolve()).then(task);
-      tails.set(
-        name,
-        run.catch(() => undefined)
-      );
-      return run;
-    };
-    vi.stubGlobal('navigator', { ...globalThis.navigator, locks: { request } });
-  }
-
   /** Holds the credential write of `id` (its key is already stored) until released. */
   function pauseCredentialWrite(id: string): { reached: Promise<void>; release: () => void } {
     let release = () => {};
@@ -383,7 +369,6 @@ describe('deleting while another tab writes a credential and its key', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
   it('deleting the demo mDL during seeding leaves no credential without a key', async () => {
-    stubWebLocks();
     const staleTab = new WalletService();
     await staleTab.initialize(PIN, SALT);
     await staleTab.deleteCredential(MDL_ID);
@@ -402,7 +387,6 @@ describe('deleting while another tab writes a credential and its key', () => {
   });
 
   it('resetting the wallet waits for a running import', async () => {
-    stubWebLocks();
     const [importingTab, resettingTab] = [new WalletService(), new WalletService()];
     await importingTab.initialize(PIN, SALT);
     await resettingTab.initialize(PIN, SALT);
