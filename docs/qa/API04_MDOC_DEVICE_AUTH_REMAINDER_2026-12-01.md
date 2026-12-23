@@ -94,3 +94,28 @@ ran. Separate Claude agents reviewed `4f48ed6`, `de43db7`, `d613b99` and `3258fb
 **Release blockers for real-person use:** [#348](https://github.com/Late-bloomer420/miTch/issues/348),
 #428, #429, linkability (§3), and a verifier defect handled privately per `SECURITY.md`. Not a security
 PASS; no gate moves.
+
+**Checks for #340** (`3258fbb`, same tree as `d9d7b34`), run locally on 2026-12-23 before the commit (Node v22.24.0, pnpm 10.34.9,
+Linux container, headless Chromium 1243):
+
+| Command | Result |
+|---|---|
+| `pnpm build` / `pnpm test` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2834 tests passed, 0 failed / 14/14 tasks, 0 errors, 7 existing warnings |
+| `pnpm guard:rebrand`, `guard:archived-imports`, `guard:capabilities`; `pnpm audit` | pass; 0 high, 0 critical |
+| `pnpm demo` + `pnpm demo:smoke` | `PASS` |
+| `pnpm demo` + `pnpm demo:two-tab` | `PASS`, 5 scenarios: two real tabs with real Web Locks and IndexedDB; without the lock in deletion the check fails |
+| Forced database close during a vault write (site data cleared over CDP, script not in the repository) | Adapter alone, 40 saves and 40 deletions: 12 hung before the fix, 0 after. Whole wallet, 15 mdoc imports and 15 deletions with the close timed just before the write: 30 hung with the lock held before, 0 after; lock free, no success entry |
+
+The browser checks are run by hand, not in CI. Not a security PASS; no gate moves.
+
+**Checks for the follow-up #430** (rows marked **F**), run locally on 2026-12-23, same runtime:
+
+| Command | Result |
+|---|---|
+| `pnpm build` / `pnpm test --force` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2879 tests passed, 0 failed / 0 errors |
+| `pnpm guard:rebrand`, `guard:archived-imports`, `guard:capabilities`; `pnpm audit` | pass; 0 high, 0 critical, 1 low |
+| Deliberate faults in the new code | 12 of 12 caught by the tests |
+| `pnpm demo` + `demo:smoke` / `demo:two-tab` (at `e6f4976`; later only the issuer-mock request limit and docs changed) | `PASS` / `PASS`, 5 scenarios |
+| Reset blocked by a second tab, no passkey (at `e6f4976`, script not in the repository) | Wallet reopened from the lock screen in about 1 s, 6 of 6 credentials listed, while the other tab still held the lock |
+
+Not run: Firefox, Safari, a real passkey dialog, the forced database close again.
