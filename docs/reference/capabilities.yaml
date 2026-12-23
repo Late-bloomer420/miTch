@@ -98,6 +98,28 @@ capabilities:
       - deploy/cloudflare-worker/src/cross-verify.test.mjs
     use_instead: sdjwt-vc-issue
 
+  - id: wallet-vericred-pilot-offer
+    title: Redeem a VeriCred pre-authorized credential offer (wallet, dev-only pilot)
+    area: issuance
+    status: active
+    does: >-
+      Wallet-side OID4VCI pre-authorized-code redemption for the VeriCred age
+      pilot (`redeemVeriCredPilotOffer`): accepts only an offer from the
+      configured pilot issuer with one `AgeCredential` configuration and no
+      tx_code, proves a fresh holder key, and validates the returned SD-JWT VC
+      before `WalletService.importVeriCredPilotCredential` stores it. Enabled
+      only in Vite dev mode when the three `VITE_VERICRED_PILOT_*` variables are
+      set (`configuredVeriCredPilot`). Pilot-specific, not a general OID4VCI client.
+    code:
+      - { path: src/apps/wallet-pwa/src/services/VeriCredPilotOffer.ts, symbol: redeemVeriCredPilotOffer }
+      - { path: src/apps/wallet-pwa/src/services/VeriCredPilotOffer.ts, symbol: configuredVeriCredPilot }
+      - { path: src/apps/wallet-pwa/src/services/WalletService.ts, symbol: importVeriCredPilotCredential }
+    used_by:
+      - src/apps/wallet-pwa/src/App.tsx
+    tests: []
+    history: ["#352"]
+    open: ["#352: no unit test covers the offer checks yet"]
+
   # ── Wallet: holding and presenting ──────────────────────────────────────
   - id: wallet-sdjwt-present
     title: Present a stored SD-JWT VC (selective disclosure + KB-JWT)
