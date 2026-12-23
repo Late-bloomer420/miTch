@@ -147,4 +147,13 @@ describe('issuer-mock /credential/mdoc', () => {
     expect(bad.valid).toBe(false);
     expect(bad.steps.find((s) => s.step === 'device-auth')?.valid).toBe(false);
   });
+
+  // Last: it uses up the limit for this file.
+  it('limits the number of requests', async () => {
+    await ready;
+    let last = 0;
+    for (let i = 0; i < 61 && last !== 429; i++) last = (await post()).status;
+    expect(last).toBe(429);
+    expect((await request(app).get('/health')).status).toBe(200);
+  });
 });

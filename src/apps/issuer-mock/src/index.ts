@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express, { type Express } from 'express';
+import rateLimit from 'express-rate-limit';
 import {
     generateKeyPair,
     buildCNFClaim,
@@ -160,8 +161,17 @@ app.get('/status-list/1', async (req, res) => {
     return res.json(statusList);
 });
 
+// Every request costs signature operations.
+const mdocLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'too_many_requests' },
+});
+
 // mdoc (ISO 18013-5) Credential Issuance Endpoint
-app.post('/credential/mdoc', async (req, res) => {
+app.post('/credential/mdoc', mdocLimiter, async (req, res) => {
     if (!issuerKeys) {
         return res.status(503).json({ error: 'keys_not_initialized' });
     }
