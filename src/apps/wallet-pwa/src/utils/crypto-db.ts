@@ -32,6 +32,16 @@ export interface StoredHolderKey {
   createdAt: number;
 }
 
+/**
+ * Takes the place of a deleted key until its credential is deleted too. The credential is in
+ * another database, so the deletion can be interrupted in between; the marker lets it be finished.
+ */
+interface DeletedKeyMarker {
+  credentialId: string;
+  poolId: string;
+  deletedAt: number;
+}
+
 function idbAvailable(): boolean {
   return typeof indexedDB !== 'undefined';
 }
@@ -75,14 +85,48 @@ export async function putKey(record: StoredHolderKey): Promise<void> {
   });
 }
 
-/** Fetch the holder key for a credential id, or undefined if absent/unavailable. */
+/** Fetch the holder key for a credential id, or undefined if absent/deleted/unavailable. */
 export async function getKey(credentialId: string): Promise<StoredHolderKey | undefined> {
   if (!idbAvailable()) return undefined;
   const db = await openDb();
   return new Promise<StoredHolderKey | undefined>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const req = tx.objectStore(STORE_NAME).get(credentialId);
-    req.onsuccess = () => resolve(req.result as StoredHolderKey | undefined);
+    req.onsuccess = () => {
+      const record = req.result as StoredHolderKey | DeletedKeyMarker | undefined;
+      resolve(record && 'privateKey' in record ? record : undefined);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Replace a holder key by a deletion marker, in one transaction. */
+export async function markKeyDeleted(credentialId: string, poolId: string): Promise<void> {
+  if (!idbAvailable()) return;
+  const db = await openDb();
+  const marker: DeletedKeyMarker = { credentialId, poolId, deletedAt: Date.now() };
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(marker);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/** Credential ids in a pool whose key is deleted, but whose deletion is not marked as finished. */
+export async function getDeletedKeyIds(poolId: string): Promise<string[]> {
+  if (!idbAvailable()) return [];
+  const db = await openDb();
+  return new Promise<string[]>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).index('poolId').getAll(poolId);
+    req.onsuccess = () =>
+      resolve(
+        (req.result as (StoredHolderKey | DeletedKeyMarker)[])
+          .filter((record) => !('privateKey' in record))
+          .map((record) => record.credentialId)
+      );
     req.onerror = () => reject(req.error);
   });
 }

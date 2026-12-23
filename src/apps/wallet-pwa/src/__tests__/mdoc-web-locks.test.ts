@@ -478,3 +478,20 @@ it('an import whose storage transaction aborts is not audited and leaves no key'
   expect(await getKey(IMPORTED)).toBeUndefined();
   expect(JSON.stringify(wallet.getRecentAuditLogs(200))).not.toContain(IMPORTED);
 });
+
+it('opening the wallet does not wait without limit for the demo mDL while another tab is busy', async () => {
+  const wallet = await open();
+  await wallet.deleteCredential(DEMO_MDL);
+  const request = vi.spyOn(navigator.locks, 'request');
+  await wallet.deleteCredential('no-such-credential');
+  const name = request.mock.calls[0][0];
+  request.mockRestore();
+  let release!: () => void;
+  const held = navigator.locks.request(name, () => new Promise<void>((done) => (release = done)));
+  const stored = await ids(await open());
+  expect(stored.length).toBeGreaterThan(0);
+  expect(stored).not.toContain(DEMO_MDL);
+  release();
+  await held;
+  expect(await ids(await open())).toContain(DEMO_MDL);
+}, 20000);

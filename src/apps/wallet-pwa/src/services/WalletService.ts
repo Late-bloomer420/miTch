@@ -70,7 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deletePoolKeys as deleteHolderKeyPoolDb } from '../utils/crypto-db';
+import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deletePoolKeys as deleteHolderKeyPoolDb, getDeletedKeyIds, markKeyDeleted } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
 import type { TrackingPoint } from './PrivacyAuditService';
@@ -448,7 +448,7 @@ const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
 
 /**
  * Deletion stopped half-way: private keys are deleted, but stored credential data is not.
- * Repeating the same deletion finishes it.
+ * Repeating the same deletion finishes it. For a single credential, the next start does so too.
  */
 export class DeletionIncompleteError extends Error {
   constructor(
@@ -462,6 +462,9 @@ export class DeletionIncompleteError extends Error {
 
 /** A reset waits this long for an mdoc operation in another tab, then asks to close that tab. */
 const RESET_LOCK_WAIT_MS = 5000;
+
+/** Opening the wallet waits this long for an mdoc operation in another tab, then skips the demo mDL. */
+const DEMO_MDL_LOCK_WAIT_MS = 5000;
 
 /** The browser cannot keep an mdoc and its key consistent across tabs, so mdoc is refused. */
 export class WebLocksRequiredError extends Error {
@@ -882,21 +885,59 @@ export class WalletService {
     // Demo data only: a failing holder-key store must not lock the user out of the other
     // credentials. Without its key the demo mDL is not disclosed, in person or online.
     try {
+      await this.finishInterruptedDeletions();
+    } catch (error) {
+      console.warn('[WalletService] Interrupted deletion not finished:', error);
+    }
+    try {
       await this.ensureDemoMdl();
     } catch (error) {
       console.warn('[WalletService] Demo mDL not available:', error);
     }
   }
 
-  private async ensureDemoMdl(): Promise<void> {
-    if (!webLocks()) return; // no mdoc in this browser, see WebLocksRequiredError
-    if (await this.isDemoMdlUsable()) return;
-    await withCredentialKeyPairLock(async () => {
-      // Another tab may have seeded while this one waited: re-check against durable state.
-      if (await this.isDemoMdlUsable()) return;
-      console.log('Seeding mdoc mDL Credential (device-bound)...');
-      await this.seedDeviceBoundMdl();
+  /**
+   * Finishes deletions that stopped after the key was deleted (see deleteCredential). Skipped if
+   * another tab holds the lock: its deletion may still be running.
+   */
+  private async finishInterruptedDeletions(): Promise<void> {
+    const locks = webLocks();
+    const storage = this.storage;
+    if (!locks || !storage) return;
+    if ((await getDeletedKeyIds(MDOC_DEVICE_KEY_POOL)).length === 0) return;
+    await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { ifAvailable: true }, async (lock) => {
+      if (!lock) return;
+      for (const id of await getDeletedKeyIds(MDOC_DEVICE_KEY_POOL)) {
+        const stored = (await storage.getAllMetadata()).find((meta) => meta.id === id);
+        if (stored?.format === 'mso_mdoc') await storage.delete(id);
+        await deleteHolderKeyDb(id);
+      }
     });
+  }
+
+  private async ensureDemoMdl(): Promise<void> {
+    const locks = webLocks();
+    if (!locks) return; // no mdoc in this browser, see WebLocksRequiredError
+    if (await this.isDemoMdlUsable()) return;
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), DEMO_MDL_LOCK_WAIT_MS);
+    try {
+      await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal: giveUp.signal }, async () => {
+        // Another tab may have seeded while this one waited: re-check against durable state.
+        if (await this.isDemoMdlUsable()) return;
+        console.log('Seeding mdoc mDL Credential (device-bound)...');
+        // Remove an unusable one first: if seeding fails, none is listed that cannot be presented.
+        await this.storage!.delete(MDOC_MDL_CREDENTIAL.id);
+        try {
+          await this.seedDeviceBoundMdl();
+        } catch (error) {
+          console.warn('[WalletService] Seeding the demo mDL failed, trying once more:', error);
+          await this.seedDeviceBoundMdl();
+        }
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** True if the demo mDL is stored together with the private key its MSO names. */
@@ -946,7 +987,7 @@ export class WalletService {
       issuerAuth: document.issuerSigned.issuerAuth,
     });
     // Key first: a failed key write leaves no credential without a key. If the credential write
-    // fails, the new key is removed again; an older credential is then re-seeded at next start.
+    // fails, the new key is removed again.
     await this.saveMdocDeviceKey(MDOC_MDL_CREDENTIAL.id, device);
     try {
       await this.storage.save(
@@ -1957,7 +1998,9 @@ export class WalletService {
     await withCredentialKeyPairLock(async () => {
       if (await storage.has(id)) throw new Error(`Credential already stored: ${id}`);
       // Key first: a failed key write leaves no credential, a failed credential write no key.
+      // Without a key, clear the marker of an old deletion, or the next start would repeat it.
       if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
+      else await this.deleteHolderKey(id);
       try {
         await storage.save(id, payload, meta);
       } catch (error) {
@@ -2641,15 +2684,14 @@ export class WalletService {
    * Delete a credential and its holder private key from the wallet.
    * Returns true if the credential existed and was removed, false otherwise.
    * @throws DeletionIncompleteError if the key is deleted but the credential is still stored.
+   *   For an mdoc, the next start finishes the deletion.
    *   Any other error means that nothing was deleted. Both can be retried.
    * @throws WebLocksRequiredError for an mdoc in a browser without Web Locks.
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
     const storage = this.storage;
-    const remove = async (): Promise<boolean> => {
-      // Key first: a failure must never leave a private key behind unnoticed.
-      await this.deleteHolderKey(id);
+    const removeCredential = async (): Promise<boolean> => {
       try {
         return await storage.delete(id);
       } catch (error) {
@@ -2660,10 +2702,22 @@ export class WalletService {
         );
       }
     };
+    // Key first: a failure must never leave a private key behind unnoticed.
+    const remove = async (): Promise<boolean> => {
+      await this.deleteHolderKey(id);
+      return removeCredential();
+    };
+    const removeMdoc = async (): Promise<boolean> => {
+      this.holderKeys.delete(id);
+      await markKeyDeleted(id, MDOC_DEVICE_KEY_POOL);
+      const removed = await removeCredential();
+      await this.discardUnusedHolderKey(id); // the marker; if it stays, the next start clears it
+      return removed;
+    };
     const stored = (await storage.getAllMetadata()).find((meta) => meta.id === id);
     // An ID that is not stored may be an mdoc that another tab is writing right now.
     const needsLock = stored ? stored.format === 'mso_mdoc' : webLocks() !== undefined;
-    return needsLock ? withCredentialKeyPairLock(remove) : remove();
+    return needsLock ? withCredentialKeyPairLock(removeMdoc) : remove();
   }
 
   /**

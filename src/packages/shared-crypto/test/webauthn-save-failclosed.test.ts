@@ -68,4 +68,9 @@ describe('WebAuthn metadata save is fail-closed (F-16/F-18)', () => {
       /persist identity-key metadata/i
     );
   });
+
+  it('isIdentityRegistered can tell an unreadable registration from a missing one', async () => {
+    expect(await WebAuthnService.isIdentityRegistered()).toBe(false);
+    await expect(WebAuthnService.isIdentityRegistered({ throwIfUnreadable: true })).rejects.toBeDefined();
+  });
 });

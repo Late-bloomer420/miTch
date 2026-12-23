@@ -5,6 +5,8 @@
  * Appendix B.2.6. Per B.2.6.1/B.2.6.2 the ISO/IEC 18013-5 §9.1.5.1 SessionTranscript is used with
  * DeviceEngagementBytes = null, EReaderKeyBytes = null and Handover = the structure below.
  *
+ * Library functions only: no wallet or verifier flow calls them.
+ *
  *   OpenID4VPHandover      = ["OpenID4VPHandover", sha256(CBOR([clientId, nonce, jwkThumbprint, responseUri]))]
  *   OpenID4VPDCAPIHandover = ["OpenID4VPDCAPIHandover", sha256(CBOR([origin, nonce, jwkThumbprint]))]
  *
