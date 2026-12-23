@@ -138,10 +138,10 @@ comparison. These are scope decisions, not evidence; no gate closes and no targe
 | Oblivious HTTP relay (RFC 9458) for wallet/verifier traffic | not in this roadmap | **in pilot scope** (Wave 3) |
 | Break-glass emergency access (health scenario) | open residual, not scheduled | **in pilot scope** (Wave 3) |
 | Encrypted local backup via WebAuthn PRF | deferred (`backup/migration/multi-device continuity`) | **backup in pilot scope** (Wave 3); migration and multi-device continuity stay deferred |
-| December 2026 work | stop rule from the 2026-10-12 variance: pause broad product expansion | **December is a deliberate demo/evaluation sprint** (exception, see below) |
+| December 2026 work | stop rule in the [market-validation track](#integrated-market-validation-track): a missed buyer or offer gate stops broad product expansion | **December is a deliberate demo/evaluation sprint** (exception, see below) |
 
-- *Stop-rule exception:* G1 (due 11 October) and G2 (due 22 November) elapsed without the required
-  evidence and stay open. The owner suspends the expansion pause for December 2026 so the demo can
+- *Stop-rule exception (1–31 December 2026 only):* G1 (due 11 October) and G2 (due 22 November)
+  elapsed without the required evidence and stay open. The owner suspends the expansion stop for December 2026 so the demo can
   support buyer conversations. Interviews and #143 evidence resume in January 2027. The rule itself
   is unchanged and applies again from 1 January 2027.
 - *Consequences, not yet planned:* Wave 3 and Wave 4 grow by four items, each needing its own tests,
