@@ -14,6 +14,14 @@ import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
 import { HolderProofError, verifyHolderProof } from './holder-proof.js';
 
 export const app: Express = express();
+
+/** Number of trusted proxies in front of this server (TRUST_PROXY_HOPS). None unless configured. */
+export function trustedProxyHops(value: string | undefined): number {
+    return value !== undefined && /^\d+$/.test(value) ? Number(value) : 0;
+}
+// The request limit is per client address, which behind a proxy only the proxy knows.
+app.set('trust proxy', trustedProxyHops(process.env.TRUST_PROXY_HOPS));
+
 const allowedOrigins = new Set([
     'http://localhost:5184',
     'http://localhost:5173',

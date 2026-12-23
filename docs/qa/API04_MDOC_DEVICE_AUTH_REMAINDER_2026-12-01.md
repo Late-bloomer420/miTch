@@ -71,9 +71,10 @@ behaviour change has a negative test that failed on the code before it.
 | Interrupted deletion | The key is deleted first and replaced by a marker. `DeletionIncompleteError` is shown; deleting again or the next start finishes it (**F**) |
 | Reset | Locks and clears memory, then deletes keys, vault, and keys again. Stops after 5 s with `ResetBlockedError` if another tab holds the lock; nothing is deleted then |
 | After a failed reset | Without a registered passkey the lock screen offers the normal start-up; with one, only the passkey opens the wallet (**F**) |
+| Passkey registration cannot be read | Treated as neither registered nor missing, at start-up too: the wallet stays locked and no new passkey is registered over an existing one (**F**) |
 | Demo mDL | A failed key write is retried once. An unusable demo mDL is removed instead of staying listed. Start-up waits at most 5 s for another tab, then opens without it (**F**) |
 | Presentation without the matching key | Refused, in person and online, without a success entry in the audit log |
-| issuer-mock `/credential/mdoc` | Requires a signed key proof; a bare `proof.jwk` is refused (**F**). No nonce, so replay within 5 minutes is possible |
+| issuer-mock `/credential/mdoc` | Requires a signed key proof; a bare `proof.jwk` is refused (**F**). No nonce, so replay within 5 minutes is possible. 60 requests per minute and client address; `TRUST_PROXY_HOPS` names the trusted proxies |
 | Storage writes | Success only after commit; a forced database close ends in an error |
 
 **Not claimed:** the online key check happens inside the wallet only. It is not online mdoc DeviceAuth
@@ -112,10 +113,11 @@ The browser checks are run by hand, not in CI. Not a security PASS; no gate move
 
 | Command | Result |
 |---|---|
-| `pnpm build` / `pnpm test --force` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2879 tests passed, 0 failed / 0 errors |
+| `pnpm build` / `pnpm test --force` / `pnpm lint` | 32/32 tasks / 50/50 tasks, 2901 tests passed, 0 failed / 0 errors |
 | `pnpm guard:rebrand`, `guard:archived-imports`, `guard:capabilities`; `pnpm audit` | pass; 0 high, 0 critical, 1 low |
-| Deliberate faults in the new code | 12 of 12 caught by the tests |
-| `pnpm demo` + `demo:smoke` / `demo:two-tab` (at `e6f4976`; later only the issuer-mock request limit and docs changed) | `PASS` / `PASS`, 5 scenarios |
-| Reset blocked by a second tab, no passkey (at `e6f4976`, script not in the repository) | Wallet reopened from the lock screen in about 1 s, 6 of 6 credentials listed, while the other tab still held the lock |
+| Deliberate faults in the new code | 19 of 19 caught by the tests, two of them only after a test was added |
+| `pnpm demo` + `demo:smoke` / `demo:two-tab` | `PASS` / `PASS`, 5 scenarios |
+| Reset blocked by a second tab, no passkey (script not in the repository) | Wallet reopened from the lock screen in about 1 s, 6 of 6 credentials listed, while the other tab still held the lock |
+| Start with an unreadable passkey database (script not in the repository) | Wallet stays locked, no new account offered |
 
 Not run: Firefox, Safari, a real passkey dialog, the forced database close again.

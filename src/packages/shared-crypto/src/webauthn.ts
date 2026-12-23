@@ -123,7 +123,8 @@ async function saveIdentityKeyMeta(meta: PasskeyRegistration): Promise<void> {
   }
 }
 
-async function loadIdentityKeyMeta(): Promise<PasskeyRegistration | null> {
+/** Null if none is stored. An unopenable database also gives null, unless `throwIfUnreadable`. */
+async function loadIdentityKeyMeta(throwIfUnreadable = false): Promise<PasskeyRegistration | null> {
   try {
     const db = await getPasskeyDB();
     return new Promise((resolve, reject) => {
@@ -136,7 +137,8 @@ async function loadIdentityKeyMeta(): Promise<PasskeyRegistration | null> {
       };
       request.onerror = () => reject(request.error);
     });
-  } catch {
+  } catch (error) {
+    if (throwIfUnreadable) throw error;
     return null;
   }
 }
@@ -383,9 +385,14 @@ export class WebAuthnService {
 
   /**
    * Prüft ob der Identity-Key registriert ist.
+   *
+   * Ist die Datenbank nicht lesbar, ist das Ergebnis `false`. Wer daraus Zugriff ohne Passkey oder
+   * eine Neuregistrierung ableitet, muss `throwIfUnreadable` setzen.
    */
-  static async isIdentityRegistered(): Promise<boolean> {
-    const meta = await loadIdentityKeyMeta();
+  static async isIdentityRegistered(
+    options: { throwIfUnreadable?: boolean } = {}
+  ): Promise<boolean> {
+    const meta = await loadIdentityKeyMeta(options.throwIfUnreadable);
     return meta !== null && meta.credentialId !== 'software-fallback';
   }
 

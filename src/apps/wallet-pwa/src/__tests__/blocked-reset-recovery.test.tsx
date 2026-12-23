@@ -61,13 +61,6 @@ describe('way back after a blocked reset', () => {
     expect(screen.queryByRole('button', OPEN)).toBeNull();
   });
 
-  it('offers only the passkey if the registration cannot be read', async () => {
-    registered.mockResolvedValueOnce(false).mockRejectedValue(new Error('db'));
-    await blockedReset();
-    expect(screen.getByRole('button', UNLOCK)).toBeInTheDocument();
-    expect(screen.queryByRole('button', OPEN)).toBeNull();
-  });
-
   it('a passkey registered meanwhile (other tab) stops the opening', async () => {
     await blockedReset();
     registered.mockResolvedValue(true);
@@ -84,5 +77,68 @@ describe('way back after a blocked reset', () => {
     await waitFor(() => expect(window.alert).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('button', OPEN)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Reset Wallet/ })).toBeInTheDocument();
+  });
+}, 40000);
+
+// The passkey database cannot be opened: that is not the same as "no passkey".
+describe('unreadable passkey registration', () => {
+  const CREATE = { name: /create/i };
+  let broken = false;
+
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/?demo=wallet');
+    window.alert = vi.fn();
+    window.confirm = () => true;
+    broken = false;
+    const open = indexedDB.open.bind(indexedDB);
+    vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+      if (!broken || !/passkey/i.test(name)) return open(name, version);
+      const request = { error: new DOMException('unreadable', 'UnknownError') } as unknown as IDBOpenDBRequest;
+      queueMicrotask(() => request.onerror?.({ target: request } as unknown as Event));
+      return request;
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([true, false])('start-up stays locked and offers no new account (authenticator: %s)', async (available) => {
+    vi.spyOn(WebAuthnService, 'isAvailable').mockResolvedValue(available);
+    const register = vi.spyOn(WebAuthnService, 'registerIdentityKey');
+    broken = true;
+    await act(async () => {
+      render(<App />);
+    });
+    await screen.findByText('Wallet Locked', undefined, { timeout: 15000 });
+    expect(screen.getByText(/could not check whether a passkey is set up/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', CREATE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('a failed reset does not offer to open without the passkey', async () => {
+    vi.spyOn(WebAuthnService, 'isAvailable').mockResolvedValue(false);
+    await act(async () => {
+      render(<App />);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 15000 }));
+    vi.spyOn(WalletService.prototype, 'resetWallet').mockRejectedValueOnce(
+      new ResetBlockedError(new Error('held'))
+    );
+    broken = true;
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset device wallet' }));
+    await screen.findByText('Wallet Locked');
+    expect(screen.queryByRole('button', { name: 'Open wallet without resetting' })).toBeNull();
+  });
+
+  it('a registration that becomes unreadable on the welcome screen is not replaced', async () => {
+    vi.spyOn(WebAuthnService, 'isAvailable').mockResolvedValue(true);
+    const register = vi.spyOn(WebAuthnService, 'registerIdentityKey').mockResolvedValue({} as never);
+    await act(async () => {
+      render(<App />);
+    });
+    const create = await screen.findByRole('button', CREATE, { timeout: 15000 });
+    broken = true;
+    fireEvent.click(create);
+    await screen.findByText('Wallet Locked');
+    expect(register).not.toHaveBeenCalled();
   });
 }, 40000);

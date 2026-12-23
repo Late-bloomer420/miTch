@@ -27,6 +27,8 @@ services:
     environment:
       - PORT=4000
       - ISSUER_DID=did:web:issuer.askmi.demo
+      # Caddy is the only way in, so its X-Forwarded-For gives the client address for request limits.
+      - TRUST_PROXY_HOPS=1
       # Embedded as status-list URI in every credential; must be reachable by verifiers (#293).
       - ISSUER_BASE_URL=https://issuer.askmi.demo
     networks:

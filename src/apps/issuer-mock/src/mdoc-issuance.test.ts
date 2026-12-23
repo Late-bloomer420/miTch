@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
-import { app, ready } from './index';
+import { app, ready, trustedProxyHops } from './index';
 import {
   buildDeviceAuthenticationBytes,
   buildDeviceResponse,
@@ -148,12 +148,44 @@ describe('issuer-mock /credential/mdoc', () => {
     expect(bad.steps.find((s) => s.step === 'device-auth')?.valid).toBe(false);
   });
 
-  // Last: it uses up the limit for this file.
-  it('limits the number of requests', async () => {
+  // Last: they use up limits for this file.
+  const statusFrom = async (address: string) =>
+    (await request(app).post('/credential/mdoc').set('X-Forwarded-For', address).send({})).status;
+
+  it('behind one trusted proxy, limits each client address on its own', async () => {
     await ready;
+    app.set('trust proxy', trustedProxyHops('1'));
     let last = 0;
-    for (let i = 0; i < 61 && last !== 429; i++) last = (await post()).status;
+    for (let i = 0; i < 61; i++) last = await statusFrom('203.0.113.1');
+    expect(last).toBe(429);
+    expect(await statusFrom('203.0.113.2')).toBe(400);
+    // The proxy appends the real address; one sent by the client itself does not count.
+    expect(await statusFrom('198.51.100.9, 203.0.113.1')).toBe(429);
+  });
+
+  it('without a configured proxy, ignores a forwarded address', async () => {
+    await ready;
+    app.set('trust proxy', trustedProxyHops(undefined));
+    let last = 0;
+    for (let i = 0; i < 61; i++) last = await statusFrom(`203.0.113.${i + 10}`);
     expect(last).toBe(429);
     expect((await request(app).get('/health')).status).toBe(200);
+  });
+
+  it.each([
+    ['1', 1],
+    [undefined, 0],
+  ])('reads TRUST_PROXY_HOPS=%j at start', async (value, hops) => {
+    vi.resetModules();
+    vi.stubEnv('TRUST_PROXY_HOPS', value);
+    try {
+      expect((await import('./index')).app.get('trust proxy')).toBe(hops);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(['', '0', '-1', 'true', '1.5', '1abc'])('trusts no proxy for TRUST_PROXY_HOPS=%j', (value) => {
+    expect(trustedProxyHops(value)).toBe(0);
   });
 });

@@ -191,6 +191,7 @@ function WalletApp() {
   const [activeScenario, setActiveScenario] = useState<DemoScenarioId>('liquor-store');
   /** Lock screen after a failed reset, on a device without a registered passkey. */
   const [opensWithoutPasskey, setOpensWithoutPasskey] = useState(false);
+  const [passkeyState, setPasskeyState] = useState<PasskeyState>('none');
   const [activeWalletPage, setActiveWalletPage] = useState<WalletPage>('credentials');
   const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
 
@@ -472,8 +473,14 @@ function WalletApp() {
           // identity key is registered once on first run; it persists across reloads
           // (passkeyDb), so the wallet never treats a returning device as a new user.
           const isAvailable = await WebAuthnService.isAvailable();
-          const hasIdentity = await WebAuthnService.isIdentityRegistered();
-          if (isAvailable && !hasIdentity) {
+          const passkey = await readPasskeyState();
+          const hasIdentity = passkey === 'registered';
+          setPasskeyState(passkey);
+          if (passkey === 'unreadable') {
+            // Not the same as "no passkey": neither open the wallet nor offer a new registration.
+            addLog('⚠️ Passkey registration could not be read; wallet stays locked.', 'warning');
+            nextStatus = 'LOCKED_PASSKEY';
+          } else if (isAvailable && !hasIdentity) {
             // First run (G-130.1 Task 3): do NOT auto-fire the registration ceremony.
             // A surprise biometric prompt with no framing reads as a scam. Show a welcome
             // screen first; enrollment runs only on the explicit "Create account" gesture.
@@ -540,7 +547,9 @@ function WalletApp() {
     } catch (e) {
       const message = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
       addLog(`❌ ${message}`, 'error');
-      setOpensWithoutPasskey(await hasNoPasskey());
+      const passkey = await readPasskeyState();
+      setPasskeyState(passkey);
+      setOpensWithoutPasskey(passkey === 'none');
       setStatus('LOCKED_PASSKEY');
       // The lock screen hides the log and would otherwise look like a finished reset.
       window.alert?.(message);
@@ -550,12 +559,17 @@ function WalletApp() {
   // After a failed reset on a device without a registered passkey, where the unlock button could
   // never succeed: same start-up as a reload, on an explicit click. Never offered with a passkey.
   const handleOpenWithoutPasskey = async () => {
-    if (!(await hasNoPasskey())) {
+    const passkey = await readPasskeyState();
+    if (passkey !== 'none') {
+      setPasskeyState(passkey);
       setOpensWithoutPasskey(false);
       return;
     }
     setStatus('UNLOCKING');
-    if (await bootstrapRef.current()) return;
+    if (await bootstrapRef.current()) {
+      setOpensWithoutPasskey(false);
+      return;
+    }
     setStatus('LOCKED_PASSKEY');
     window.alert?.('The wallet could not be opened. Close other wallet tabs and try again.');
   };
@@ -583,6 +597,13 @@ function WalletApp() {
   };
 
   const handleCreateAccount = async () => {
+    // Never replace a passkey registered meanwhile, or one that cannot be read right now.
+    const passkey = await readPasskeyState();
+    if (passkey !== 'none') {
+      setPasskeyState(passkey);
+      setStatus('LOCKED_PASSKEY');
+      return;
+    }
     try {
       setStatus('UNLOCKING');
       addLog('📱 Creating your AskMI account on this device…', 'info');
@@ -1790,6 +1811,9 @@ function WalletApp() {
               {opensWithoutPasskey
                 ? 'The reset did not finish. No passkey is set up on this device, so you can open ' +
                   'the wallet without one, or reset it again.'
+                : passkeyState === 'unreadable'
+                ? 'The wallet could not check whether a passkey is set up on this device. Reload ' +
+                  'the page to check again, or unlock with your passkey.'
                 : 'Use your Passkey (Fingerprint, Face ID or Windows Hello) to unlock your AskMI ' +
                   'Wallet before any credential is shown or presented.'}
             </p>
@@ -2699,12 +2723,15 @@ function WalletApp() {
   );
 }
 
-/** True only if it is certain that no passkey is registered on this device. */
-async function hasNoPasskey(): Promise<boolean> {
+type PasskeyState = 'registered' | 'none' | 'unreadable';
+
+/** `none` only if it is certain that no passkey is registered on this device. */
+async function readPasskeyState(): Promise<PasskeyState> {
   try {
-    return !(await WebAuthnService.isIdentityRegistered());
+    const registered = await WebAuthnService.isIdentityRegistered({ throwIfUnreadable: true });
+    return registered ? 'registered' : 'none';
   } catch {
-    return false;
+    return 'unreadable';
   }
 }
 
