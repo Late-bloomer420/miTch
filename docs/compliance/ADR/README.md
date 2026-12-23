@@ -26,6 +26,7 @@ Die Nummern ADR-001 bis ADR-009 existieren auch in `docs/03-architecture/mvp/` �
 | [ADR-010](ADR-010.md) | Regulatory-Positioning Boundary for Age Verification | Accepted |
 | [ADR-011](ADR-011.md) | Two-Tier Audit Model — Minimised, Accountable, Tamper-Evident | Accepted |
 | [ADR-012](ADR-012.md) | Audit Anchor Backend — RFC 9162 transparency log default, L2 optional, no own chain (#295 / L2A-03) | Proposed |
+| [ADR-013](ADR-013.md) | `age_over_18`: ZK first (Longfellow, feasibility gate); #171 single-use fix on the SD-JWT fallback; BBS evaluated separately | Direction accepted (implementation gated) |
 
 ## Verwandte Sammlungen
 
