@@ -459,7 +459,7 @@ export class DeletionIncompleteError extends Error {
   }
 }
 
-/** A reset waits this long for another tab, then takes over: wiping must always be possible. */
+/** A reset waits this long for an mdoc operation in another tab, then asks to close that tab. */
 const RESET_LOCK_WAIT_MS = 5000;
 
 /** The browser cannot keep an mdoc and its key consistent across tabs, so mdoc is refused. */
@@ -470,6 +470,17 @@ export class WebLocksRequiredError extends Error {
         'Other credentials and a full wallet reset still work.'
     );
     this.name = 'WebLocksRequiredError';
+  }
+}
+
+/** The reset did not start, because it could not get the lock. Nothing is deleted. */
+export class ResetBlockedError extends Error {
+  constructor(readonly cause: unknown) {
+    super(
+      'Another wallet tab is still working, so nothing was deleted. The wallet stays locked. ' +
+        'Close all other wallet tabs, then reset again.'
+    );
+    this.name = 'ResetBlockedError';
   }
 }
 
@@ -949,7 +960,7 @@ export class WalletService {
         }
       );
     } catch (error) {
-      await this.deleteHolderKey(MDOC_MDL_CREDENTIAL.id);
+      await this.discardUnusedHolderKey(MDOC_MDL_CREDENTIAL.id);
       throw error;
     }
   }
@@ -963,6 +974,15 @@ export class WalletService {
       privateKey: deviceKey.privateKey,
       createdAt: Date.now(),
     });
+  }
+
+  /** Cleanup after a failed credential write. Never throws: the caller reports the write error. */
+  private async discardUnusedHolderKey(credentialId: string): Promise<void> {
+    try {
+      await this.deleteHolderKey(credentialId);
+    } catch (error) {
+      console.warn('[WalletService] Unused mdoc device key not removed:', error);
+    }
   }
 
   private async deleteHolderKey(credentialId: string): Promise<void> {
@@ -1900,7 +1920,7 @@ export class WalletService {
       try {
         await storage.save(id, payload, meta);
       } catch (error) {
-        if (deviceKey) await this.deleteHolderKey(id);
+        if (deviceKey) await this.discardUnusedHolderKey(id);
         throw error;
       }
     });
@@ -2616,7 +2636,8 @@ export class WalletService {
    * The device passkey/identity meta is cleared separately at the UI layer
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
    * A failed reset leaves the wallet locked; it can be retried without unlocking.
-   * Works without Web Locks, and when another tab does not release the lock.
+   * Also works without Web Locks, where no tab can write an mdoc.
+   * @throws ResetBlockedError if another tab holds the lock for too long. Nothing is deleted.
    * @throws DeletionIncompleteError if only part of the data is deleted.
    */
   async resetWallet(): Promise<void> {
@@ -2630,37 +2651,33 @@ export class WalletService {
     this.initPromise = null;
     this.initialized = false;
 
-    let started = false;
-    const wipe = () => {
-      started = true;
-      return this.wipeStores();
-    };
-    // Wait for a running operation first. If its tab does not finish, take the lock over: new
-    // operations in other tabs then queue until the wipe is complete.
-    const attempts: (() => LockOptions)[] = [
-      () => ({ signal: AbortSignal.timeout(RESET_LOCK_WAIT_MS) }),
-      () => ({ steal: true }),
-    ];
     const locks = webLocks();
-    for (const options of locks ? attempts : []) {
-      try {
-        await locks!.request(CREDENTIAL_KEY_PAIR_LOCK, options(), wipe);
-        return;
-      } catch (error) {
-        if (started) throw error;
-        console.warn('[WalletService] Reset did not get the lock:', error);
-      }
+    if (!locks) return this.wipeStores();
+
+    // With Web Locks, never wipe without the lock: an operation in another tab could otherwise
+    // fail for its caller and still be stored, or lose its key.
+    let started = false;
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), RESET_LOCK_WAIT_MS);
+    try {
+      await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal: giveUp.signal }, () => {
+        started = true;
+        return this.wipeStores();
+      });
+    } catch (error) {
+      throw started ? error : new ResetBlockedError(error);
+    } finally {
+      clearTimeout(timer);
     }
-    await wipe(); // no Web Locks, or none granted: mdoc writes are refused in this browser anyway
   }
 
-  /** Deleting the vault also closes it for other tabs, so an operation still running there fails. */
   private async wipeStores(): Promise<void> {
     // Keys first, for the same reason as in deleteCredential().
     await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     try {
       await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
-      // Again: an operation still running in another tab may have stored a key in the meantime.
+      // Again, for browsers without Web Locks: a tab with an older wallet version may have
+      // stored a key in the meantime.
       await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
     } catch (error) {
       throw new DeletionIncompleteError(

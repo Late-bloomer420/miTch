@@ -1,7 +1,6 @@
 /**
  * Stand-in for the Web Locks API, which jsdom and Node 22 lack: one task at a time per name,
- * a `signal` that gives up waiting but does not stop a task that already runs, and `steal`, which
- * takes the lock from its holder (the holder's task keeps running, as in browsers).
+ * and a `signal` that gives up waiting but does not stop a task that already runs.
  */
 export function createWebLocks(): Pick<LockManager, 'request'> {
   const tails = new Map<string, Promise<unknown>>();
@@ -11,8 +10,8 @@ export function createWebLocks(): Pick<LockManager, 'request'> {
     third?: () => Promise<unknown>
   ): Promise<unknown> => {
     const task = (third ?? second) as () => Promise<unknown>;
-    const { signal, steal } = (third ? second : {}) as LockOptions;
-    const previous = (steal ? undefined : tails.get(name)) ?? Promise.resolve();
+    const { signal } = (third ? second : {}) as LockOptions;
+    const previous = tails.get(name) ?? Promise.resolve();
     const run = new Promise<unknown>((resolve, reject) => {
       let granted = false;
       const giveUp = () => {

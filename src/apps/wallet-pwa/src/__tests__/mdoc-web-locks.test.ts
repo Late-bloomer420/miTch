@@ -5,11 +5,11 @@ import { SecureStorage } from '@askmi/secure-storage';
 import { WalletService } from '../services/WalletService';
 import * as cryptoDb from '../utils/crypto-db';
 import { getKey } from '../utils/crypto-db';
-import { walletDatabaseName } from '../runtime';
 import { createWebLocks, setWebLocks } from './helpers/web-locks';
 
 // mdoc credentials and their keys live in two databases. Without Web Locks nothing keeps them
-// consistent across tabs, so mdoc operations are refused. A wallet reset must always work.
+// consistent across tabs, so mdoc operations are refused; a wallet reset still works. With Web Locks,
+// a reset never runs beside another mdoc operation: it waits, then asks to close the other tabs.
 
 const NS = 'org.iso.18013.5.1';
 const DOCTYPE = 'org.iso.18013.5.1.mDL';
@@ -151,7 +151,7 @@ describe('lock acquisition fails', () => {
   });
 });
 
-describe('a wallet reset is always possible', () => {
+describe('wallet reset', () => {
   let wallet: WalletService;
   beforeEach(async () => {
     wallet = await open();
@@ -172,47 +172,71 @@ describe('a wallet reset is always possible', () => {
     await expectWiped();
   });
 
-  it('when the lock is refused', async () => {
+  /** Shortens the 5 s a reset waits for the lock. */
+  function shortenLockWait(): void {
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      callback: () => void,
+      delay?: number,
+      ...args: []
+    ) => realSetTimeout(callback, delay === 5000 ? 20 : delay, ...args)) as typeof setTimeout);
+  }
+
+  it('does not wipe when the lock is refused: nothing is deleted, the wallet is locked', async () => {
     setWebLocks({ request: () => Promise.reject(new Error('lock denied')) });
+    await expect(wallet.resetWallet()).rejects.toMatchObject({ name: 'ResetBlockedError' });
+    await expect(wallet.getCredentials()).rejects.toThrow('Wallet locked');
+    expect(await getKey(IMPORTED)).toBeDefined();
+
+    setWebLocks(createWebLocks());
+    expect(await ids(await open())).toContain(IMPORTED);
     await wallet.resetWallet();
     await expectWiped();
   });
 
-  it('when another tab never releases the lock', async () => {
-    const locks = createWebLocks();
-    setWebLocks(locks);
-    void locks.request(`${walletDatabaseName}:credential-key-pair`, () => new Promise(() => {}));
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(), 20);
-      return controller.signal;
+  it('while an import hangs in another tab: reset fails, the import completes, retry wipes', async () => {
+    shortenLockWait();
+    const importingTab = await open();
+    let resume = () => {};
+    let arrive = () => {};
+    const gate = new Promise<void>((resolve) => (resume = resolve));
+    const reached = new Promise<void>((resolve) => (arrive = resolve));
+    const realSave = SecureStorage.prototype.save;
+    vi.spyOn(SecureStorage.prototype, 'save').mockImplementation(async function (
+      this: SecureStorage,
+      ...args: Parameters<SecureStorage['save']>
+    ) {
+      if (args[0] === 'mdoc-hanging') {
+        arrive();
+        await gate;
+      }
+      return realSave.apply(this, args);
     });
+    let importState = 'pending';
+    const importing = importMdoc(importingTab, 'mdoc-hanging').then(
+      () => (importState = 'done'),
+      () => (importState = 'failed')
+    );
+    await reached;
+
+    await expect(wallet.resetWallet()).rejects.toThrow(/Close all other wallet tabs/);
+    await expect(wallet.getCredentials()).rejects.toThrow('Wallet locked');
+    expect(importState).toBe('pending'); // not reported as failed while it can still succeed
+    expect(await getKey(IMPORTED)).toBeDefined();
+    expect(await getKey('mdoc-hanging')).toBeDefined();
+
+    resume();
+    await importing;
+    expect(importState).toBe('done');
+    expect(await ids(importingTab)).toEqual(expect.arrayContaining([IMPORTED, 'mdoc-hanging']));
+    const audited = importingTab
+      .getRecentAuditLogs(50)
+      .some((entry) => JSON.stringify(entry).includes('mdoc-hanging'));
+    expect(audited).toBe(true);
+
     await wallet.resetWallet();
+    expect(await getKey('mdoc-hanging')).toBeUndefined();
     await expectWiped();
-  });
-
-  it('after waiting in vain, keeps new tabs out until the wipe is complete', async () => {
-    const locks = createWebLocks();
-    setWebLocks(locks);
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    void locks.request(`${walletDatabaseName}:credential-key-pair`, () => held);
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
-
-    // The old tab lets go and a new tab opens after the vault is gone, before the wipe is done.
-    let opening!: Promise<WalletService>;
-    const realReset = SecureStorage.reset.bind(SecureStorage);
-    vi.spyOn(SecureStorage, 'reset').mockImplementation(async (adapter) => {
-      await realReset(adapter);
-      release();
-      opening = open();
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    });
-    await wallet.resetWallet();
-
-    const newTab = await opening;
-    expect(await ids(newTab)).toContain(DEMO_MDL);
-    expect(await present(newTab, DEMO_MDL)).toBeInstanceOf(Uint8Array);
   });
 
   it('removes a key that another tab writes while the vault is being deleted', async () => {
@@ -240,5 +264,36 @@ describe('a wallet reset is always possible', () => {
     const reset = vi.spyOn(SecureStorage, 'reset').mockRejectedValue(new Error('blocked'));
     await expect(wallet.resetWallet()).rejects.toMatchObject({ name: 'DeletionIncompleteError' });
     expect(reset).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cleanup after a failed credential write', () => {
+  /** The credential write and the removal of its key both fail. */
+  function failWriteAndCleanup(id: string): void {
+    const realSave = SecureStorage.prototype.save;
+    vi.spyOn(SecureStorage.prototype, 'save').mockImplementation(async function (
+      this: SecureStorage,
+      ...args: Parameters<SecureStorage['save']>
+    ) {
+      if (args[0] === id) throw new Error('quota exceeded');
+      return realSave.apply(this, args);
+    });
+    vi.spyOn(cryptoDb, 'deleteKey').mockRejectedValue(new Error('cleanup failed'));
+  }
+
+  it('an import reports the original error', async () => {
+    const wallet = await open();
+    failWriteAndCleanup(IMPORTED);
+    await expect(importMdoc(wallet)).rejects.toThrow('quota exceeded');
+  });
+
+  it('demo seeding reports the original error', async () => {
+    failWriteAndCleanup(DEMO_MDL);
+    const warn = vi.spyOn(console, 'warn');
+    await open();
+    expect(warn).toHaveBeenCalledWith(
+      '[WalletService] Demo mDL not available:',
+      expect.objectContaining({ message: 'quota exceeded' })
+    );
   });
 });

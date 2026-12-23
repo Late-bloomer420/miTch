@@ -118,24 +118,29 @@ try {
     console.log('PASS: a reset waits for the other tab and leaves neither key nor vault');
   }
   {
-    const { context, tabs } = await openTabs(3);
-    const [hanging, other, fresh] = tabs;
+    const { context, tabs } = await openTabs(2);
+    const [hanging, other] = tabs;
     await other.evaluate(() => window.open_());
-    await hanging.evaluate(() => {
-      const name = 'askmi_demo_wallet_v1:credential-key-pair';
-      return new Promise((held) => {
-        navigator.locks.request(name, () => (held(), new Promise(() => {}))).catch(() => {});
-      });
-    });
-    await other.evaluate(() => window.wallet.resetWallet());
+    await other.evaluate((id) => window.wallet.deleteCredential(id), MDL);
+    await pauseAfterKeyWrite(hanging);
+    const seeded = hanging.evaluate(() => window.open_());
+    await hanging.waitForFunction(() => window.paused);
+    const reset = () => window.wallet.resetWallet().then(() => 'wiped', (e) => e.name);
+    assert.equal(await other.evaluate(reset), 'ResetBlockedError');
+    assert.equal(
+      await other.evaluate(() => window.wallet.getCredentials().catch((e) => e.message)),
+      'Wallet locked'
+    );
+    await hanging.evaluate(() => window.resume());
+    await seeded;
+    assert.deepEqual(await state(hanging), { listed: true, key: true, usable: true });
+    assert.equal(await other.evaluate(reset), 'wiped');
     assert.equal(
       await other.evaluate(async (id) => (await window.keys.getKey(id)) !== undefined, MDL),
       false
     );
-    await fresh.evaluate(() => window.open_());
-    assert.deepEqual(await state(fresh), { listed: true, key: true, usable: true });
     await context.close();
-    console.log('PASS: a reset takes over from a hanging tab, and a new tab starts cleanly');
+    console.log('PASS: a reset gives up on a hanging tab, deletes nothing, and works on retry');
   }
   {
     const { context, tabs } = await openTabs(2, { webLocks: false });
