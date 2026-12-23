@@ -54,7 +54,10 @@ function openDb(): Promise<IDBDatabase> {
       openDbInstance = (event.target as IDBOpenDBRequest).result;
       resolve(openDbInstance);
     };
-    request.onerror = (event) => reject((event.target as IDBOpenDBRequest).error);
+    request.onerror = (event) => {
+      dbPromise = null; // let the next call retry instead of repeating this failure
+      reject((event.target as IDBOpenDBRequest).error);
+    };
   });
   return dbPromise;
 }

@@ -18,6 +18,7 @@
     "dev:verifier": "pnpm --filter verifier-backend dev",
     "demo": "node scripts/dev-demo.mjs",
     "demo:smoke": "node scripts/demo-wallet-smoke.mjs",
+    "demo:two-tab": "node scripts/mdoc-two-tab-check.mjs",
     "dev:wallet:demo": "pnpm --filter @askmi/wallet-pwa dev:demo",
     "lint": "turbo run lint --filter=!@askmi/poc-hardened",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
@@ -45,6 +46,7 @@
   "pnpm": {
     "overrides": {
       "ajv@>=6.0.0 <6.14.0": "^6.14.0",
+      "parse5@>=7.0.0 <8.1.1": ">=8.1.1 <9",
       "@modelcontextprotocol/sdk>ajv": "^8.12.0",
       "ajv-formats>ajv": "^8.12.0",
       "minimatch@<3.1.4": ">=3.1.4 <4",

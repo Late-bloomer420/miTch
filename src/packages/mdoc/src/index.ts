@@ -21,6 +21,9 @@ export {
     decodeMdoc,
     encodeEmbeddedCbor,
     wrapEmbeddedCborBytes,
+    getEmbeddedCborBytes,
+    EmbeddedCbor,
+    embedCbor,
     decodeEmbeddedCbor,
     CBOR_TAGS,
 } from './cbor.js';
@@ -101,6 +104,15 @@ export {
     verifyDeviceAuth,
     buildDeviceAuthenticationBytes,
 } from './device-auth.js';
+export type { DeviceNameSpacesInput } from './device-auth.js';
+
+// OpenID4VP 1.0 SessionTranscript / Handover (Appendix B.2.6)
+export {
+    buildOpenID4VPHandover,
+    buildOpenID4VPDCAPIHandover,
+    openID4VPSessionTranscript,
+} from './handover.js';
+export type { OpenID4VPHandoverParams, OpenID4VPDCAPIHandoverParams } from './handover.js';
 
 export type {
     DeviceAuthResult,
