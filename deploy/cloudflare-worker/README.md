@@ -1,6 +1,6 @@
 # AskMI Live Cloudflare Edge API (`askmi-live-api`)
 
-Zero-dependency pure-WebCrypto ES256 SD-JWT VC Issuer + `@askmi/connect` Verifier running on Cloudflare Workers (`https://askmi-live-api.askmi.workers.dev`).
+This demo Worker issues holder-bound SD-JWT credentials with WebCrypto and verifies presentations with `@askmi/connect`. The [Wrangler configuration](wrangler.jsonc) targets `askmi-live-api.askmi.workers.dev`.
 
 ## Endpoints
 
@@ -53,13 +53,29 @@ The issuer no longer logs which fictional profile was selected. Worker applicati
 - **Important limitation:** The Workers Rate Limiting binding counts **per edge location (per PoP)** and is approximate — it is a **per-location cost brake, not exact abuse protection** (_Kostenbremse pro Standort, kein exakter Missbrauchsschutz_).
 - If the `RATE_LIMITER` binding is absent or fails at runtime, the Worker fails closed with HTTP `503` (`rate_limiter_unavailable`).
 
-## Build & Local E2E Test
+## Build and test the Worker locally
+
+From the repository root, use Node 22 and pnpm 10.34.9 to match the
+[Cloudflare Worker Check](../../.github/workflows/ci.yml). A fresh checkout needs the frozen install.
+These commands run locally without a Cloudflare login.
 
 ```bash
+pnpm install --frozen-lockfile
 pnpm --filter @askmi/live-api-worker... build
 pnpm --filter @askmi/live-api-worker lint
 pnpm --filter @askmi/live-api-worker test
 ```
+
+Build the workspace dependencies first because the Worker typecheck reads the generated
+`@askmi/connect` declarations. The `test` script runs the [bundler](scripts/bundle.mjs) before
+the suites, because the [smoke suite](src/bundle-smoke.test.mjs) imports its generated output
+from `dist/worker.js`; when you call `node --test` directly, bundle first, since an old bundle
+exercises old code.
+
+The suite calls the Worker handler in Node with WebCrypto, synthetic requests, and in-memory KV.
+It exercises credential issuance, the four verifier outcomes, replay rejection, and invalid
+presentations. The [dated QA record](../../docs/qa/CLOUDFLARE_WORKER_LOCAL_TEST_2026-12-12.md)
+records the tested revision, runtimes, and limits.
 
 ## Deployment Note
 
