@@ -160,23 +160,23 @@ describe('credential and device key stay paired', () => {
   });
 });
 
-describe('addMdocCredential keeps the device key', () => {
-  async function issueFor(devicePublicKey: CryptoKey): Promise<Uint8Array> {
-    const issuer = await newDeviceKey();
-    const { document } = await buildMdocDocument({
-      docType: DOCTYPE,
-      nameSpaces: { [NS]: { given_name: 'Erika' } },
-      issuerPrivateKey: issuer.privateKey,
-      devicePublicKey,
-      validityInfo: {
-        signed: new Date('2026-01-01T00:00:00Z'),
-        validFrom: new Date('2026-01-01T00:00:00Z'),
-        validUntil: new Date('2027-12-31T00:00:00Z'),
-      },
-    });
-    return encode(document.issuerSigned);
-  }
+async function issueFor(devicePublicKey: CryptoKey): Promise<Uint8Array> {
+  const issuer = await newDeviceKey();
+  const { document } = await buildMdocDocument({
+    docType: DOCTYPE,
+    nameSpaces: { [NS]: { given_name: 'Erika' } },
+    issuerPrivateKey: issuer.privateKey,
+    devicePublicKey,
+    validityInfo: {
+      signed: new Date('2026-01-01T00:00:00Z'),
+      validFrom: new Date('2026-01-01T00:00:00Z'),
+      validUntil: new Date('2027-12-31T00:00:00Z'),
+    },
+  });
+  return encode(document.issuerSigned);
+}
 
+describe('addMdocCredential keeps the device key', () => {
   it('presents an imported credential, also after a reload', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);
@@ -336,5 +336,98 @@ describe('failure and minimal-disclosure boundaries', () => {
     await expect(getKey('any')).rejects.toThrow('open failed');
     open.mockRestore();
     expect(await getKey('any')).toBeUndefined();
+  });
+});
+
+describe('deleting while another tab writes a credential and its key', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Web Lock stand-in shared by all wallets of a test: one task at a time per lock name. */
+  function stubWebLocks(): void {
+    const tails = new Map<string, Promise<unknown>>();
+    const request = <T>(name: string, task: () => Promise<T>): Promise<T> => {
+      const run = (tails.get(name) ?? Promise.resolve()).then(task);
+      tails.set(
+        name,
+        run.catch(() => undefined)
+      );
+      return run;
+    };
+    vi.stubGlobal('navigator', { ...globalThis.navigator, locks: { request } });
+  }
+
+  /** Holds the credential write of `id` (its key is already stored) until released. */
+  function pauseCredentialWrite(id: string): { reached: Promise<void>; release: () => void } {
+    let release = () => {};
+    let arrive = () => {};
+    const reached = new Promise<void>((resolve) => (arrive = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const realSave = SecureStorage.prototype.save;
+    vi.spyOn(SecureStorage.prototype, 'save').mockImplementation(async function (
+      this: SecureStorage,
+      ...args: Parameters<SecureStorage['save']>
+    ) {
+      if (args[0] === id) {
+        arrive();
+        await released;
+      }
+      return realSave.apply(this, args);
+    });
+    return { reached, release };
+  }
+
+  /** Lets an operation that is not waiting for the lock run to its end. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it('deleting the demo mDL during seeding leaves no credential without a key', async () => {
+    stubWebLocks();
+    const staleTab = new WalletService();
+    await staleTab.initialize(PIN, SALT);
+    await staleTab.deleteCredential(MDL_ID);
+
+    const write = pauseCredentialWrite(MDL_ID);
+    const seedingTab = new WalletService();
+    const seeding = seedingTab.initialize(PIN, SALT);
+    await write.reached;
+    const deleting = staleTab.deleteCredential(MDL_ID);
+    await settle();
+    write.release();
+    await Promise.all([seeding, deleting]);
+
+    expect((await staleTab.getCredentials()).some((c) => c.id === MDL_ID)).toBe(false);
+    expect(await getKey(MDL_ID)).toBeUndefined();
+  });
+
+  it('resetting the wallet waits for a running import', async () => {
+    stubWebLocks();
+    const [importingTab, resettingTab] = [new WalletService(), new WalletService()];
+    await importingTab.initialize(PIN, SALT);
+    await resettingTab.initialize(PIN, SALT);
+    const device = await newDeviceKey();
+    const cbor = await issueFor(device.publicKey);
+
+    const write = pauseCredentialWrite('mdoc-race');
+    const importing = importingTab.addMdocCredential(
+      'mdoc-race',
+      cbor,
+      DOCTYPE,
+      'did:example:gov-issuer',
+      ['given_name'],
+      device
+    );
+    await write.reached;
+    const reset = vi.spyOn(SecureStorage, 'reset').mockResolvedValue(undefined);
+    const resetting = resettingTab.resetWallet();
+    await settle();
+    expect(await getKey('mdoc-race')).toBeDefined();
+    expect(reset).not.toHaveBeenCalled();
+    write.release();
+    await Promise.all([importing, resetting]);
+
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(await getKey('mdoc-race')).toBeUndefined();
   });
 });

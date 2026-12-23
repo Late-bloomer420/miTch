@@ -2,8 +2,10 @@
 
 **Tracks:** the open API-04 items listed in §4 of
 [`API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md`](API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)
-(that record stays unchanged). Base: `master` @ `f203034`. Code head: `168f6a1` on
-`claude/eloquent-fermi-xmfqun`. Runtime: Node v22.23.5, pnpm 10.34.9, Linux container,
+(that record stays unchanged). **Scope of the commit references:** §1–§3 are the dated record of
+2026-12-01, for base `master` @ `f203034` and code head `168f6a1`; they do not describe the final
+head of PR #340. The branch now contains `master` @ `3d5bfd7`; §4–§8 name the head each later
+review and test run refers to. Runtime of §1–§3: Node v22.23.5, pnpm 10.34.9, Linux container,
 headless Chromium 1243 for the browser check.
 **Method:** code changes with tests; each new negative was also run against the previous code
 where noted. Not a security PASS, not an interoperability claim against third-party wallets or
@@ -173,3 +175,21 @@ repository checks are not bypassed.
 Results for §7, run locally on the committed tree: build 32/32, tests 50/50 tasks (2787 passed, 0
 failed), lint 14/14 (0 errors, 7 existing warnings), dependency audit 0 high / 0 critical, browser
 smoke check `PASS` (headless Chromium 1243, script copy with current labels, §4). Node v22.24.0.
+
+## 8. Delete and seed in two tabs — 2026-12-23
+
+**Entire on `8122de9`: one new medium, one new low.**
+
+| Finding | Change |
+|---|---|
+| Medium: a tab could delete the demo mDL between the key write and the credential write of another tab, which left a credential without its key | Seeding, `addMdocCredential`, `deleteCredential` and `resetWallet` now hold the same Web Lock. Tests "deleting the demo mDL during seeding…" and "resetting the wallet waits for a running import" fail against the source at `8122de9` |
+| Low: the record header named the first code head only | Header now states which sections it covers |
+
+The lock is simulated in the tests, not exercised with two real browser tabs. Without Web Locks the
+operations are not exclusive; presentation then still refuses a missing or wrong key, and the next
+start repairs the demo mDL. An imported credential is not repaired.
+
+Results for §8, run locally on the changed tree before the commit: build 32/32, tests 50/50 tasks
+(2789 passed, 0 failed), lint 14/14 (0 errors, 7 existing warnings), dependency audit 0 high / 0
+critical, browser smoke check `PASS` (script copy with current labels, §4). Node v22.24.0. Not a
+security PASS; no gate moves.
