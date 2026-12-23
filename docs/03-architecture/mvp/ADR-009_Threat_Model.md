@@ -222,6 +222,19 @@ Alle vier Manifest-Prinzipien haben mindestens eine belegte STRIDE-Zeile. **SECU
 
 Siehe Task S-10 im BACKLOG (Phase 3). Dieses ADR dokumentiert ausschließlich vorhandene Evidenz — kein neuer Code, keine neuen Tests.
 
+### Longfellow mdoc: native research boundary (not deployed)
+
+The [native feasibility harness](../../qa/LONGFELLOW_MDOC_NATIVE_2026-12-13.md)
+isolates disposable synthetic witnesses at the prover. A matching proof on
+the expected transcript and pinned test issuer verified; different transcript,
+issuer or statement was rejected. This is not a production trust or
+unlinkability finding. Before integration, bind challenge/audience to the
+official transport, validate the issuer chain, define freshness and revocation,
+and review any remaining correlation through the public inputs, routing and
+logs. Never replace a requested ZK proof with the SD-JWT demo silently. The
+architecture decision and mobile feasibility stay open in
+[ADR #360](https://github.com/Late-bloomer420/miTch/pull/360).
+
 ### Public demo: over-disclosure at the verifier boundary
 
 For the proposed `age-over-18-v1` public demo profile, a fixture selects a
