@@ -45,6 +45,13 @@ The OpenID4VP structure was checked against the specification text
   this record means the components verify each other's output in tests, not a user-facing flow.
 - **No active mdoc route** in verifier-demo or Connect; `@askmi/oid4vp-verifier`
   `verifyMdocPresentation` takes the SessionTranscript from its caller.
+- **Linkability:** repeated presentations of one mdoc are linkable across verifiers through the
+  device key, MSO, digests, salts and issuer signature. This does not meet ADR-001 ("No cross-RP
+  stable identifiers in proof artifacts"). Not for real-person use across relying parties until
+  each presentation uses its own device key and MSO (batch or single-use mdocs).
+- **Wire format:** `issuerAuth` and `deviceSignature` are wrapped in byte strings and
+  `IssuerSignedItem`s are not Tag 24. The parser rejects the inline COSE_Sign1 form, so third-party
+  wallets and readers are not expected to interoperate (existed before this change).
 - **EMacKey / COSE_Mac0:** key derivation unchanged.
 - **API surface:** additive only (`getEmbeddedCborBytes`, `EmbeddedCbor`, `embedCbor`,
   handover builders, `DeviceNameSpacesInput`, optional `DeviceSigned.nameSpacesBytes`).
@@ -68,7 +75,7 @@ failed there.
 | Agent rules in `CLAUDE.md` | Moved to a separate PR | — |
 
 Callers that build an `MdocDocument` in memory and pass it to `verifyMdocOffline` must now set
-`deviceSigned.nameSpacesBytes`; `parseDeviceResponse` does so for a conformant response. Where Web
+`deviceSigned.nameSpacesBytes`; `parseDeviceResponse` does so when the response carries Tag 24. Where Web
 Locks are unavailable, seeding is not exclusive and the start-up check repairs a mismatch.
 
 Results at `6663c69` (these fixes merged with `master` @ `3d5bfd7`; Node v22.24.0, pnpm 10.34.9,
@@ -107,3 +114,42 @@ Security review and the miTch Privacy & Protocol Guardian did **not** run on thi
 
 Build 32/32, tests 50/50 tasks (2781 passed, 0 failed), lint 14/14 (0 errors, 7 existing warnings),
 Node v22.24.0. The browser smoke check was not rerun for this follow-up. Not a security PASS.
+
+## 6. Entire round 3 and separate review — 2026-12-23
+
+**Entire on `eb4e4dd`: 2 medium, 2 low.**
+
+| Finding | Assessment |
+|---|---|
+| Medium: if the credential delete fails after the key delete, the credential is unusable | **Order kept, accepted by the owner on 2026-12-23.** The user asked for deletion, sees the error and can retry. The other order could leave a private key behind unnoticed. Same for reset |
+| Medium: two-tab seeding | Already fixed in §4 (lock, re-check, start-up repair, tests); the finding cites line numbers of `4d870b5` |
+| Low: `parse5` override unrelated to the title | Kept; reason is in the PR description |
+| Low: ticket ids in code comments | Removed |
+
+**Separate review of `4f48ed6`.** Entire's Security review and Privacy & Protocol Guardian are not
+available on the current plan. As a stand-in, a second Claude agent without access to the authoring
+conversation reviewed the diff read-only. It is an AI review of AI-written code: weaker than an
+outside review, and **not** the Entire specialist reviews. Result: no critical or high finding.
+
+| Finding | Severity | Result |
+|---|---|---|
+| Repeated mdoc presentations are linkable; not stated anywhere for mdoc | medium | Documented in §3, BACKLOG API-04 and threat model I-9. Not solved |
+| A request that matches no element still returned the signed MSO | low | Fixed: nothing is sent |
+| A failing holder-key database blocked the whole wallet and was not retried | low | Fixed: the demo mDL is skipped, opening is retried |
+| `addMdocCredential` accepted an extractable private key | low | Fixed: rejected |
+| BACKLOG ARCH-02a outdated; wire-format gap not named | low | Corrected |
+
+All four new tests in `mdoc-device-auth.test.ts` fail against the wallet source at `4f48ed6`.
+
+**Found on `master`, not changed here; no route in use reaches them.** To be fixed before any mdoc
+route goes live:
+
+- `verifyMdocOffline` accepts a self-signed issuer certificate when neither `issuerPublicKey` nor
+  `trustAnchorVerifier` is given (medium).
+- `verifyMdocPresentation` merges the claims of several documents into one result, even if they
+  belong to different device keys (medium).
+- Duplicate CBOR map keys are accepted, the last one wins (low).
+
+Results for these fixes: build 32/32, tests 50/50 tasks (2785 passed, 0 failed), lint 14/14 (0 errors,
+7 existing warnings), Node v22.24.0. Browser smoke check `PASS` in headless Chromium 1243 with a
+temporary copy of the script using the current button labels (§4). Not a security PASS; no gate moves.

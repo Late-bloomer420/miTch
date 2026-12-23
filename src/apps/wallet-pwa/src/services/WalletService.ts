@@ -824,6 +824,16 @@ export class WalletService {
     // by this wallet, so proximity presentations carry a real DeviceAuth signature. The issuer
     // key is an ephemeral demo key (did:example issuer): verifiers must not trust it. A seed
     // without the device key its MSO names (older version, interrupted write) is replaced.
+    // Demo data only: a failing holder-key store must not lock the user out of the other
+    // credentials. Without its key the demo mDL cannot be presented (fail-closed).
+    try {
+      await this.ensureDemoMdl();
+    } catch (error) {
+      console.warn('[WalletService] Demo mDL not available:', error);
+    }
+  }
+
+  private async ensureDemoMdl(): Promise<void> {
     if (await this.isDemoMdlUsable()) return;
     await withExclusiveLock(`${walletDatabaseName}:demo-mdl-seed`, async () => {
       // Another tab may have seeded while this one waited: re-check against durable state.
@@ -1794,7 +1804,7 @@ export class WalletService {
    *
    * @param mdocCborBytes - CBOR of `{ nameSpaces, issuerAuth }` (the IssuerSigned part)
    * @param deviceKey - the key pair the credential was issued for. Rejected if the MSO names
-   *   another key. Without it the credential is stored but cannot be presented.
+   *   another key or the private key is extractable. Without it the credential is stored but cannot be presented.
    * @throws if `id` is already stored: replacing it could destroy a usable credential.
    */
   async addMdocCredential(
@@ -1807,6 +1817,9 @@ export class WalletService {
   ): Promise<void> {
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
+    if (deviceKey?.privateKey.extractable) {
+      throw new Error('mdoc device key must be non-extractable');
+    }
     if (deviceKey && !(await isMdocDeviceKey(deviceKey.privateKey, mdocCborBytes))) {
       throw new Error('mdoc device key does not match the key named in the credential');
     }
@@ -2186,6 +2199,9 @@ export class WalletService {
         disclosedElements.push(req.element);
       }
     }
+
+    // The issuer-signed part identifies the credential even without any element.
+    if (disclosedElements.length === 0) throw new Error('No authorized element available');
 
     // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3:
     //    detached COSE_Sign1 by the MSO-bound device key over DeviceAuthenticationBytes.

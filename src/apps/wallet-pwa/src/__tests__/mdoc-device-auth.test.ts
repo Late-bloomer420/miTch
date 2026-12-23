@@ -82,7 +82,8 @@ const PIN = 'test-pin-1234';
 const SALT = 'mdoc-device-auth-test';
 const MDL_ID = 'mdoc-mdl-001';
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
-const newDeviceKey = () => crypto.subtle.generateKey(P256, true, ['sign', 'verify']);
+const newDeviceKey = (extractable = false) =>
+  crypto.subtle.generateKey(P256, extractable, ['sign', 'verify']);
 
 /** Presents given_name and checks DeviceAuth against the key named in the MSO. */
 async function presentAndVerify(wallet: WalletService, credentialId: string): Promise<boolean> {
@@ -251,5 +252,53 @@ describe('addMdocCredential keeps the device key', () => {
     await importInto(wallet, 'mdoc-again');
     await expect(importInto(wallet, 'mdoc-again')).rejects.toThrow('already stored');
     expect(await presentAndVerify(wallet, 'mdoc-again')).toBe(true);
+  });
+
+  it('rejects an extractable private key', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const device = await newDeviceKey(true);
+    const cbor = await issueFor(device.publicKey);
+    await expect(
+      wallet.addMdocCredential('mdoc-extractable', cbor, DOCTYPE, 'did:example:gov-issuer', ['given_name'], device)
+    ).rejects.toThrow('non-extractable');
+    expect(await getKey('mdoc-extractable')).toBeUndefined();
+  });
+});
+
+describe('failure and minimal-disclosure boundaries', () => {
+  it('sends nothing when no authorized element is found', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    await expect(
+      wallet.generateProximityResponse(
+        MDL_ID,
+        [{ ns: 'unknown.namespace', element: 'given_name' }],
+        [null, null, 'handover'],
+        { decisionId: crypto.randomUUID(), verifierDid: 'did:askmi:proximity-reader' }
+      )
+    ).rejects.toThrow('No authorized element');
+  });
+
+  it('a failing holder-key store does not block the rest of the wallet', async () => {
+    const get = vi.spyOn(cryptoDb, 'getKey').mockRejectedValue(new Error('idb unavailable'));
+    const put = vi.spyOn(cryptoDb, 'putKey').mockRejectedValue(new Error('idb unavailable'));
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    expect((await wallet.getCredentials()).length).toBeGreaterThan(0);
+    get.mockRestore();
+    put.mockRestore();
+  });
+
+  it('retries opening the holder-key store after a failure', async () => {
+    cryptoDb.__resetConnectionForTests();
+    const open = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => {
+      const request = { error: new Error('open failed') } as unknown as IDBOpenDBRequest;
+      queueMicrotask(() => request.onerror?.({ target: request } as unknown as Event));
+      return request;
+    });
+    await expect(getKey('any')).rejects.toThrow('open failed');
+    open.mockRestore();
+    expect(await getKey('any')).toBeUndefined();
   });
 });
