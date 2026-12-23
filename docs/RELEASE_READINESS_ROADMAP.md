@@ -147,6 +147,8 @@ comparison. These are scope decisions, not evidence; no gate closes and no targe
 - *Consequences, not yet planned:* Wave 3 and Wave 4 grow by four items, each needing its own tests,
   threat-model entry and conformance/privacy review before the conditional pilot gate (31 March
   2027). Whether that date still holds is open and is not changed here.
+  "In pilot scope" means eligible for the pilot, not committed for 31 March 2027; delivery is
+  planned per item.
 - *Fail-closed:* break-glass is an exception to the fail-closed rule. Before code lands it needs a
   written threat scenario in ADR-009 (who may trigger it, what is released, how it is audited and
   reversed). Existing analysis: [EHDS gap analysis, insight 5](00-welt/48_EHDS_Gap_Analysis_and_Tasks.md).
