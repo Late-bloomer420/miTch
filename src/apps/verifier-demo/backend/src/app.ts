@@ -323,8 +323,9 @@ app.get('/status', requireSession, (req, res) => {
     issuer: state.issuer,
     verifierDid: state.authorization?.request.client_id ?? ASKMI_DEMO.verifierDid,
     result:
-      state.authorization && state.status === 'VERIFIED' && state.profile
-        ? { eligible: state.eligible ?? true, profile: state.profile }
+      state.authorization && state.status === 'VERIFIED' && state.profile &&
+      typeof state.eligible === 'boolean'
+        ? { eligible: state.eligible, profile: state.profile }
         : null,
     disclosedClaims: state.disclosedClaims,
     consentReceipt: state.consentReceipt,
