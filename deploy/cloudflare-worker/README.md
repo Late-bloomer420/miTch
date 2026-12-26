@@ -73,3 +73,26 @@ Coordinate public client publication with the Worker release: a new public clien
 - The public site and hosted Wallet request `age-over-18-v1`. The legacy `age-liquor-store-v1` Connect profile remains available to existing integrations and is not a fallback for either public client.
 - This is an issuer assertion over a fictional scenario, not a zero-knowledge proof, age certification, or proof of unlinkability.
 - Atomic one-shot serialization applies per `sessionId` inside its Durable Object (not globally across independent sessions).
+
+## Local opt-in: signed verification decision receipt
+
+Set `DECISION_RECEIPTS=true` only in an isolated verifier-owned Edge sandbox.
+Provide `RECEIPT_PRIVATE_JWK` (a dedicated ES256 P-256 private JWK, distinct
+from the issuer key) and `RECEIPT_KEY_ID`. Missing, invalid or reused keys
+fail closed before consuming a presentation attempt. Trust the receipt
+public key out of band; check the protected type, algorithm and trusted key ID.
+
+The existing verified presentation POST returns only `verified: true`,
+`receipt_hash` and `receipt_jws` in this mode. The protected JWS signs the
+first two fields; the hash covers fresh verifier-only randomness, never a proof,
+credential, session identifier or client data. The signed candidate is released
+only for a confirmed decision. A denied or cancelled request never receives it.
+The Edge keeps its existing short-lived session state for replay protection and
+does not persist the presentation or receipt in application session storage.
+The response is not a compliance or deletion guarantee; it does not demonstrate
+memory erasure, infrastructure log minimization or independent verification.
+
+The receipt goes only to the client that submits the presentation; it is not
+recoverable via polling and is not delivered to the verifier in the existing
+cross-device QR flow. Do not enable this mode for the hosted browser demo or
+Wallet. Disabled by default; existing response and Wallet contract are unchanged.
