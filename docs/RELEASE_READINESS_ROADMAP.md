@@ -4,10 +4,10 @@
 > (`4d4cc604337a88738ec51d9f1ce448d5330e0f56`) onto executable baseline `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 > This imports no #141 security code and closes no technical/market gate. #170–#173 and EV-05 must be dispositioned.
 > [Current findings](security/REPO_EVIDENCE_STATUS_2026-10-14.md) and [dated evidence](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md)
-> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 21 December section below; they are not a newly run interop matrix.
+> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 28 December section below; they are not a newly run interop matrix.
 
 **Status:** Active, evidence-gated integrated plan  
-**Baseline date:** 2026-12-21  
+**Baseline date:** 2026-12-28  
 **Technical/readiness tracker:** [GitHub issue #142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM sprint tracker:** [GitHub issue #143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Complete 26-sprint GTM plan:** [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md)  
@@ -15,6 +15,24 @@
 **Official-source lock:** [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)
 
 > AskMI is development/evaluation software. This roadmap does not claim EUDI certification, LoA High, production readiness, customers, revenue, or European Commission endorsement. Dates and commercial targets are planning hypotheses; a gate closes only with revision-bound technical evidence or anonymised, auditable market evidence.
+
+## Acceptance update — 2026-12-28
+
+[Classified delta and official release coordinates](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-28). Released reference UIs move to build 45, Android core to 2.0.0 and iOS Kit to 1.5.4. Historical acceptance records remain scoped to their original versions.
+
+- **Wave 1 / API-07:** test exact issuer identity and configured authorization-response iss handling, DPoP nonce, nested/array selections, unavailable credentials and type-only requests. PID main's nbf/embedded-policy changes are not yet a new issuer release.
+- **Wave 2:** preserve status-owner trust and earliest cache-expiry acceptance. Upstream LoTE freshness fix is merged on main, not automatically in released consumers. STS #710/#711 remain reported ambiguities, not settled policy.
+- **Wave 3:** re-pin build-45 evidence; test request replacement after approval, early disconnect, optional/multiple selections and refreshed TYPES_ONLY registration. Android 2.0.0 storage cannot be read by 1.x. Authorize the actual age threshold disclosed; keep requested versus presented audit fields separate. zkRequired must not downgrade to full disclosure.
+- **Wave 3 privacy follow-up:** screen-reader hidden-value fixes landed after build 45; test accessibility output separately. Trust-library ServiceInformation anchor proposal remains open.
+- **Wave 4:** keep FCAF submitted-branch errata changes separate from beta.1. Its new implementation directory is self-declared, not certification.
+
+Compared master [d9d7b34](https://github.com/Late-bloomer420/miTch/commit/d9d7b343dfa599c20a8dee2d755943d182b30bb7), canonical documents, [backlog](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/docs/BACKLOG.md), implementation and #142. [#340](https://github.com/Late-bloomer420/miTch/pull/340) merged December 23: credit DeviceAuth/key-lifecycle component evidence, but its [QA](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/docs/qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md) retains simulated proximity/constant transcript, inactive mdoc verifier route, wire-format limits and linkability. It does not close API-07 or official-wallet interoperability. [#348](https://github.com/Late-bloomer420/miTch/issues/348), [#428](https://github.com/Late-bloomer420/miTch/issues/428), [#429](https://github.com/Late-bloomer420/miTch/issues/429) remain open; real-person use is not cleared.
+
+The [current WalletService](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/src/apps/wallet-pwa/src/services/WalletService.ts) still records VP_GENERATED and consumes credentials before later verifier-key resolution/encryption. **Smallest next engineering step:** implement #429 together with #171 as one reservation/generation/send lifecycle, starting with the recorded late-failure regression; preserve no-reuse when send outcome is uncertain. Cover concurrent use, deletion during consumption and honest audit/export outcomes. Handle #428's recovery/startup separately without bypassing passkey authentication. Do this before expanding a real-person pilot; keep physical-phone/official-wallet tests synthetic. No new duplicate issue or gate closure.
+
+PR #322 still requires reconciliation/review before adoption; master retains the November 9 source lock. No readiness gate or target date changes. AskMI remains middleware/reference tooling, not a certified Wallet Solution.
+
+**Gemini — 2026-12-28:** 0 days remaining; **69 days overdue** against October 20. Migration or formal project retirement remains unconfirmed in the reviewed repository/#142. No Gemini workflow is in the current tree and GEMINI.md is empty; neither proves that all Cloud consumers are gone. Biggest blocker: missing provider-specific project inventory and execution/retirement evidence. Next action: attach a redacted Cloud workload/usage inventory to #142, then either confirm zero consumers with owner-approved retirement or pin a supported provider/model/CLI and record one successful execution identifying the actual model. [Cloud lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions) retains October 20; [Developer API lifecycle](https://aistudio.google.com/docs/deprecations#gemini-2.5-flash-models) describes December 1 alias routing to 3.5 Flash-Lite, not evidence of this project's migration. Preserve the **January 28, 2027 pricing watch as unverified**: the Cloud source uses that date for 3.6/3.7 retirement; [public pricing](https://aistudio.google.com/docs/pricing) announces January 12 Gemini 4 cache-write changes. Obtain the original account-specific notice before changing cost assumptions.
 
 ## Acceptance update — 2026-12-21
 
