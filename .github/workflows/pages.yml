@@ -48,6 +48,8 @@ jobs:
           cp site/index.html _site/index.html
           cp site/vendor/qrcode.min.js _site/vendor/qrcode.min.js
           cp site/vendor/qrcode.LICENSE.txt _site/vendor/qrcode.LICENSE.txt
+          cp LICENSE _site/LICENSE
+          cp docs/context/NOTICE _site/NOTICE
           # Legacy /miTch/wallet/ path now serves a static retirement notice, redirect to
           # https://askmi-wallet.pages.dev/, and scoped local cleanup (no Wallet PWA bundle on github.io).
           cp site/wallet/index.html _site/wallet/index.html
