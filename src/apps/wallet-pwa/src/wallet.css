@@ -644,6 +644,16 @@
     margin-bottom: 0;
 }
 
+.scenario-launcher__error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #f87171;
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.12);
+  color: #fecaca;
+  font-size: 13px;
+}
+
 .scenario-launcher__hint {
     color: #64748b;
     font-size: 12px;
