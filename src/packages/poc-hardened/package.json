@@ -13,7 +13,7 @@
     "dev": "tsc && node dist/server.js",
     "poc": "tsc && node dist/poc-sdjwt.js"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "dependencies": {
     "@askmi/shared-crypto": "workspace:*",
     "@askmi/shared-types": "workspace:*"

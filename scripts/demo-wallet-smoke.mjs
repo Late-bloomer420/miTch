@@ -3,7 +3,12 @@ import { chromium } from 'playwright';
 
 // Run against pnpm demo. An isolated browser context and virtual authenticator
 // prevent this check from reading or modifying the user's browser/passkeys.
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+// Uses the installed Chrome; set SMOKE_BROWSER_PATH to run another Chromium build.
+const executablePath = process.env.SMOKE_BROWSER_PATH;
+const browser = await chromium.launch({
+  ...(executablePath ? { executablePath } : { channel: 'chrome' }),
+  headless: true,
+});
 const context = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
 const store = await context.newPage();
 const wallet = await context.newPage();
@@ -34,8 +39,8 @@ try {
   assert.equal(new URL(handoff).origin, 'http://localhost:5184');
   await wallet.goto(handoff);
   await wallet.getByRole('button', { name: 'Create my AskMI account' }).click();
-  await wallet.getByRole('button', { name: 'Get demo age credential' }).click();
-  await wallet.getByRole('button', { name: 'Test credential ready', exact: true }).waitFor();
+  await wallet.getByRole('button', { name: 'Get age credential' }).click();
+  await wallet.getByRole('button', { name: 'Credential ready', exact: true }).waitFor();
   await wallet.getByRole('button', { name: 'Accept & Prove', exact: false }).click();
   await wallet.getByRole('button', { name: 'Approve Disclosure', exact: false }).waitFor();
   assert.equal(presentations.length, 0, 'No presentation before consent');

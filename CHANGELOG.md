@@ -11,6 +11,10 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
+- fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))
+- docs(license): align all in-repo license statements with the Apache-2.0 root `LICENSE`
+- fix(mdoc): API-04 remainder — received DeviceNameSpacesBytes, OpenID4VP 1.0 handover, device-bound wallet DeviceAuth ([#340](https://github.com/Late-bloomer420/miTch/pull/340)) — evidence: [`API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md`](docs/qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md)
 - chore(worker): add @askmi/live-api-worker workspace, cross-verify tests, and gated deploy workflows ([#395](https://github.com/Late-bloomer420/miTch/pull/395)) _(line added afterwards; the PR did not add one)_
 - docs: retroactive Critical-tier record for the hosted live demo Worker (PR-C) ([#394](https://github.com/Late-bloomer420/miTch/pull/394)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md)
 - fix(deploy): secret-based issuer key custody, rate limiting, and test-entry split (PR-A2) ([#391](https://github.com/Late-bloomer420/miTch/pull/391)) — evidence: [`HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](docs/qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md) _(line added afterwards; the PR did not add one)_
