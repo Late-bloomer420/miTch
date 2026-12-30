@@ -143,9 +143,10 @@ const liveEnd = html.indexOf('\n    }', liveStart) + '\n    }'.length;
 assert(liveStart >= 0 && liveEnd > liveStart, 'live proof runner must be available');
 
 test('public browser demo presents only fictional scenarios and identifies the data boundary', () => {
-  assert.match(liveSection, /Cloudflare demo issuer uses a fictional preset/);
-  assert.match(liveSection, /verifier receives the test credential's Boolean/);
-  assert.match(liveSection, /not a national eID or an official age check/);
+  assert.match(liveSection, /fiktive Testdaten/);
+  assert.match(liveSection, /einzige Altersangabe das signierte Ja oder Nein/);
+  assert.match(liveSection, /Kein amtlicher ID-Austria- oder EUDI-Nachweis, kein Zero-Knowledge-Beweis/);
+  assert.match(liveSection, /Technische Kennungen und Netzwerkdaten sind davon nicht erfasst/);
   assert.doesNotMatch(liveSection, /<input[^>]*type="date"|Your Birth Date|live-dob-input/);
   assert.deepEqual([...liveSection.matchAll(/runLiveCryptoProof\('([^']+)'\)/g)].map(m => m[1]),
     ['adult', 'minor', 'revoked', 'cancel']);
@@ -163,6 +164,7 @@ test('direct browser route sends preset names only; old custom mode and cancelle
     renderLiveSteps() {},
     renderLiveVerdict() {},
     publicDemoTestReport() {},
+    liveTourExplanation() {},
     fetch: async (url, options) => {
       calls.push({ url, body: options?.body ? JSON.parse(options.body) : undefined });
       const reply = (value) => ({ ok: true, status: 200, json: async () => value });
@@ -242,6 +244,28 @@ test('test report does not echo session data, unexpected fields or claim names',
     provenance: { claimsShared: ['age_over_18'] },
   }).reportedClaims, 'age_over_18 only');
   assert.equal(report('browser-simulation', 'CANCELLED', 200, {}).reportedClaims, 'none reported');
+});
+
+test('guided demo keeps QR and browser controls distinct and labels the result region', () => {
+  const qr = liveSection.indexOf('Echte Wallet per QR');
+  const browser = liveSection.indexOf('Wallet-Simulation im Browser');
+  const result = liveSection.indexOf('2. Ergebnis vergleichen');
+  const reflection = liveSection.indexOf('3. Auf einen eigenen Ablauf übertragen');
+  assert(qr >= 0 && qr < browser && browser < result && result < reflection);
+  assert.match(liveSection.slice(qr, browser), /id="live-btn-qr"[^>]*startLiveWalletQrSession/);
+  assert.doesNotMatch(liveSection.slice(qr, browser), /runLiveCryptoProof/);
+  assert.doesNotMatch(liveSection.slice(browser, result), /startLiveWalletQrSession/);
+  assert.match(liveSection, /id="live-edge-verdict" role="status"/);
+});
+
+test('outcome explanations distinguish a valid no from failure and cancellation', () => {
+  const start = html.indexOf('    function liveTourExplanation(');
+  const end = html.indexOf('\n    }', start) + '\n    }'.length;
+  const explanation = vm.runInNewContext(html.slice(start, end) + '; liveTourExplanation');
+  assert.match(explanation('CONFIRMED'), /signierten Testnachweis für 18\+/);
+  assert.match(explanation('NOT_ELIGIBLE'), /gültiger Testnachweis sagt Nein/);
+  assert.match(explanation('UNVERIFIABLE'), /sagt nichts über das Alter/);
+  assert.match(explanation('CANCELLED'), /keine Altersentscheidung/);
 });
 
 test('public site loads no third-party CDN stylesheets, fonts, or scripts on page load', () => {
