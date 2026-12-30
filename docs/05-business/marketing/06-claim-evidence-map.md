@@ -27,7 +27,7 @@ Evidence:
 - `src/packages/shared-types/src/audit.ts`
 - `src/packages/audit-log/src/index.ts`
 - `src/apps/wallet-pwa/src/services/WalletService.ts`
-- `docs/04-legal/MEMO_GDPR_SHREDDING.md`
+- `docs/04-legal/MEMO_GDPR_SHREDDING.md` (internal engineering draft, not legal advice; review pending BACKLOG DP-05)
 
 ### Claim: decisions are auditable
 

@@ -27,7 +27,7 @@ import type {
   DeviceAuth,
   DataElementValue,
 } from './mdoc-types.js';
-import { decode, decodeMdoc } from './cbor.js';
+import { decode, decodeMdoc, getEmbeddedCborBytes } from './cbor.js';
 import { mapGet } from './util.js';
 
 /** Parsed DeviceResponse structure. */
@@ -187,11 +187,13 @@ function parseDeviceSigned(raw: unknown, docIndex: number): DeviceSigned {
   const nameSpacesRaw = mapGetOptional<unknown>(obj, 'nameSpaces') ?? new Map();
 
   const deviceAuth = parseDeviceAuth(deviceAuthRaw, docIndex);
+  // Keep the received DeviceNameSpacesBytes; device auth must be verified over them.
+  const nameSpacesBytes = getEmbeddedCborBytes(nameSpacesRaw);
   const nameSpaces = nameSpacesRaw instanceof Map
     ? nameSpacesRaw as Map<NameSpace, DataElementValue>
     : new Map(Object.entries(nameSpacesRaw as Record<string, unknown>));
 
-  return { nameSpaces, deviceAuth };
+  return nameSpacesBytes ? { nameSpaces, nameSpacesBytes, deviceAuth } : { nameSpaces, deviceAuth };
 }
 
 /**
