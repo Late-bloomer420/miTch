@@ -31,3 +31,8 @@ reject "adult proof with unrelated issuer key" "$binary" verify "$circuit" "$f/a
 "$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" false "$scratch/minor.proof"
 printf 'PASS: minor on original transcript (false statement)\n'
 reject "minor proof presented as true" "$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" true "$scratch/minor.proof"
+head -c 10000 "$scratch/adult.proof" > "$scratch/truncated.proof"
+rc=0
+"$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" true "$scratch/truncated.proof" || rc=$?
+[[ "$rc" == 2 ]] || { printf 'FAIL: truncated proof not reported as unusable input (%s)\n' "$rc" >&2; exit 1; }
+printf 'PASS: truncated proof reported as unusable input, not as a rejection\n'

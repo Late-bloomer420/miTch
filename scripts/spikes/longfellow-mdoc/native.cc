@@ -85,7 +85,9 @@ int main(int argc, char* argv[]) {
         y.c_str(), transcript.data(), transcript.size(), &attr, 1, kNow,
         proof.data(), proof.size(), kDocType, spec);
     std::cout << "verify code=" << rc << '\n';
-    return rc == MDOC_VERIFIER_SUCCESS ? 0 : 1;
+    if (rc == MDOC_VERIFIER_SUCCESS) return 0;
+    // Only a failed proof check is a rejection; parse and input errors are not.
+    return rc == MDOC_VERIFIER_GENERAL_FAILURE ? 1 : 2;
   } catch (const std::exception&) {
     std::cerr << "invalid local input or I/O failure\n";
     return 2;

@@ -43,7 +43,9 @@ A successful `false` proof means only that the signed claim was false. It is
 never an age gate approval. The same adult proof must be refused for a different
 transcript or a different issuer key; a valid minor proof must not satisfy
 `true`. Failure to build, produce a proof or reach the verifier is distinct
-from a cryptographic rejection. Proof bytes and synthetic credentials are not
+from a cryptographic rejection: the harness exits 1 only for upstream code 5
+(`MDOC_VERIFIER_GENERAL_FAILURE`) and 2 for any other error, which a truncated
+proof exercises. Proof bytes and synthetic credentials are not
 included in console summaries, commits or reports.
 
 This directly exercises the native C API and prebuilt circuit, not iOS, WASM,
