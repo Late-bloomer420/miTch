@@ -1,6 +1,6 @@
 # Pre-login "What websites can already see" panel: design note
 
-**Status:** Designed 2026-10-27; implemented in #346 (merged 2026-12-12); first-start choice added afterwards (see G1 and G5). Where this note and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
+**Status:** Designed 2026-10-27; implemented in #346 (merged 2026-12-12); first-start choice added afterwards (see G1 and G5; evidence: [`VISIBILITY_PANEL_FIRST_START_CHOICE_2026-12-30.md`](../../qa/VISIBILITY_PANEL_FIRST_START_CHOICE_2026-12-30.md)). Where this note and the code differ, the code is what runs; see `docs/DOCS_CANON.md`.
 **Decisions (2026-12-03):** D1 as recommended (Welcome, Locked, Settings). D2: `PrivacyAuditService` stays out of this track, to be handled in a separate issue.  
 **Tracking:** #220
 **Reference design (not a dependency):** [miTch-Transparency-Layer](https://github.com/Late-bloomer420/miTch-Transparency-Layer) v0.3, `popup.js` `renderReport()`.
