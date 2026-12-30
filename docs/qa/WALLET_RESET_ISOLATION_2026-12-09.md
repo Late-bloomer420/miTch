@@ -122,3 +122,12 @@ Owner decision 2026-12-09: before the old identity's audit trail is discarded, t
 | 25 | Unit / component | `ResetWalletDialog.test.tsx` (7 cases incl. failed export → nothing deleted, export still available), App test for export-without-reset, the three existing App reset tests moved to the dialog; wallet-pwa 29 files, 331 tests passed; `tsc --noEmit` clean | **PASS** |
 
 §9 case 18 ("export fails → reset not started") is now covered by the component test; in the browser, a cancelled download (case 20) is the realistic form of it.
+
+## 11. Addendum 2026-12-30 — merged with the #340 reset hardening
+
+`master` gained a reworked `resetWallet()` in #340 (`d9d7b34`): the wipe runs under the credential key-pair Web Lock, a reset that cannot take the lock fails as `ResetBlockedError`, and a partial wipe fails as `DeletionIncompleteError` ("Reset the wallet again to finish"). Merging it into this branch changes two statements above; the earlier rows stay as recorded for their SHA.
+
+- **Structure:** #340's lock and error handling are kept. This branch adds to it: the audit-log instance is replaced together with the in-memory key state, before anything is deleted, and `wipeStores()` shreds **every** holder key with `deleteAllKeys()` (before and after the vault reset), not only the mdoc device-key pool. The mdoc pool is still deleted first, outside the error wrapper, as #340 requires.
+- **§3 row 11 / §5:** a failed holder-key shred now rejects with `DeletionIncompleteError`, not `AggregateError('Wallet reset incomplete')`, and the wipe stops at the first failure instead of attempting every step. The audit log is still dropped. `wallet-reset-isolation.test.ts` asserts the new error name.
+- **Test adapted:** #340's `deletion-alerts.test.tsx` confirmed the reset with `window.confirm`; it now confirms in this branch's reset dialog. The assertions (alert text, locked wallet) are unchanged.
+- **Evidence (local, merge of `98c9d5c` with master `d9d7b34`, Node 22):** wallet-pwa 37 files, 410 tests passed; `tsc --noEmit` clean. Browser reproduction not repeated.

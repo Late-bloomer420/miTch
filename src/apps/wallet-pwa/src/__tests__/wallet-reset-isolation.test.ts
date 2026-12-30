@@ -90,7 +90,7 @@ describe('RC05-DEL-01: a partial reset is reported, not hidden', () => {
     );
     vi.spyOn(cryptoDb, 'deleteAllKeys').mockRejectedValueOnce(new Error('idb blocked'));
 
-    await expect(wallet.resetWallet()).rejects.toThrow('Wallet reset incomplete');
+    await expect(wallet.resetWallet()).rejects.toMatchObject({ name: 'DeletionIncompleteError' });
 
     await wallet.initialize(PIN, SALT);
     expect(JSON.stringify(await wallet.exportAuditReport())).not.toContain(OLD_VERIFIER);
