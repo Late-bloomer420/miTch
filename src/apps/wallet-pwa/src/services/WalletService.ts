@@ -485,6 +485,14 @@ export class ResetBlockedError extends Error {
   }
 }
 
+/** An issuance was still running when the wallet was reset. Its result is discarded. */
+export class WalletWasResetError extends Error {
+  constructor() {
+    super('The wallet was reset in the meantime. The credential was not stored.');
+    this.name = 'WalletWasResetError';
+  }
+}
+
 /** Web Locks of this browser. Only mdoc operations and the reset use them. */
 function webLocks(): LockManager | undefined {
   return globalThis.navigator?.locks;
@@ -534,6 +542,8 @@ export class WalletService {
    * non-extractable. Durable persistence lands with C1 (presentation use).
    */
   private holderKeys = new Map<string, CryptoKeyPair>();
+  /** Counts started wipes, so that work begun before one can tell that it is outdated. */
+  private wipeCount = 0;
   private readonly recoveryKeyProvider?: RecoveryKeyProvider;
 
   constructor(options: WalletServiceOptions = {}) {
@@ -1767,7 +1777,9 @@ export class WalletService {
     /** Batch pool id (Increment 2): groups batch-issued single-use members. */
     poolId?: string
   ): Promise<void> {
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
+    assertNotReset();
     if (!this.storage) throw new Error('Wallet locked');
     const meta: StoredCredentialMetadata = {
       id,
@@ -1780,6 +1792,7 @@ export class WalletService {
       ...(poolId ? { poolId } : {}),
     };
     await this.storage.save(id, subject, meta);
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, { context: 'OID4VCI_ISSUANCE', issuer: issuerDid });
   }
 
@@ -1812,6 +1825,7 @@ export class WalletService {
     issuerEndpoint = 'http://localhost:3005/credential/batch'
   ): Promise<{ poolId: string; credentialIds: string[] }> {
     if (!this.storage) throw new Error('Wallet locked');
+    const assertNotReset = this.watchForReset();
     if (!Number.isInteger(count) || count < 1) throw new Error('Batch count must be a positive integer.');
 
     // 1. Wallet-generates: N non-extractable holder keypairs (private keys stay here).
@@ -1842,6 +1856,7 @@ export class WalletService {
     const poolId = `pool-${Date.now()}`;
     const credentialIds: string[] = [];
     for (let i = 0; i < data.credentials.length; i++) {
+      assertNotReset();
       const subject = this.decodeVcSubject(data.credentials[i]);
       const credId = `vc-${poolId}-${i}`;
       await this.addIssuedCredential(
@@ -1852,6 +1867,7 @@ export class WalletService {
         true,
         poolId
       );
+      assertNotReset();
       this.holderKeys.set(credId, bindings[i].keyPair);
       // Durably persist the holder key handle (survives reload; consumed at presentation).
       await putHolderKeyDb({
@@ -1932,6 +1948,7 @@ export class WalletService {
     deviceKey?: CryptoKeyPair
   ): Promise<void> {
     requireWebLocks();
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
     if (deviceKey?.privateKey.extractable) {
@@ -1959,6 +1976,7 @@ export class WalletService {
 
     const storage = this.storage;
     await withCredentialKeyPairLock(async () => {
+      assertNotReset();
       if (await storage.has(id)) throw new Error(`Credential already stored: ${id}`);
       // Key first: a failed key write leaves no credential, a failed credential write no key.
       if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
@@ -1969,6 +1987,7 @@ export class WalletService {
         throw error;
       }
     });
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, {
       context: 'MDOC_ISSUANCE',
       issuer: issuerDid,
@@ -1993,6 +2012,7 @@ export class WalletService {
       policyId?: 'age-over-18-v1';
     } = {}
   ): Promise<string> {
+    const assertNotReset = this.watchForReset();
     // Generate an extractable holder key pair so the private JWK can be serialised
     // and durably stored (unlike the non-extractable batch-binding keys).
     const holderKeyPair = await crypto.subtle.generateKey(
@@ -2023,6 +2043,7 @@ export class WalletService {
       throw new Error('Issuer did not return an age_over_18-only test credential');
     }
 
+    assertNotReset();
     const id = `vc-sdjwt-${crypto.randomUUID()}`;
     await this.addSdJwtVc(id, data.credential, privateJwk, {
       singleUse: opts.singleUse ?? true,
@@ -2044,7 +2065,9 @@ export class WalletService {
     holderPrivateJwk: JsonWebKey,
     opts: { singleUse?: boolean; poolId?: string; claimProfile?: 'age-over-18-v1' } = {}
   ): Promise<void> {
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
+    assertNotReset();
     if (!this.storage) throw new Error('Wallet locked');
     let resolvedIssuer = 'did:web:localhost%3A3005';
     try {
@@ -2068,6 +2091,7 @@ export class WalletService {
       ...(opts.poolId ? { poolId: opts.poolId } : {}),
     };
     await this.storage.save(id, { sdJwtVc, holderPrivateJwk }, meta);
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, {
       context: 'OID4VCI_ISSUANCE_SDJWT',
       issuer: meta.issuer,
@@ -2715,7 +2739,21 @@ export class WalletService {
     }
   }
 
+  /**
+   * For work that awaits something and then stores: call this first, then the returned check
+   * after each await. After a reset the service soon holds the storage and audit log of the next
+   * identity, so "is it unlocked" does not tell whose wallet it is.
+   * @throws WalletWasResetError from the returned check once a wipe has started.
+   */
+  private watchForReset(): () => void {
+    const startedAt = this.wipeCount;
+    return () => {
+      if (this.wipeCount !== startedAt) throw new WalletWasResetError();
+    };
+  }
+
   private async wipeStores(): Promise<void> {
+    this.wipeCount++;
     try {
       // Keys first, for the same reason as in deleteCredential().
       await deleteAllHolderKeysDb();

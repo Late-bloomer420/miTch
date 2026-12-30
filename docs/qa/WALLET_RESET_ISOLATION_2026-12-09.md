@@ -155,3 +155,19 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 | 32 | Browser: failed wipe, late audit entry | — | **NOT TESTED** in the browser; component and App tests only |
 
 **Still open:** a non-mdoc credential whose write is already running does not take the reset lock (§11 covers mdoc only). Whether such a write can land after the wipe was not tested.
+
+## 13. Addendum 2026-12-30 — issuance that is running during a reset
+
+**Question left open in §12:** can a non-mdoc credential that is being issued while the wallet is reset end up in the next wallet? **Yes, at `534773e`.** `fetchAndStoreSdJwtVc()` and `fetchCredentialBatch()` wait for the issuer and then use the storage the service holds at that moment. If the reset and the following start finish first, that is the storage of the next identity. The credential, its holder key and an audit entry were stored there.
+
+**Change.** `WalletService` counts started wipes. An issuance remembers the count when it begins and stops with `WalletWasResetError` before it stores a credential or key, or writes an audit entry, once a wipe has started. This covers SD-JWT VC, batch, `addIssuedCredential` and mdoc imports. A write that is already on its way to the deleted database is refused by IndexedDB, because the deletion closes that connection. Taking the reset lock for these writes was rejected: it would hold the lock during a network request and would make non-mdoc credentials depend on Web Locks.
+
+| # | Case (`reset-during-issuance.test.ts`, `fake-indexeddb`) | `534773e` | After fix | Verdict |
+|---|---|---|---|---|
+| 33 | SD-JWT VC, issuer answers after the new wallet is open | credential stored in the new wallet | rejected; new wallet and audit log unchanged | **FAIL → PASS** |
+| 34 | Batch of two, same timing | both stored | rejected; no credential, no key | **FAIL → PASS** |
+| 35 | Batch, reset before the first credential is written | not stored; browser error | same | PASS (both) |
+| 36 | Batch, reset after the first credential is written | second one stored in the new wallet | rejected; no credential, no key | **FAIL → PASS** |
+| 37 | wallet-pwa suite, `tsc --noEmit`, ESLint | — | 38 files, 422 tests passed; clean; 0 errors | PASS |
+
+**NOT TESTED:** the same timing in a real browser, a running mdoc import across a reset in the same tab beyond the existing lock tests, and an issuance in a second tab. In a second tab the deletion closes the storage connection, so its credential write should be refused (read from source); a holder key written in the short gap after a stored batch credential could remain.
