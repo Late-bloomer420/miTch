@@ -4,6 +4,8 @@
 
 **Not in scope:** the wallet origin (S2, still shared with the marketing page), the KV session store's atomicity (S3), the numeric `age` disclosure (A4), and log retention at Cloudflare. They remain open; see [Open items](#open-items).
 
+**Later status (not re-verified here):** this record keeps the observations of 2026-12-12 unchanged. S2 was later addressed by #401 and #420, S3 by #399 and A4 by #406. The current task status and its evidence are in [`docs/BACKLOG.md`](../BACKLOG.md) (LD-03 to LD-06).
+
 **Status:** evidence record for the dates and revisions below. It is not a security PASS, a release-readiness claim or a DPIA input that has been reviewed.
 
 Decision record: [ADR-014](../03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md). Threat-model entries: [ADR-009, section "Gehostete Live-Demo"](../03-architecture/mvp/ADR-009_Threat_Model.md#gehostete-live-demo-askmi-live-api--ergänzung-2026-12-12).
