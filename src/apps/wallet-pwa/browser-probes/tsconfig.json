@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["stored-sdjwt.ts"],
+  "references": []
+}

@@ -1,0 +1,44 @@
+name: Wallet browser acceptance (synthetic)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wallet-browser-acceptance.yml'
+      - 'scripts/browser-stored-sdjwt-acceptance.mjs'
+      - 'src/apps/wallet-pwa/browser-probes/**'
+      - 'src/apps/wallet-pwa/src/**'
+      - 'src/packages/secure-storage/**'
+      - 'src/packages/shared-crypto/**'
+      - 'pnpm-lock.yaml'
+permissions:
+  contents: read
+jobs:
+  stored-sdjwt-chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @askmi/wallet-pwa exec tsc -p browser-probes/tsconfig.json
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Native browser race, expiration, and reuse regression
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/browser-stored-sdjwt-acceptance.mjs 2>&1 | tee "${RUNNER_TEMP}/wallet-browser-acceptance.log"
+      - name: Report redacted evidence hash
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "${RUNNER_TEMP}/wallet-browser-acceptance.log" ]; then
+            sha256sum "${RUNNER_TEMP}/wallet-browser-acceptance.log"
+          fi
