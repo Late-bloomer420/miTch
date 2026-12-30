@@ -2087,8 +2087,8 @@
   <div class="vsec-divider">
     <div class="vsec">
       <div class="vsec-label">The Problem</div>
-      <h2 class="vsec-title">Your data builds a picture of you.<br>You're the only one who can't see it.</h2>
-      <p class="vsec-body">Every institution that processes data about you has a complete profile. They score you, model you, and make decisions about you. You have no view into what they see — until now.</p>
+      <h2 class="vsec-title">Your data builds a picture of you.<br>It can be difficult to see the full picture.</h2>
+      <p class="vsec-body">Institutions may combine transaction and identity data to infer profiles and make decisions. People often have limited visibility into those processes. The examples below illustrate possible data use, not what every institution does.</p>
 
       <div class="problem-grid">
         <div class="problem-card bad">
@@ -2149,13 +2149,13 @@
     <div class="vsec">
       <div class="vsec-label">Simplicity by Design</div>
       <h2 class="vsec-title">How It Works</h2>
-      <p class="vsec-body">Four steps to absolute privacy. No magic, just solid engineering and modern cryptography.</p>
+      <p class="vsec-body">Four steps towards data minimisation and user control. The protection achieved depends on the credential, verifier, deployment and tested boundaries.</p>
 
       <div class="hiw-steps">
         <div class="hiw-step">
           <span class="hiw-icon">🏛️</span>
           <h3>1. Issuer</h3>
-          <p>National ID system signs your data. AskMI prepares <strong>selective proofs</strong>.</p>
+          <p>A trusted issuer signs a credential. The public demo uses a fictional issuer; national-wallet interoperability is a separate goal.</p>
           <div class="hiw-arrow">→</div>
         </div>
         <div class="hiw-step">
@@ -2167,13 +2167,13 @@
         <div class="hiw-step">
           <span class="hiw-icon">⚖️</span>
           <h3>3. Policy Engine</h3>
-          <p>AskMI filters the request. You see exactly <strong>what</strong> is shared and <strong>why</strong>.</p>
+          <p>AskMI aims to limit the request to authorised attributes and explain <strong>what</strong> is requested, withheld or disclosed. Delivery and recipient retention must be evidenced separately.</p>
           <div class="hiw-arrow">→</div>
         </div>
         <div class="hiw-step">
           <span class="hiw-icon">🏪</span>
           <h3>4. Verifier</h3>
-          <p>Service receives <strong>only the proof</strong> (e.g., "Over 18: Yes"). No name, no ID shared.</p>
+          <p>In the public age demo, the verifier receives the signed <strong>age_over_18</strong> Boolean and protocol metadata; the checkout receives the decision. Other profiles and recipient retention must be assessed separately.</p>
         </div>
       </div>
     </div>
@@ -3156,7 +3156,7 @@
           <div class="reg-name">GDPR</div>
           <div class="reg-date">In force since 2018</div>
           <div class="reg-right">
-            <strong>Data minimisation.</strong> Institutions must collect only what is strictly necessary. AskMI is the technical implementation of Art. 5(1)(c) and Art. 17 (right to erasure).
+            <strong>Data minimisation.</strong> Institutions must collect only what is strictly necessary. AskMI aims to support data minimisation and user control. Erasure, legal compliance and actual recipient retention require separate evidence.
           </div>
         </div>
 
@@ -3230,12 +3230,12 @@
           <div class="roadmap-layer">Layer 2 — Next</div>
           <div class="roadmap-icon">👁️</div>
           <div class="roadmap-title">The Visibility Layer</div>
-          <div class="roadmap-desc">See what institutions see about you. Your data, your picture — running locally on your device, never uploaded.</div>
+          <div class="roadmap-desc">Goal: let you inspect observed data flows and understand what remains unknown, with user-controlled local processing where possible. External transfers and retention must be disclosed and verified.</div>
           <ul class="roadmap-features">
             <li>Daily review — your data life, timestamped</li>
             <li>Danger levels — 🟢 clean / 🟡 watch / 🔴 block</li>
             <li>Escalation path — DPA, lawyers, specialists</li>
-            <li>Local insight — same models institutions use</li>
+            <li>Local insight — observable facts, not a reconstruction of private institutional models</li>
             <li>Longitudinal picture — trends over time</li>
           </ul>
         </div>
@@ -3244,12 +3244,12 @@
           <div class="roadmap-layer">Layer 3 — Horizon</div>
           <div class="roadmap-icon">🔭</div>
           <div class="roadmap-title">The Proof Layer</div>
-          <div class="roadmap-desc">Prove things about yourself without revealing the underlying data. The conclusion, without the exposure.</div>
+          <div class="roadmap-desc">Research goal: prove selected conditions without revealing unnecessary underlying attributes. Each proof and metadata boundary must be verified.</div>
           <ul class="roadmap-features">
             <li>Range proofs — "income ≥ X" without showing income</li>
             <li>Predicate proofs — "A1c below threshold" without medical record</li>
-            <li>No raw data ever leaves the device</li>
-            <li>Verifiable by any party, privacy preserved</li>
+            <li>Goal: minimise raw attributes; protocol metadata and profile-specific disclosure may still leave the device</li>
+            <li>Verification and privacy depend on the trust model, proof mode and recipient</li>
           </ul>
         </div>
       </div>
@@ -3258,7 +3258,7 @@
         <div style="font-size:1rem;font-weight:700;margin-bottom:0.4rem">AskMI — The Forgetting Layer</div>
         <div style="font-size:0.83rem;color:var(--text-dim);line-height:1.6">
           Privacy middleware for the digital identity layer.<br>
-          Built for EUDI Wallet, ID Austria, eIDAS 2.0, and every national eID system that follows.<br>
+          Designed to work alongside official wallets where compatible; EUDI and ID Austria interoperability remains to be demonstrated.<br>
           <span style="color:var(--accent)">Request less. Show what is shared and what remains unverified.</span>
         </div>
       </div>
@@ -3269,8 +3269,8 @@
   <div class="vsec-divider">
     <div class="vsec">
       <div class="vsec-label">Under the Hood</div>
-      <h2 class="vsec-title">27 Packages. Built for Zero-Trust.</h2>
-      <p class="vsec-body">AskMI is modular by design. Our monorepo is divided into five specialized layers, each rigorously tested and hardened against modern threats.</p>
+      <h2 class="vsec-title">A modular architecture for scoped trust.</h2>
+      <p class="vsec-body">AskMI is modular by design, with separate policy, cryptography, protocol and evidence components. See dated QA and open findings for the scope of actual tests.</p>
 
       <div class="roadmap-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
         <div class="roadmap-card built">
@@ -3311,20 +3311,20 @@
   <footer class="stats-footer">
     <div class="stats-grid">
       <div class="stat-item">
-        <span class="stat-val">27</span>
-        <span class="stat-lbl">Packages</span>
+        <span class="stat-val">Repo</span>
+        <span class="stat-lbl">Package inventory</span>
       </div>
       <div class="stat-item">
-        <span class="stat-val">1470</span>
-        <span class="stat-lbl">Unit Tests</span>
+        <span class="stat-val">QA</span>
+        <span class="stat-lbl">Dated verification</span>
       </div>
       <div class="stat-item">
-        <span class="stat-val">42</span>
-        <span class="stat-lbl">Turbo Tasks</span>
+        <span class="stat-val">CI</span>
+        <span class="stat-lbl">Revision-scoped checks</span>
       </div>
       <div class="stat-item">
         <span class="stat-val">5</span>
-        <span class="stat-lbl">Live Use Cases</span>
+        <span class="stat-lbl">Illustrative scenarios</span>
       </div>
     </div>
     
@@ -3340,7 +3340,7 @@
       <span class="tech-badge">ISO 18013-5</span>
       <span class="tech-badge">AES-256-GCM</span>
       <span class="tech-badge">HKDF</span>
-      <span class="tech-badge">Post-Quantum ready</span>
+      <span class="tech-badge">Post-Quantum research components</span>
     </div>
     
     <p style="margin-top: 2rem; font-size: 0.75rem; color: var(--text-dim); opacity: 0.6;">
