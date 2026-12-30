@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- feat(wallet-pwa): visibility panel asks before it shows on the start screens; short user-agent form, per-value sensitive flag and a loading note ([#403](https://github.com/Late-bloomer420/miTch/pull/403)) — evidence: [`VISIBILITY_PANEL_FIRST_START_CHOICE_2026-12-30.md`](docs/qa/VISIBILITY_PANEL_FIRST_START_CHOICE_2026-12-30.md)
 - docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
 - fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))
 - docs(license): align all in-repo license statements with the Apache-2.0 root `LICENSE`

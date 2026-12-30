@@ -71,8 +71,24 @@ describe('collectVisibleSignals', () => {
     }
   });
 
-  it('flags display preferences as sensitive', async () => {
-    expect((await byId(env())).display.sensitive).toBe(true);
+  it('flags display preferences as sensitive only when an accessibility setting is on', async () => {
+    expect((await byId(env())).display.sensitive).toBe(false);
+    const reduced = {
+      ...env(),
+      matchMedia: (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
+    };
+    expect((await byId(reduced)).display.sensitive).toBe(true);
+    const contrast = {
+      ...env(),
+      matchMedia: (q: string) => ({ matches: q === '(prefers-contrast: more)' }),
+    };
+    expect((await byId(contrast)).display.sensitive).toBe(true);
+  });
+
+  it('gives the browser row a short form without the full user-agent string', async () => {
+    const browser = (await byId(env())).browser;
+    expect(browser.layer === 'observed' && browser.short).toBe('Chromium 140 · Linux · not mobile');
+    expect(browser.layer === 'observed' && browser.full).toBe('TestAgent/1.0');
   });
 
   it('has no service import, network call, storage, score or hash (G1-G3)', () => {

@@ -421,11 +421,13 @@ describe('G-03 — Wallet App', () => {
     expect(walletServiceMockState.initialize).toHaveBeenCalledTimes(1);
   });
 
-  it('offers the visibility panel on the first-run welcome screen (#220)', async () => {
+  it('asks on the first-run welcome screen before showing the visibility panel (#220)', async () => {
     vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
     vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValueOnce(false);
     render(<App />);
     await screen.findByRole('button', { name: /Create my AskMI account/i });
+    expect(screen.queryByRole('button', { name: /what websites can already see/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, show it' }));
     expect(
       screen.getByRole('button', { name: /what websites can already see/i })
     ).toHaveAttribute('aria-expanded', 'false');
