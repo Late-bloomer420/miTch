@@ -32,7 +32,7 @@
     "gdpr"
   ],
   "author": "Late-bloomer420 <jonas.f.meyer@googlemail.com>",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "devDependencies": {
     "rimraf": "^5.0.0",
     "typescript": "^5.3.3",

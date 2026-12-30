@@ -135,8 +135,10 @@ Damit kein überzogener Vergleich entsteht — alles bereits im Repo dokumentier
    ([QA-Protokoll](../qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md)). Offen bleiben:
    - **#97:** Der Verifier erhält im aktiven Connect-Profil das numerische Alter, nicht nur
      „≥ 18".
-   - **API-04-Rest:** Roh-Bytes der DeviceNameSpaces, `OpenID4VPHandover`, echte
-     `deviceSignature` im Wallet (kein aktiver mdoc-Pfad).
+   - **API-04-Rest:** seit 2026-12-01 behoben (Roh-Bytes der DeviceNameSpaces,
+     `OpenID4VPHandover`, echte `deviceSignature` im Wallet;
+     [QA](../qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md)). Offen: echte
+     Proximity-Engagement, Issuer-Trust für mdoc; kein aktiver mdoc-Pfad.
    - **API-07:** Protokollstand vor OpenID4VP 1.0 Final / OpenID4VCI 1.0 Final.
 3. **Kostenvergleich ist ein Annahmenmodell:** CL-02 in `docs/BACKLOG.md` — belegt sind
    nur Veriff-Beispielpreis, AWS-CloudHSM- und CloudFront-Listenpreise; alles andere ist
