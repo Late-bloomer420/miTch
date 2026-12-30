@@ -6,7 +6,7 @@ upstream=${1:?pass the pinned upstream source directory}
 binary=${2:?pass the compiled lfzk-native executable}
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-hash=8d079211715200ff06c5109639245502bfe94aa869908d31176aae4016182121
+hash=$("$binary" circuit-id)
 circuit="$upstream/lib/circuits/mdoc/circuits/$hash"
 expected=9016d173d8a579a104591b85826798bfbb03eafa7b376ad18c5344eab3a92769
 actual=$(sha256sum "$circuit")

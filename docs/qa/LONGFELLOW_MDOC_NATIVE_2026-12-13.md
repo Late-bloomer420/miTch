@@ -28,6 +28,14 @@ proofs, test credential contents, or private keys included in this report.
 | Proof for signed `false`, original transcript and expected issuer key | Verified as false, not an approval |
 | Same minor proof verified against expected `true` | Rejected |
 
+## Re-run after review cleanup (2026-12-30)
+
+Constants and comments in the harness were cleaned up: `run.sh` now reads the
+circuit id from the compiled binary. All five checks above gave the same result
+before (`046b69c`) and after the change. Same upstream pin and Python packages;
+Linux x86_64, GCC 13.3.0, OpenSSL 3.0.13, Python 3.13.18. The circuit file is
+still pinned by SHA-256. No new claim beyond the 2026-12-13 record.
+
 ## Next evidence
 
 One successful native round trip does not resolve the key question in
