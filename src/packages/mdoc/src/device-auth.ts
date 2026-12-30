@@ -15,7 +15,7 @@ import type {
   MobileSecurityObject,
   SessionTranscript,
 } from './mdoc-types.js';
-import { encode, wrapEmbeddedCborBytes } from './cbor.js';
+import { encode, wrapEmbeddedCborBytes, EmbeddedCbor } from './cbor.js';
 import { verifySign1, verifyMac0, deriveSessionMacKey } from './cose.js';
 import { importCoseKey } from './cose-key.js';
 
@@ -26,38 +26,32 @@ export interface DeviceAuthResult {
 }
 
 /**
+ * DeviceNameSpaces as received: either the decoded map, or — preferred — the exact
+ * inner bytes of the DeviceNameSpacesBytes Tag 24 item from the DeviceResponse.
+ */
+export type DeviceNameSpacesInput = Map<string, unknown> | Uint8Array;
+
+/**
  * Build `DeviceAuthenticationBytes` per ISO/IEC 18013-5 §9.1.3.4:
  *
  *   DeviceAuthentication = ["DeviceAuthentication", SessionTranscript, DocType, DeviceNameSpacesBytes]
  *   DeviceNameSpacesBytes = #6.24(bstr .cbor DeviceNameSpaces)
  *   DeviceAuthenticationBytes = #6.24(bstr .cbor DeviceAuthentication)
  *
- * Known limit: DeviceNameSpaces is re-encoded from the parsed map. A third-party
- * wallet whose original encoding differs (non-canonical order/length) would not
- * verify until the parser keeps the raw DeviceNameSpacesBytes.
+ * Pass the received DeviceNameSpacesBytes (Uint8Array) when verifying a third-party
+ * response: a map is re-encoded canonically and only matches producers that encode the
+ * same way.
  */
 export function buildDeviceAuthenticationBytes(
   sessionTranscript: SessionTranscript,
   docType: string,
-  deviceNameSpaces: Map<string, unknown> = new Map(),
+  deviceNameSpaces: DeviceNameSpacesInput = new Map(),
 ): Uint8Array {
-  const deviceNameSpacesBytes = wrapEmbeddedCborBytes(encode(deviceNameSpaces));
-  // CBOR array(4) header + elements; the fourth element is already a Tag 24 item.
-  const parts = [
-    new Uint8Array([0x84]),
-    encode('DeviceAuthentication'),
-    encode(sessionTranscript),
-    encode(docType),
-    deviceNameSpacesBytes,
-  ];
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const deviceAuthentication = new Uint8Array(total);
-  let offset = 0;
-  for (const p of parts) {
-    deviceAuthentication.set(p, offset);
-    offset += p.length;
-  }
-  return wrapEmbeddedCborBytes(deviceAuthentication);
+  const nameSpacesBytes =
+    deviceNameSpaces instanceof Uint8Array ? deviceNameSpaces : encode(deviceNameSpaces);
+  return wrapEmbeddedCborBytes(
+    encode(['DeviceAuthentication', sessionTranscript, docType, new EmbeddedCbor(nameSpacesBytes)]),
+  );
 }
 
 /**
@@ -73,7 +67,7 @@ export async function verifyDeviceSignature(
   devicePublicKey: CryptoKey,
   sessionTranscript: SessionTranscript,
   docType: string,
-  deviceNameSpaces: Map<string, unknown> = new Map(),
+  deviceNameSpaces: DeviceNameSpacesInput = new Map(),
 ): Promise<DeviceAuthResult> {
   const detached = buildDeviceAuthenticationBytes(sessionTranscript, docType, deviceNameSpaces);
 
@@ -105,7 +99,7 @@ export async function verifyDeviceMac(
   macKey: CryptoKey,
   sessionTranscript: SessionTranscript,
   docType: string,
-  deviceNameSpaces: Map<string, unknown> = new Map(),
+  deviceNameSpaces: DeviceNameSpacesInput = new Map(),
 ): Promise<DeviceAuthResult> {
   const detached = buildDeviceAuthenticationBytes(sessionTranscript, docType, deviceNameSpaces);
 
@@ -138,7 +132,7 @@ export async function verifyDeviceAuth(
   mso: MobileSecurityObject,
   sessionTranscript: SessionTranscript,
   eReaderPrivateKey?: CryptoKey,
-  deviceNameSpaces: Map<string, unknown> = new Map(),
+  deviceNameSpaces: DeviceNameSpacesInput = new Map(),
 ): Promise<DeviceAuthResult> {
   // Extract device public key from MSO (needed for both paths)
   if (!mso.deviceKeyInfo?.deviceKey) {

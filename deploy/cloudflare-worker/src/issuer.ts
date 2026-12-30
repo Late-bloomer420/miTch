@@ -2,6 +2,7 @@ import { createSdDisclosures, signEs256Jwt } from './webcrypto-sdjwt';
 
 export const ACTIVE_ISSUER_KID = 'key-2026-12';
 const REVOKED_STATUS_INDEX = 42;
+const VALID_STATUS_INDEX = 0;
 export const AGE_VCT = 'https://askmi.demo/vct/age-credential';
 const SELF_TEST_MESSAGE = new TextEncoder().encode('askmi-issuer-key-self-test');
 
@@ -289,10 +290,13 @@ export async function issueDemoSdJwtCredential(opts: {
     : claimsForProfile(profile);
   const { _sd, disclosures } = await createSdDisclosures(claims);
   const nowSec = Math.floor(Date.now() / 1000);
-  const status =
-    profile === 'revoked'
-      ? { status_list: { idx: REVOKED_STATUS_INDEX, uri: `${baseUrl}/status-list/1` } }
-      : undefined;
+  // Fixed synthetic presets: all carry an issuer-signed status reference.
+  const status = {
+    status_list: {
+      idx: profile === 'revoked' ? REVOKED_STATUS_INDEX : VALID_STATUS_INDEX,
+      uri: `${baseUrl}/status-list/1`,
+    },
+  };
 
   const issuerJwt = await signEs256Jwt(
     { alg: 'ES256', typ: 'vc+sd-jwt', kid: ACTIVE_ISSUER_KID },
@@ -303,7 +307,7 @@ export async function issueDemoSdJwtCredential(opts: {
       iat: nowSec,
       exp: nowSec + 3600,
       cnf: { jwk: cnfJwk },
-      ...(status ? { status } : {}),
+      status,
       _sd,
     },
     loaded.keys.privateKey
