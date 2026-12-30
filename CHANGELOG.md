@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- docs(qa): re-check the 2026-11-03 API audit at 8dd7f3e and 50a278a (#299) ([#313](https://github.com/Late-bloomer420/miTch/pull/313)) — evidence: [`API_AUDIT_REVIEW_2026-11-20.md`](docs/qa/API_AUDIT_REVIEW_2026-11-20.md)
 - docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
 - fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))
 - docs(license): align all in-repo license statements with the Apache-2.0 root `LICENSE`
