@@ -219,7 +219,7 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
   const heldBack = heldBackClaims(capsule);
 
   return (
-    <div className="secure-backdrop">
+    <div className="secure-backdrop secure-backdrop--scroll">
       <div className="secure-prompt consent-sheet-enter" ref={promptRef} style={{
         borderTop: `4px solid ${riskColor(capsule.risk_level)}`
       }}>

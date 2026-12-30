@@ -93,8 +93,13 @@ const CLAIM_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     }
 };
 
+/** Own entries only: keys can be verifier-chosen (`__proto__`, `constructor`). */
+function lookup(dictionary: Record<string, string>, key: string): string | undefined {
+    return Object.prototype.hasOwnProperty.call(dictionary, key) ? dictionary[key] : undefined;
+}
+
 export function translateClaim(claimKey: string, lang: LanguageCode = getBrowserLanguage()): string {
-    return CLAIM_DICTIONARY[lang]?.[claimKey] || claimKey;
+    return lookup(CLAIM_DICTIONARY[lang], claimKey) || claimKey;
 }
 
 // ── ReasonCode Translations ──────────────────────────────────────────────────
@@ -142,5 +147,5 @@ const REASON_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
 };
 
 export function translateReason(reasonCode: string, lang: LanguageCode = getBrowserLanguage()): string {
-    return REASON_DICTIONARY[lang]?.[reasonCode] || REASON_DICTIONARY['en']?.[reasonCode] || reasonCode;
+    return lookup(REASON_DICTIONARY[lang], reasonCode) || lookup(REASON_DICTIONARY.en, reasonCode) || reasonCode;
 }

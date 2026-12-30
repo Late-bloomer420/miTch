@@ -348,4 +348,18 @@ describe('ConsentModal — asked for but not shared', () => {
     renderWith(undefined);
     expect(screen.queryByText(/not shared/i)).toBeNull();
   });
+
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'renders the verifier-chosen name "%s" as plain text',
+    (name) => {
+      renderWith(['role', name]);
+      expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(name);
+      expect(screen.getByRole('button', { name: /decline/i })).toBeInTheDocument();
+    }
+  );
+
+  it('uses the scrolling backdrop so a long list cannot push the buttons out of reach', () => {
+    const { container } = renderWith(['role', ...Array.from({ length: 80 }, (_, i) => `extra${i}`)]);
+    expect(container.querySelector('.secure-backdrop')).toHaveClass('secure-backdrop--scroll');
+  });
 });

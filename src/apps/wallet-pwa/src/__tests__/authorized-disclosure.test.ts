@@ -1,4 +1,3 @@
-import { heldBackClaims } from '../utils/authorized-disclosure';
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../runtime', () => ({
@@ -14,7 +13,7 @@ import {
   issueSDJWTVC,
 } from '@askmi/shared-crypto';
 import { WalletService } from '../services/WalletService';
-import { authorizedDisclosureClaims } from '../utils/authorized-disclosure';
+import { authorizedDisclosureClaims, heldBackClaims } from '../utils/authorized-disclosure';
 
 const ES256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
 
@@ -149,5 +148,46 @@ describe('heldBackClaims', () => {
     const requested = ['a', 'b', 'x', 'p'];
     expect(heldBackClaims(capsule)).toEqual(['x']);
     expect(authorizedDisclosureClaims(capsule, requested)).toEqual(['a', 'b']);
+  });
+
+  it('never calls a field held back that the presentation always carries in the clear', async () => {
+    const issuer = await crypto.subtle.generateKey(ES256, true, ['sign', 'verify']);
+    const holder = await crypto.subtle.generateKey(ES256, true, ['sign', 'verify']);
+    const { _sd, disclosures } = await createSDJWTDisclosures({ age: 24, email: 'a@example.test' });
+    const issuerJwt = await issueSDJWTVC(
+      {
+        iss: 'did:example:issuer',
+        vct: 'https://example.test/age',
+        iat: Math.floor(Date.now() / 1000),
+        cnf: await buildCNFClaim(holder.publicKey),
+        status: { status_list: { idx: 0, uri: 'https://example.test/status/1' } },
+        _sd,
+      },
+      issuer.privateKey
+    );
+    const { vpToken } = await buildSdJwtPresentation(
+      `${issuerJwt}~${disclosures.join('~')}~`,
+      ['age'],
+      holder.privateKey,
+      { aud: 'did:example:verifier', nonce: 'n' }
+    );
+    expect(decodeDisclosureNames(vpToken)).toEqual(['age']);
+    const payload = JSON.parse(atob(vpToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const visible = Object.keys(payload);
+    expect(visible).toEqual(expect.arrayContaining(['iss', 'vct', 'cnf', 'status']));
+
+    const capsule = { authorized_requirements: [req(['age', ...visible, 'email'], ['age'])] };
+    expect(heldBackClaims(capsule)).toEqual(['email']);
+  });
+
+  it('applies the same rule to nested paths', () => {
+    const requested = ['age', 'status.status_list.uri', 'cnf.jwk', "$['iss']", 'address.city', 'issuer'];
+    const capsule = { authorized_requirements: [req(requested, ['age'])] };
+    expect(heldBackClaims(capsule)).toEqual(['address.city', 'issuer']);
+  });
+
+  it('does not call part of a shared claim held back', () => {
+    const capsule = { authorized_requirements: [req(['address', 'address.city'], ['address'])] };
+    expect(heldBackClaims(capsule)).toEqual([]);
   });
 });
