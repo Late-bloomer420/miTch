@@ -1,57 +1,71 @@
-# QA Evidence: Public Demo Browser E2E & Fail-Closed Suite
+# QA Evidence — 2026-12-20: Public Demo Real-Browser E2E & Fail-Closed Security Suite
 
-**Created:** 2026-12-20, **re-verified:** 2026-12-30  
-**PR:** [#422](https://github.com/Late-bloomer420/miTch/pull/422)  
-**Verified code revision:** `8dccc608f3865846f89c0f61cd8d986118787d23`; commits after it on the branch that change neither file below do not affect this evidence.
+**Date:** 2026-12-20  
+**Base revision:** `origin/master` @ `cb92c12` (PR #413)  
+**Branch / PR:** `test/site-public-demo-browser-e2e` ([PR #422](https://github.com/Late-bloomer420/miTch/pull/422), Draft)  
+**Verified code revision:** `cfd2f49d9cc892e08b7b1e6c6d679b9fce1e4262` (`cfd2f49`)  
+**Runtimes observed:**
+- Local: Windows 11, Node `v24.16.0`, pnpm `10.34.9`, Playwright Chromium `1.58.2`
+- GitHub Actions CI: `ubuntu-24.04`, Node `22`, pnpm `10.34.9`, Playwright Chromium `1.58.2`
 
-| File under test | Git blob (stays valid after a squash merge) |
-|---|---|
-| `site/tests/public-demo-browser.test.mjs` | `35d311e0958604834b9935642697c2c0018095be` |
-| `site/index.html` | `0b13695c2e395e768fda46ef89b69639c727c5e1` |
+**Scope:** Real headless Chromium browser E2E verification of `site/index.html` (and `site/vendor/qrcode.min.js`) against a local static HTTP server and a deterministic, offline-safe ephemeral WebCrypto ES256 issuer/verifier mock. This is **not** a live Cloudflare Edge network test, Cloudflare Pages header verification, physical mobile camera scan, or release-readiness / security certification PASS.
 
-Compare with `git rev-parse HEAD:<path>`. If a blob differs, this record does not cover that version.
+---
 
-**Scope:** headless Chromium runs `site/index.html` and `site/vendor/qrcode.min.js` from a local HTTP server against a mocked Worker API. This is not a live Cloudflare test, a device test, or a release or security PASS.
+## 1. Engineering Decisions & Rationale
 
-## Decisions
-
-| Decision | Rationale |
-|---|---|
-| Playwright (already a dependency) with `node:test` | The `node:vm` tests in `site/tests/cost-assumptions.test.mjs` cannot cover real WebCrypto, DOM rendering, CSP events or XSS execution. |
-| Mocked API with a P-256 issuer key generated per run | No network, rate-limit load or committed keys. The browser-signed `kb+jwt` is still verified: signature, `aud`, `nonce` and `sd_hash`. |
-| Assertions run after the browser flow, on recorded requests | An assertion that throws inside a Playwright route handler crashes the run and hides its own message. |
-| CI job pinned to `ubuntu-24.04` | Playwright `1.58.2` does not support `ubuntu-26.04`, which `ubuntu-latest` resolved to. Revisit when Playwright is upgraded. |
-
-## Result
-
-`pnpm test:site:browser`: **8/8 subtests passed** on 2026-12-30 (Linux, Node `22.24.0`, Playwright `1.58.2`). The run used the preinstalled Chromium revision 1243 through a launch override, not revision 1208, which Playwright `1.58.2` bundles. CI installs the bundled revision; its result is on the PR's `Public Site Browser E2E` check.
-
-| Test | Covers |
-|---|---|
-| T1 | Clean load, health badge, no console or page errors, no CSP violations |
-| T2 | Adult flow with verified KB-JWT gives `CONFIRMED`; report contains no session ID, nonce or token |
-| T3 | Minor gives `NOT_ELIGIBLE`, revoked gives `UNVERIFIABLE`; never `CONFIRMED` |
-| T4 | Decline posts state and nonce to `/cancel` and never calls `/credential` |
-| T5 | HTTP 200 with a wrong policy, an extra claim or no `eligible: true` gives `UNVERIFIABLE` |
-| T6 | An extra issuer disclosure stops the flow before `/presentation` |
-| T7 | QR and link only for `askmi-wallet.pages.dev`; other origins and `javascript:` render neither |
-| T8 | HTML in API error and DID fields is not executed |
-
-## Mutation check
-
-Each row was applied alone to the `site/index.html` blob above and the whole suite was run. To repeat one, make the replacement, run `pnpm test:site:browser`, then restore the file.
-
-| ID | Replace | With | Failing tests |
+| ID | Decision | Rationale | Files |
 |---|---|---|---|
-| M1 | `body.policy?.id === 'age-over-18-v1' &&` | `true &&` | T5 |
-| M2 | `disclosures.length !== 1 \|\|` | `false \|\|` | T6 |
-| M3 | first line of the `sanitizeWalletHandoffUrl` body | `return rawUrl;` before it | T7 |
-| M4 | `sub.textContent = opts.detail;` | `sub.innerHTML = opts.detail;` | T8 |
-| M5 | `sd_hash: sdHash,` | `sd_hash: 'tampered',` | T2, T3 |
+| **D1** | Add `site/tests/public-demo-browser.test.mjs` using already-installed `playwright` (`1.58.2`) and Node's built-in `node:test` runner (`pnpm test:site:browser`) | Closes the gap between existing `node:vm` unit tests (`site/tests/cost-assumptions.test.mjs`) and real browser execution (`window.crypto.subtle`, real DOM rendering, `qrcode.min.js`, CSP violation events, XSS execution). Zero new dependencies. | `site/tests/public-demo-browser.test.mjs`, `package.json` |
+| **D2** | Offline-deterministic mocked Cloudflare API + ephemeral runtime-generated ECDSA P-256 issuer key (zero hardcoded keys, zero external network calls) | Prevents CI flakiness and rate-limit load against the live Cloudflare Worker while still cryptographically verifying the real browser-signed `kb+jwt` (ES256 signature against `cnf.jwk`, `aud`, `nonce`, and `sd_hash`) on every run. | `site/tests/public-demo-browser.test.mjs` |
+| **D3** | Dedicated CI job `site-browser-e2e` in `.github/workflows/ci.yml` pinned to `ubuntu-24.04` with SHA-pinned actions and `--frozen-lockfile` | Isolates Chromium binary install (`playwright install --with-deps chromium`) from `build-and-test`, introduces zero merge conflicts with open `site/` PRs (e.g. #420), and avoids Playwright `1.58.2` incompatibility with `ubuntu-latest` (`ubuntu-26.04-x64`). | `.github/workflows/ci.yml` |
+| **D4** | Explicit DOM state waits (`waitForFunction`) past initial loading banners in `openMockedSitePage` and `T7` | Prevents timing races where fast/slow runners inspect `#live-edge-status` (`Checking Cloudflare Edge…`) or `#live-qr-panel` (`Creating real @askmi/connect session…`) before mocked fetch responses settle, while keeping negative/mutation runs fast (no long timeouts). | `site/tests/public-demo-browser.test.mjs` |
+| **D5** | Zero modifications to `site/index.html` | Tests the current `master` public demo surface directly and remains conflict-free with pending `site/` changes. | — |
 
-An error thrown by the mock itself was also injected into `/credential`: every test that uses the endpoint failed with that error, including the ones that expect a negative verdict.
+---
 
-## Not proven
+## 2. Iterative Verification Trail (Honest Failure → Fix History)
 
-- Live Cloudflare networking, Durable Object atomicity, rate limits, and Pages `_headers`.
-- Camera scans on physical iOS or Android devices, and Home Screen installation.
+Rather than recording only the final green run, every CI/local defect encountered during development is preserved below:
+
+| Commit | Environment | Observed Result | Root Cause & Remediation |
+|---|---|---|---|
+| `7a1725f` | Local Windows (mutation check) | `M4` (`renderLiveVerdict` `textContent` → `innerHTML`) initially survived | `T8` only exercised `verifyBody.error.code` (rendered in `#live-edge-steps`), not `cancelBody.error.code` (rendered in `renderLiveVerdict`). Strengthened `T8` to exercise both flows before pushing `7a1725f`; `M4` killed. |
+| `7a1725f` | GitHub Actions (`ubuntu-latest`, [job 156076855126](https://github.com/Late-bloomer420/miTch/actions/runs/50581951343/job/156076855126)) | `Install Playwright Chromium` **FAILED** | `ubuntu-latest` resolved to `ubuntu-26.04-x64`, which Playwright `1.58.2` rejects (`ERROR: Playwright does not support chromium on ubuntu26.04-x64`). Fixed in `b5d941c` by pinning `runs-on: ubuntu-24.04`. |
+| `b5d941c` | GitHub Actions (`ubuntu-24.04`, [job 156078310851](https://github.com/Late-bloomer420/miTch/actions/runs/50582427778/job/156078310851)) | `Install Playwright Chromium` **PASSED**; `T1`–`T6` & `T8` **PASSED**; `T7` **FAILED** (and local `T1` reproduced a similar pre-fetch race) | `T7` matched the initial `.live-edge-verdict` loading banner (`Creating real @askmi/connect session…`) before mocked `POST /askmi/connect/sessions` settled; `T1` could read `Checking Cloudflare Edge…` before `/health` settled. Fixed in `cfd2f49` with explicit `waitForFunction` waits. |
+| `cfd2f49` | Local Windows (`2x` consecutive) + GitHub Actions (`ubuntu-24.04`, [job 156079836124](https://github.com/Late-bloomer420/miTch/actions/runs/50582922766/job/156079836124)) | **PASS** (local `9/9` twice in `16.9s` / `16.9s`; Linux CI `Public Site Browser E2E` **success**; `Build & Test` [job 156079836125](https://github.com/Late-bloomer420/miTch/actions/runs/50582922766/job/156079836125) **success**) | All 8 browser subtests and 12/12 completed CI checks passed on `cfd2f49` (`Layer Protection Validation` and non-required `Entire Gates` were still `in_progress` at check time; this doc-only follow-up commit re-triggers CI on the new HEAD). |
+
+---
+
+## 3. Executed Checks & Coverage (`cfd2f49`)
+
+| Check | Exact Command / Runner | Result |
+|---|---|---|
+| Real-browser Playwright E2E (`T1`–`T8`, local `2x`) | `pnpm test:site:browser` (Windows 11, Node `v24.16.0`, Playwright `1.58.2`) | **PASS** — `8/8` subtests (`9/9` test nodes), `2x` consecutive (`16.9s`, `16.9s`): `T1` clean load/health/0 CSP violations, `T2` adult real WebCrypto ES256 SD-JWT + KB-JWT verified → `CONFIRMED` + allowlisted report (`age_over_18 only`, no sessionId/nonce/token leak), `T3` minor → `NOT_ELIGIBLE` & revoked → `UNVERIFIABLE` (never `CONFIRMED`), `T4` cancel posts nonce to `/cancel` without `/credential` → `CANCELLED`, `T5` fail-closed UI rejects downgraded policy (`age-liquor-store-v1`), extra claim (`birth_date`), and missing `eligible: true` on HTTP `200`, `T6` aborts before `/presentation` if issuer injects extra `age` disclosure, `T7` QR `data:image/` + `askmi-wallet.pages.dev` handoff + cancel + fails closed on `https://evil.example/` and `javascript:alert(1)`, `T8` XSS `<img onerror=...>` payloads in `issuerDid`, `verifyBody.error.code`, and `cancelBody.error.code` cannot execute (`0` injected `<img>` elements) |
+| Real-browser Playwright E2E (Linux CI) | GitHub Actions `Public Site Browser E2E` (`ubuntu-24.04`, [job 156079836124](https://github.com/Late-bloomer420/miTch/actions/runs/50582922766/job/156079836124)) | **PASS** (`success`) |
+| Existing site & toolchain tests | `node --test scripts/check-toolchain-pins.test.mjs site/tests/cost-assumptions.test.mjs` | **PASS** — `16/16` passed |
+| ESLint & Prettier | `pnpm exec eslint site/tests/public-demo-browser.test.mjs` & `pnpm exec prettier --check site/tests/public-demo-browser.test.mjs` | **PASS** — `0` errors, `0` warnings |
+| Repo guards & CI YAML | `node scripts/guard-active-rebrand.mjs`, `node scripts/guard-archived-imports.mjs`, `pnpm guard:capabilities`, `js-yaml` parse of `.github/workflows/ci.yml` | **PASS** (`24/24` capability entries match, `YAML OK`) |
+
+---
+
+## 4. Mutation Verification (5/5 Killed in Real Chromium)
+
+Executed locally against `site/index.html` on Windows (Playwright Chromium `1.58.2`, pre-race-fix revision `7a1725f`; `cfd2f49` only added deterministic waits before existing assertions):
+
+| ID | Mutation in `site/index.html` | Failing Test | Outcome |
+|---|---|---|---|
+| **M1** | Relax `liveAgeOutcome` policy check (`age-over-18-v1` → `true`) | `T5` | **KILLED** |
+| **M2** | Disable `disclosures.length !== 1` check before `/presentation` | `T6` | **KILLED** |
+| **M3** | Bypass `sanitizeWalletHandoffUrl` to return `rawUrl` unchecked | `T7` | **KILLED** |
+| **M4** | Switch `renderLiveVerdict` `detail` from `textContent` to `innerHTML` | `T8` | **KILLED** |
+| **M5** | Tamper `sd_hash` inside `liveSignKbJwt` (`'tampered'`) | `T2` | **KILLED** |
+
+---
+
+## 5. Known Limits & What Is NOT Proven
+
+- **Mocked API boundary:** Runs against a local HTTP server and mocked Worker endpoints (with real browser WebCrypto + real server-side ES256 KB-JWT verification). Does **not** test live Cloudflare Edge networking, Cloudflare Durable Object atomicity, rate limiting, or Cloudflare Pages HTTP headers (`_headers`).
+- **Device & install boundary:** Does not replace physical iOS/Android camera QR scanning, Home Screen PWA installation checks, or post-merge live smoke after GitHub Pages deployments.
+- **Mutation timing note:** The 5 mutation runs were executed on `7a1725f` before the `cfd2f49` wait-condition fix; `cfd2f49` did not weaken any assertion (`assert.*`) and only added explicit `waitForFunction` synchronization before assertions.
+- **Runner pin maintenance:** `site-browser-e2e` is pinned to `ubuntu-24.04` until Playwright is upgraded to a version supporting `ubuntu-26.04-x64`.
