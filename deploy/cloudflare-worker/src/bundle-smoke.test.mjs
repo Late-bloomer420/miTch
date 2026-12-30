@@ -281,9 +281,11 @@ async function runFullFlow(env, profile, { booleanOnly = false, includeDisclosur
 
 async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
   const holder = await generateHolder();
-  const { sessionId, authRequest } = await createSessionWithRequest(env);
+  const { sessionId, authRequest } = await createSessionWithRequest(env, overrides.policyId);
 
-  const ageDisc1 = b64urlJson(['salt-1', 'age', 24]);
+  const ageDisc1 = b64urlJson(overrides.policyId === 'age-over-18-v1'
+    ? ['salt-1', 'age_over_18', true]
+    : ['salt-1', 'age', 24]);
   const disclosures = overrides.disclosures ?? [ageDisc1];
   const sdList = await Promise.all((overrides.sdDisclosures ?? disclosures).map(sha256B64));
   const nowSec = Math.floor(Date.now() / 1000);
@@ -310,9 +312,11 @@ async function buildCraftedPresentation(env, issuerPrivateKey, overrides = {}) {
       },
     },
     _sd: sdList,
+    status: { status_list: { idx: 0, uri: `${BASE}/status-list/1` } },
     ...(overrides.vcPayload ?? {}),
   };
   if (overrides.omitExp) delete vcPayload.exp;
+  if (overrides.omitStatus) delete vcPayload.status;
 
   let issuerJwt = await signJwtWithKey(
     vcHeader,
@@ -909,6 +913,7 @@ test('negative VC claim checks (HTTP + direct test-exports validator exact reaso
       expectedVct: 'https://askmi.demo/vct/age-credential',
       expectedKid: ACTIVE_ISSUER_KID,
       expectedStatusListUri: `${BASE}/status-list/1`,
+      checkRevocation: true,
       checkStatusIndex,
     });
   }
@@ -1054,6 +1059,31 @@ test('out-of-range and malformed status_list references fail closed with invalid
   assert.ok(!/revoked/i.test(JSON.stringify(gMal.error)));
 });
 
+test('public Boolean profile rejects issuer-signed missing or malformed status on POST and GET', async () => {
+  const { env, issuer } = await makeEnv();
+  for (const overrides of [
+    { omitStatus: true },
+    { vcPayload: { status: null } },
+    { vcPayload: { status: { status_list: { idx: 0, uri: `${BASE}/foreign-list` } } } },
+  ]) {
+    const crafted = await buildCraftedPresentation(env, issuer.privateKey, {
+      policyId: 'age-over-18-v1',
+      ...overrides,
+    });
+    const result = await submitVp(env, crafted.sessionId, crafted.authRequest, crafted.vpToken);
+    assert.equal(result.status, 403);
+    assert.equal(result.body.outcome, 'UNVERIFIABLE');
+    assert.equal(result.body.error.code, 'invalid_status_reference');
+    const poll = await workerDefault.fetch(new Request(`${BASE}/askmi/connect/sessions/${crafted.sessionId}`,
+      { headers: { Origin: ORIGIN } }), env);
+    assert.equal(poll.status, 200);
+    const state = await poll.json();
+    assert.equal(state.status, 'failed');
+    assert.equal(state.outcome, 'UNVERIFIABLE');
+    assert.equal(state.error.code, 'invalid_status_reference');
+  }
+});
+
 test('generate-issuer-key.mjs writes a valid ECDSA P-256 private JWK to stdout that loadIssuerKeysFromSecret imports', async () => {
   const scriptPath = path.resolve(__dirname, '..', 'scripts', 'generate-issuer-key.mjs');
   const stdout = execFileSync(process.execPath, [scriptPath], { encoding: 'utf8' });
@@ -1090,6 +1120,9 @@ test('public Boolean profile: signed test credential and VP carry only age_over_
       assert(!Object.hasOwn(payload, key), 'No clear application claim: ' + key);
     }
     assert.equal(payload._sd.length, 1);
+    assert.deepEqual(payload.status, { status_list: {
+      idx: fixture === 'revoked' ? 42 : 0, uri: `${BASE}/status-list/1`,
+    } });
     assert.deepEqual(decodeDisclosure(disclosure).slice(1), ['age_over_18', value]);
     assert.deepEqual(vpToken.split('~').slice(1, -1), [disclosure]);
     assert.equal(new URL(handoff.url).origin, 'https://askmi-wallet.pages.dev');
