@@ -42,7 +42,6 @@ describe('failed deletion and reset are shown to the user', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     vi.spyOn(SecureStorage, 'reset').mockRejectedValueOnce(new Error('blocked'));
     fireEvent.click(await screen.findByRole('button', { name: 'Reset device wallet' }));
-    // #359: the reset is confirmed in the wallet's own dialog, not with window.confirm.
     fireEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', {
         name: /^Reset (wallet|without export)$/,

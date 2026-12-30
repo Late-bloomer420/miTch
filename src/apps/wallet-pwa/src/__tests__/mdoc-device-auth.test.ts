@@ -492,9 +492,13 @@ describe('interrupted deletion is reported and can be finished', () => {
     await expect(presentAndVerify(wallet, ID)).rejects.toThrow();
   });
 
-  it('a reset that fails before deleting anything locks the wallet and loses nothing', async () => {
-    vi.spyOn(cryptoDb, 'deletePoolKeys').mockRejectedValueOnce(new Error('key store down'));
-    await expect(wallet.resetWallet()).rejects.toThrow('key store down');
+  it('a reset that fails before deleting anything locks the wallet and loses no credential or key', async () => {
+    const cause = new Error('key store down');
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockRejectedValueOnce(cause);
+    await expect(wallet.resetWallet()).rejects.toMatchObject({
+      name: 'DeletionIncompleteError',
+      cause,
+    });
     await expect(wallet.getCredentials()).rejects.toThrow('Wallet locked');
 
     await wallet.initialize(PIN, SALT);

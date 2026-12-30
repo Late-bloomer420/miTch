@@ -1,5 +1,5 @@
 /**
- * RC05-DEL-01 (#357): data of the old identity must not survive an explicit wallet
+ * RC05-DEL-01: data of the old identity must not survive an explicit wallet
  * reset. Reproduced in Chromium at 50a278a (see docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md):
  * holder private keys, the in-memory audit log and the consent receipt history all
  * stayed visible to the re-enrolled identity in the same tab.

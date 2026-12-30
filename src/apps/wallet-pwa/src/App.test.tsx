@@ -2,7 +2,7 @@
  * G-03 — Wallet PWA App Tests
  */
 import { StrictMode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PolicyEvaluationResult } from '@askmi/shared-types';
 
@@ -108,6 +108,7 @@ vi.mock('@askmi/shared-crypto', async () => {
 
 vi.mock('./services/WalletService', () => {
   return {
+    ResetBlockedError: class ResetBlockedError extends Error {},
     WalletService: class {
       constructor() {
         return walletServiceMockState as never;
@@ -117,6 +118,13 @@ vi.mock('./services/WalletService', () => {
 });
 
 import App from './App';
+import { ResetBlockedError } from './services/WalletService';
+import { stubObjectUrl } from './__tests__/helpers/object-url';
+import {
+  appendConsentReceiptHistory,
+  clearConsentReceiptHistory,
+  loadConsentReceiptHistory,
+} from './consent-manager/receipt-store';
 import { WebAuthnService } from '@askmi/shared-crypto';
 
 function makePromptResult(verdict: PolicyEvaluationResult['verdict']): PolicyEvaluationResult {
@@ -518,14 +526,14 @@ describe('G-03 — Wallet App', () => {
     expect(webAuthnServiceMock.clearRegistration).not.toHaveBeenCalled();
   });
 
-  it('#357: exporting the audit report before reset never starts the reset', async () => {
+  it('exporting the audit report before reset never starts the reset', async () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
     webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
     walletServiceMockState.getRecentAuditLogs.mockReturnValue([
       { id: 'e1', timestamp: '2026-12-10T10:00:00Z', action: 'POLICY_EVALUATED', previousHash: '0', currentHash: '1' },
     ]);
-    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    stubObjectUrl();
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     render(<App />);
@@ -543,6 +551,57 @@ describe('G-03 — Wallet App', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'File checked – reset now' }));
     await waitFor(() => expect(walletServiceMockState.resetWallet).toHaveBeenCalledOnce());
+  });
+
+  describe('failed reset', () => {
+    const alert = vi.fn();
+
+    async function resetFromLockScreen(failure: Error) {
+      sessionStorage.clear();
+      appendConsentReceiptHistory({
+        receipt: {
+          id: 'r-old',
+          verifier: 'verifier-old',
+          purpose: 'test',
+          claimsShared: [],
+          timestamp: '2026-12-10T10:00:00Z',
+        },
+        outcome: 'SUCCESS',
+        decisionId: null,
+      });
+      onTestFinished(() => {
+        clearConsentReceiptHistory();
+        vi.unstubAllGlobals();
+      });
+      alert.mockClear();
+      vi.stubGlobal('alert', alert);
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
+      vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValueOnce(true);
+      walletServiceMockState.resetWallet.mockRejectedValueOnce(failure);
+
+      render(<App />);
+      await screen.findByText('Wallet Locked');
+      fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
+      );
+      await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('Wallet Locked')).toBeInTheDocument();
+      // Without the registration the next start would open what is left after a new enrollment.
+      expect(vi.mocked(WebAuthnService).clearRegistration).not.toHaveBeenCalled();
+    }
+
+    it('incomplete: clears the session data and says that the passkey stays linked', async () => {
+      await resetFromLockScreen(new Error('Some wallet data may still be stored.'));
+      expect(loadConsentReceiptHistory()).toEqual([]);
+      expect(alert.mock.calls[0][0]).toMatch(/may still be stored.*passkey stays linked/);
+    });
+
+    it('blocked: nothing was deleted, so the consent receipts stay', async () => {
+      await resetFromLockScreen(new ResetBlockedError('nothing was deleted'));
+      expect(loadConsentReceiptHistory()).toHaveLength(1);
+      expect(alert.mock.calls[0][0]).toBe('Reset failed: nothing was deleted');
+    });
   });
 
   it('renders the primary action button on the Requests page', async () => {

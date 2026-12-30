@@ -1,25 +1,26 @@
 /**
- * #357 / owner review on #359: exporting the signed audit report must never start the reset.
+ * Exporting the signed audit report must never start the reset.
  * Deletion only via "File checked – reset now" or the explicit "Reset without export".
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { afterEach, describe, it, expect, onTestFinished, vi } from 'vitest';
 import { ResetWalletDialog } from '../components/ResetWalletDialog';
+
+afterEach(() => vi.restoreAllMocks());
 
 function setup(hasAuditHistory = true, onExport = vi.fn().mockResolvedValue(undefined)) {
   const onReset = vi.fn().mockResolvedValue(undefined);
   const onCancel = vi.fn();
-  render(
+  const history = { latest: hasAuditHistory ? 'entry-1' : null };
+  const { unmount } = render(
     <ResetWalletDialog
-      hasAuditHistory={hasAuditHistory}
+      getLatestAuditEntryId={() => history.latest}
       onExport={onExport}
       onReset={onReset}
       onCancel={onCancel}
     />
   );
-  return { onExport, onReset, onCancel };
+  return { onExport, onReset, onCancel, history, unmount };
 }
 
 describe('ResetWalletDialog', () => {
@@ -79,14 +80,54 @@ describe('ResetWalletDialog', () => {
     expect(screen.getByRole('button', { name: 'Reset wallet' })).toBeInTheDocument();
   });
 
-  it('stacks above the locked-screen backdrop it can be opened from', () => {
-    // #359 review: on the locked screen `.secure-backdrop` stays mounted; a lower dialog is unclickable.
-    // Vitest runs from the wallet-pwa package root.
-    const appCss = readFileSync(join(process.cwd(), 'src/App.css'), 'utf8');
-    const block = appCss.match(/\.secure-backdrop\s*\{[^}]*\}/)?.[0] ?? '';
-    const backdropZ = Number(block.match(/z-index:\s*(\d+)/)?.[1]);
-    expect(backdropZ).toBeGreaterThan(0);
-    setup();
-    expect(Number(screen.getByRole('dialog').style.zIndex)).toBeGreaterThan(backdropZ);
+  it('asks again when the first activity is recorded while the dialog is open', async () => {
+    const { onReset, history } = setup(false);
+    history.latest = 'entry-late';
+    fireEvent.click(screen.getByRole('button', { name: 'Reset wallet' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was deleted');
+    expect(onReset).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Export signed audit report' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset without export' }));
+    await waitFor(() => expect(onReset).toHaveBeenCalledTimes(1));
+  });
+
+  it('asks again when the exported file misses activity recorded during or after the export', async () => {
+    const { onReset, onExport, history } = setup();
+    onExport.mockImplementationOnce(async () => {
+      history.latest = 'entry-2';
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Export signed audit report' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'File checked – reset now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('New activity was recorded');
+    expect(onReset).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export signed audit report' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'File checked – reset now' }));
+    await waitFor(() => expect(onReset).toHaveBeenCalledTimes(1));
+  });
+
+  it('opens as a modal dialog with the focus on Cancel and returns the focus when it closes', () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    const opener = document.body.appendChild(document.createElement('button'));
+    onTestFinished(() => opener.remove());
+    opener.focus();
+    const { unmount } = setup();
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    unmount();
+    expect(opener).toHaveFocus();
+  });
+
+  it('Escape cancels, but not while the reset runs', async () => {
+    const { onCancel, onReset } = setup();
+    const escape = () =>
+      fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    escape();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    onReset.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset without export' }));
+    escape();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

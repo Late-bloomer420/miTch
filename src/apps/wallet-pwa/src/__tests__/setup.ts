@@ -103,6 +103,14 @@ if (typeof globalThis.indexedDB === 'undefined') {
     };
 }
 
+// jsdom has no modal dialogs. This only opens the element; focus containment and stacking are
+// browser behavior and cannot be tested here.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.open = true;
+    };
+}
+
 // jsdom doesn't implement elementFromPoint — stub it for SecureZone component
 if (typeof document !== 'undefined' && !document.elementFromPoint) {
     (document as any).elementFromPoint = () => null;

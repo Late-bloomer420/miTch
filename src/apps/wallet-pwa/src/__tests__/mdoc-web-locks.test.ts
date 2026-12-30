@@ -196,6 +196,31 @@ describe('wallet reset', () => {
     await expectWiped();
   });
 
+  it('keeps the audit log when the reset is blocked, and it still verifies after unlocking', async () => {
+    const before = wallet.getRecentAuditLogs(50).map((entry) => entry.id);
+    expect(before.length).toBeGreaterThan(0);
+    setWebLocks({ request: () => Promise.reject(new Error('lock denied')) });
+    await expect(wallet.resetWallet()).rejects.toMatchObject({ name: 'ResetBlockedError' });
+    expect(wallet.getRecentAuditLogs(50).map((entry) => entry.id)).toEqual(before);
+
+    setWebLocks(createWebLocks());
+    await wallet.initialize('test-pin-1234', 'mdoc-web-locks-test');
+    await wallet.logVpSent('after-unlock', {});
+    const report = await wallet.exportAuditReport();
+    expect(report.entries.map((entry) => entry.id)).toEqual(expect.arrayContaining(before));
+    expect(report.chainIntegrity.valid).toBe(true);
+  });
+
+  it('drops an audit entry that is written while the wipe runs', async () => {
+    const realReset = SecureStorage.reset.bind(SecureStorage);
+    vi.spyOn(SecureStorage, 'reset').mockImplementation(async (adapter) => {
+      await wallet.logVpSent('during-wipe', {});
+      await realReset(adapter);
+    });
+    await wallet.resetWallet();
+    expect(wallet.getRecentAuditLogs(50)).toEqual([]);
+  });
+
   it('while an import hangs in another tab: reset fails, the import completes, retry wipes', async () => {
     shortenLockWait();
     const importingTab = await open();

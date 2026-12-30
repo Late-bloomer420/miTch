@@ -122,7 +122,7 @@ export async function deletePoolKeys(poolId: string): Promise<void> {
 }
 
 /**
- * Shred every stored holder key (wallet reset, #357). Clears the object store
+ * Shred every stored holder key (wallet reset). Clears the object store
  * instead of deleting the database so an open connection cannot block the reset.
  * No-op where IndexedDB is unavailable. Rejects if the clear transaction fails,
  * so the caller can report an incomplete reset instead of claiming success.

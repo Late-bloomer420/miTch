@@ -1,6 +1,6 @@
 /**
  * Save a JSON value as a file in the user's browser (user-owned export; nothing is sent anywhere).
- * Shared by the audit panel and the pre-reset export (#357) so both write the same format.
+ * Shared by the audit panel and the pre-reset export so both write the same format.
  */
 export function downloadJson(value: unknown, filename: string): void {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });

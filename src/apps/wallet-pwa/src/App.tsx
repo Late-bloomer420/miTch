@@ -31,7 +31,7 @@ import type {
 } from '@askmi/shared-types';
 import { ASKMI_DEMO, resolveCorrelationId } from '@askmi/shared-types';
 import { ReputationSensor } from '@askmi/wallet-core';
-import { WalletService } from './services/WalletService';
+import { ResetBlockedError, WalletService } from './services/WalletService';
 import { ComplianceDashboard } from './components/AuditReportPanel';
 import { PolicyEditor } from './components/PolicyEditor';
 import { WebAuthnService } from '@askmi/shared-crypto';
@@ -517,38 +517,52 @@ function WalletApp() {
 
   // Explicit, user-initiated reset — the only sanctioned way to wipe the wallet.
   // Clears the encrypted vault AND the device passkey/identity meta, then re-runs
-  // bootstrap so the device starts fresh (first-run enrollment).
-  // #357 (owner review on #359): the reset is decided in ResetWalletDialog. Exporting the signed
-  // audit report never starts the reset, because a browser cannot confirm the file was saved.
-  const [resetDialog, setResetDialog] = useState<{ hasAuditHistory: boolean } | null>(null);
-  const handleResetWallet = () => {
-    setResetDialog({ hasAuditHistory: walletRef.current.getRecentAuditLogs(1).length > 0 });
-  };
+  // bootstrap so the device starts fresh (first-run enrollment). ResetWalletDialog decides
+  // when: exporting the audit report never starts the reset, because a browser cannot
+  // confirm that the file was saved.
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const getLatestAuditEntryId = () => walletRef.current.getRecentAuditLogs(1)[0]?.id ?? null;
   const handleExportBeforeReset = async () => {
     const report = await walletRef.current.exportAuditReport();
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
     addLog('📄 Audit report download started. Reset waits for your confirmation.', 'info');
   };
+  /** Identity-bound UI and session state must not carry over to the next identity. */
+  const clearIdentitySessionState = () => {
+    clearConsentReceiptHistory();
+    setConsentReceiptHistory([]);
+    setLastConsentReceipt(null);
+    setCurrentRequest(null);
+    setIncomingOID4VP(null);
+    setPrivacyConsent(null);
+    setReputationReports([]);
+    setCredentials([]);
+    setEvaluationResult(null);
+    setFlashAllow(false);
+    setLogs([]);
+  };
   const performResetWallet = async () => {
-    setResetDialog(null);
+    setShowResetDialog(false);
     try {
       setStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
-      await walletRef.current.resetWallet();
+      try {
+        await walletRef.current.resetWallet();
+      } catch (e) {
+        // Blocked means nothing was deleted, so the session state stays as well.
+        if (e instanceof ResetBlockedError) throw e;
+        clearIdentitySessionState();
+        // The passkey registration stays: without it the next start would offer enrollment
+        // and open the credentials that are still stored to whoever enrolls.
+        throw new Error(
+          `${e instanceof Error ? e.message : String(e)} ` +
+            'Consent receipts and the activity log are cleared. A linked passkey stays linked, ' +
+            'so that remaining data stays behind the lock screen.'
+        );
+      }
+      clearIdentitySessionState();
       await WebAuthnService.clearRegistration();
-      // #357: identity-bound UI and session state must not carry over to the next identity.
-      clearConsentReceiptHistory();
-      setConsentReceiptHistory([]);
-      setLastConsentReceipt(null);
-      setCurrentRequest(null);
-      setIncomingOID4VP(null);
-      setPrivacyConsent(null);
-      setReputationReports([]);
-      setCredentials([]);
-      setEvaluationResult(null);
-      setFlashAllow(false);
-      setLogs([]);
       addLog('♻️ Wallet reset. Previous identity data cleared.', 'warning');
       setStatus('LOCKED');
       await bootstrapRef.current();
@@ -1809,7 +1823,7 @@ function WalletApp() {
               Unlock with Biometrics
             </button>
             <button
-              onClick={handleResetWallet}
+              onClick={() => setShowResetDialog(true)}
               style={{
                 marginTop: 18,
                 background: 'none',
@@ -2411,19 +2425,19 @@ function WalletApp() {
         />
       )}
 
-      {resetDialog && (
+      {showResetDialog && (
         <ResetWalletDialog
-          hasAuditHistory={resetDialog.hasAuditHistory}
+          getLatestAuditEntryId={getLatestAuditEntryId}
           onExport={handleExportBeforeReset}
           onReset={performResetWallet}
-          onCancel={() => setResetDialog(null)}
+          onCancel={() => setShowResetDialog(false)}
         />
       )}
 
       {isWalletReady && activeWalletPage === 'settings' && (
         <div className="wallet-section" style={{ marginTop: 10, textAlign: 'center' }}>
           <button
-            onClick={handleResetWallet}
+            onClick={() => setShowResetDialog(true)}
             style={{
               background: 'none',
               border: '1px solid rgba(220, 38, 38, 0.4)',
