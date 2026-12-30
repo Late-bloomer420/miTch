@@ -131,3 +131,27 @@ Owner decision 2026-12-09: before the old identity's audit trail is discarded, t
 - **§3 row 11 / §5:** a failed holder-key shred now rejects with `DeletionIncompleteError`, not `AggregateError('Wallet reset incomplete')`, and the wipe stops at the first failure instead of attempting every step. The audit log is still dropped. `wallet-reset-isolation.test.ts` asserts the new error name.
 - **Test adapted:** #340's `deletion-alerts.test.tsx` confirmed the reset with `window.confirm`; it now confirms in this branch's reset dialog. The assertions (alert text, locked wallet) are unchanged.
 - **Evidence (local, merge of `98c9d5c` with master `d9d7b34`, Node 22):** wallet-pwa 37 files, 410 tests passed; `tsc --noEmit` clean. Browser reproduction not repeated.
+
+## 12. Addendum 2026-12-30 — automated review findings
+
+Nine findings of the Entire review of `c9cb0fa` were checked against the code. All nine describe real behavior; one was solved differently than proposed (passkey, below). This changes statements in §10 and §11; those rows stay as recorded for their SHA.
+
+- **Audit log and blocked reset (§11 "Structure").** The audit log is no longer replaced before the lock is taken. `ResetBlockedError` now keeps it. It is dropped at the end of a started wipe, also when that wipe fails, so entries written during the wipe go too. `initialize()` keeps the signing key pair of a retained log; otherwise the kept entries would fail signature verification after the next unlock. That signing key therefore stays in memory while the wallet is locked after a blocked reset.
+- **One key deletion before the vault, inside the error wrapper (§11).** The separate mdoc pool deletion is gone, because `deleteAllKeys()` covers it. Every failure of a started wipe is now a `DeletionIncompleteError`.
+- **Failed wipe and session state.** The UI now clears consent receipts, credential list and the other session state also when the wipe fails. The passkey registration is deliberately kept in that case: without it, the next start would offer enrollment and open the credentials that are still stored to whoever enrolls. The alert says so. After `ResetBlockedError` nothing is cleared.
+- **Late audit entries.** The dialog compares the newest audit entry with the one it offered or exported. If the history grew, it deletes nothing and asks again. "Reset without export" stays an unconditional choice once an export was offered.
+- **Dialog.** Now a native modal `<dialog>`: the browser keeps the page behind it inert and shows it above the lock screen. Focus starts on Cancel and returns to the opener; Escape cancels, except while a reset runs. Height is limited to the viewport and the dialog scrolls.
+
+**Evidence (changes on top of `c9cb0fa`, Node 22, Vitest 4.1.12, Chromium 159.0.8154.112 headless, virtual authenticator, synthetic data):**
+
+| # | Case | Result | Verdict |
+|---|---|---|---|
+| 26 | wallet-pwa suite, `tsc --noEmit`, ESLint | 37 files, 418 tests passed; clean; 0 errors (7 existing `any` warnings) | **PASS** |
+| 27 | New service and App tests against the sources of `c9cb0fa` | the 4 tests for kept log, entry during the wipe, first key deletion failing and failed-wipe cleanup fail there | **FAIL → PASS** |
+| 28 | Browser: Tab ×8 and Shift+Tab ×5 in the dialog opened from Settings, Tab ×8 after an export | focus only on dialog controls or the browser's own UI, never on Settings controls | **PASS** |
+| 29 | Browser: viewport 568×260, and 740×360 after an export | dialog ends inside the viewport; Cancel reachable by scrolling | **PASS** |
+| 30 | Browser: Escape | dialog closed, focus back on "Reset device wallet" | **PASS** |
+| 31 | Browser: lock held by a second tab, reset from the lock screen, then retry after closing that tab | alert "nothing was deleted" after 5 s; retry reaches enrollment | **PASS** |
+| 32 | Browser: failed wipe, late audit entry | — | **NOT TESTED** in the browser; component and App tests only |
+
+**Still open:** a non-mdoc credential whose write is already running does not take the reset lock (§11 covers mdoc only). Whether such a write can land after the wipe was not tested.

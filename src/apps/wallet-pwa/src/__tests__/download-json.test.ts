@@ -1,17 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { downloadJson } from '../utils/download-json';
+import { stubObjectUrl } from './helpers/object-url';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('downloadJson (#357 pre-reset export)', () => {
+describe('downloadJson', () => {
   it('saves the value as a pretty-printed JSON file with the given name and releases the URL', async () => {
     let blob: Blob | undefined;
-    const create = vi.fn((b: Blob) => {
+    const { revoke } = stubObjectUrl((b) => {
       blob = b;
       return 'blob:test';
     });
-    const revoke = vi.fn();
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     downloadJson({ a: 1 }, 'report.json');
