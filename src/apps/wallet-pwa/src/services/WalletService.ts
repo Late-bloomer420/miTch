@@ -41,7 +41,17 @@ import {
   type JWK,
 } from '@askmi/shared-crypto';
 
-import { decodeMdoc as mdocDecodeMdoc, encode as mdocEncode } from '@askmi/mdoc';
+import {
+  decodeMdoc as mdocDecodeMdoc,
+  encode as mdocEncode,
+  buildMdocDocument,
+  buildDeviceAuthenticationBytes,
+  createSign1,
+  decodeCoseSign1,
+  importCoseKey,
+  MDL_DOCTYPE,
+  MDL_NAMESPACE,
+} from '@askmi/mdoc';
 import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import {
@@ -60,7 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb } from '../utils/crypto-db';
+import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deletePoolKeys as deleteHolderKeyPoolDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
 import type { TrackingPoint } from './PrivacyAuditService';
@@ -274,7 +284,7 @@ const EHDS_PRESCRIPTION = {
 // End T-30 definitions
 
 // ISO 18013-5 mdoc mDL Seed Credential
-// Stored as IssuerSigned nameSpaces (pre-built CBOR, no real MSO signature for demo)
+// Metadata only: the credential is built, signed and device-bound in seedDeviceBoundMdl().
 const MDOC_MDL_CREDENTIAL = {
   id: 'mdoc-mdl-001',
   issuer: 'did:example:gov-transport',
@@ -425,6 +435,89 @@ function isIdentityKeyRequired(err: unknown): boolean {
 const PASSKEY_REQUIRED_MESSAGE =
   'This request has to be signed with your device passkey, and none is set up on this device. ' +
   'Set up the passkey, then try again.';
+
+/** Pool id of every mdoc device key in the holder-key store. */
+const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
+
+/**
+ * An mdoc and its device key live in two databases, so no transaction covers both. Every
+ * operation that writes or deletes such a pair holds this lock, or another tab could split it.
+ * `addCredential` is for other credential types and does not: never pass it the ID of an mdoc.
+ */
+const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
+
+/**
+ * Deletion stopped half-way: private keys are deleted, but stored credential data is not.
+ * Repeating the same deletion finishes it.
+ */
+export class DeletionIncompleteError extends Error {
+  constructor(
+    message: string,
+    readonly cause: unknown
+  ) {
+    super(message);
+    this.name = 'DeletionIncompleteError';
+  }
+}
+
+/** A reset waits this long for an mdoc operation in another tab, then asks to close that tab. */
+const RESET_LOCK_WAIT_MS = 5000;
+
+/** The browser cannot keep an mdoc and its key consistent across tabs, so mdoc is refused. */
+export class WebLocksRequiredError extends Error {
+  constructor() {
+    super(
+      'mdoc credentials need the Web Locks API, which this browser does not provide. ' +
+        'Other credentials and a full wallet reset still work.'
+    );
+    this.name = 'WebLocksRequiredError';
+  }
+}
+
+/** The reset did not start, because it could not get the lock. Nothing is deleted. */
+export class ResetBlockedError extends Error {
+  constructor(readonly cause: unknown) {
+    super(
+      'Another wallet tab is still working, so nothing was deleted. The wallet stays locked. ' +
+        'Close all other wallet tabs, then reset again.'
+    );
+    this.name = 'ResetBlockedError';
+  }
+}
+
+/** Web Locks of this browser. Only mdoc operations and the reset use them. */
+function webLocks(): LockManager | undefined {
+  return globalThis.navigator?.locks;
+}
+
+function requireWebLocks(): LockManager {
+  const locks = webLocks();
+  if (!locks) throw new WebLocksRequiredError();
+  return locks;
+}
+
+/** Runs an mdoc write or delete exclusively across tabs. Refuses without Web Locks. */
+async function withCredentialKeyPairLock<T>(task: () => Promise<T>): Promise<T> {
+  return (await requireWebLocks().request(CREDENTIAL_KEY_PAIR_LOCK, task)) as T;
+}
+
+/** True if `privateKey` is the private half of the device key named in the credential's MSO. */
+async function isMdocDeviceKey(privateKey: CryptoKey, mdocCbor: Uint8Array): Promise<boolean> {
+  try {
+    const { payload } = decodeCoseSign1(
+      mdocDecodeMdoc<Map<string, Uint8Array>>(mdocCbor).get('issuerAuth')!
+    );
+    const mso = mdocDecodeMdoc<Map<string, Map<string, unknown>>>(payload!);
+    const deviceKey = mso.get('deviceKeyInfo')!.get('deviceKey') as Map<number, unknown>;
+    const publicKey = await importCoseKey(deviceKey);
+    const probe = crypto.getRandomValues(new Uint8Array(32));
+    const algorithm = { name: 'ECDSA', hash: 'SHA-256' };
+    const signature = await crypto.subtle.sign(algorithm, privateKey, probe);
+    return await crypto.subtle.verify(algorithm, publicKey, signature, probe);
+  } catch {
+    return false;
+  }
+}
 
 export class WalletService {
   private storage: SecureStorage | null = null;
@@ -782,62 +875,120 @@ export class WalletService {
     }
 
     // 4. mdoc mDL Credential (ISO 18013-5)
-    if (!metas.find((m) => m.id === MDOC_MDL_CREDENTIAL.id)) {
-      console.log('Seeding mdoc mDL Credential...');
-      const mdocItems = [
-        {
-          digestID: 0,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'family_name',
-          elementValue: 'Mustermann',
-        },
-        {
-          digestID: 1,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'given_name',
-          elementValue: 'Erika',
-        },
-        {
-          digestID: 2,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'birth_date',
-          elementValue: '1990-05-15',
-        },
-        {
-          digestID: 3,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'age_over_18',
-          elementValue: true,
-        },
-        {
-          digestID: 4,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'age_over_21',
-          elementValue: true,
-        },
-        {
-          digestID: 5,
-          random: crypto.getRandomValues(new Uint8Array(16)),
-          elementIdentifier: 'issuing_country',
-          elementValue: 'DE',
-        },
-      ];
-      const mdocCbor = mdocEncode({
-        nameSpaces: new Map([['org.iso.18013.5.1', mdocItems]]),
-      });
-      const mdocPayload = {
-        _mdoc: true,
-        docType: MDOC_MDL_CREDENTIAL.docType,
-        cborBase64: uint8ArrayToBase64(mdocCbor),
-      };
-      await this.storage.save(MDOC_MDL_CREDENTIAL.id, mdocPayload, {
-        issuer: MDOC_MDL_CREDENTIAL.issuer,
-        type: ['VerifiableCredential', MDOC_MDL_CREDENTIAL.docType],
-        issuedAt: new Date().toISOString(),
-        claims: MDOC_MDL_CREDENTIAL.claims,
-        format: 'mso_mdoc',
-      });
+    // The demo mDL is a real issuerSigned structure whose MSO binds a device key held
+    // by this wallet, so proximity presentations carry a real DeviceAuth signature. The issuer
+    // key is an ephemeral demo key (did:example issuer): verifiers must not trust it. A seed
+    // without the device key its MSO names (older version, interrupted write) is replaced.
+    // Demo data only: a failing holder-key store must not lock the user out of the other
+    // credentials. Without its key the demo mDL is not disclosed, in person or online.
+    try {
+      await this.ensureDemoMdl();
+    } catch (error) {
+      console.warn('[WalletService] Demo mDL not available:', error);
     }
+  }
+
+  private async ensureDemoMdl(): Promise<void> {
+    if (!webLocks()) return; // no mdoc in this browser, see WebLocksRequiredError
+    if (await this.isDemoMdlUsable()) return;
+    await withCredentialKeyPairLock(async () => {
+      // Another tab may have seeded while this one waited: re-check against durable state.
+      if (await this.isDemoMdlUsable()) return;
+      console.log('Seeding mdoc mDL Credential (device-bound)...');
+      await this.seedDeviceBoundMdl();
+    });
+  }
+
+  /** True if the demo mDL is stored together with the private key its MSO names. */
+  private async isDemoMdlUsable(): Promise<boolean> {
+    if (!this.storage || !(await this.storage.has(MDOC_MDL_CREDENTIAL.id))) return false;
+    const deviceKey = await this.resolveHolderKey(MDOC_MDL_CREDENTIAL.id);
+    if (!deviceKey) return false;
+    let stored: { cborBase64: string } | null;
+    try {
+      stored = await this.storage.load(MDOC_MDL_CREDENTIAL.id);
+    } catch {
+      // Undecryptable entry: leave it in place so the integrity error surfaces on use.
+      return true;
+    }
+    return !!stored && isMdocDeviceKey(deviceKey, base64ToUint8Array(stored.cborBase64));
+  }
+
+  private async seedDeviceBoundMdl(): Promise<void> {
+    if (!this.storage) throw new Error('Storage not ready');
+    const es256 = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+    const demoIssuer = await crypto.subtle.generateKey(es256, false, ['sign', 'verify']);
+    // Device private key is non-extractable and never leaves this wallet.
+    const device = await crypto.subtle.generateKey(es256, false, ['sign', 'verify']);
+    const now = new Date();
+    const { document } = await buildMdocDocument({
+      docType: MDL_DOCTYPE,
+      nameSpaces: {
+        [MDL_NAMESPACE]: {
+          family_name: 'Mustermann',
+          given_name: 'Erika',
+          birth_date: '1990-05-15',
+          age_over_18: true,
+          age_over_21: true,
+          issuing_country: 'DE',
+        },
+      },
+      issuerPrivateKey: demoIssuer.privateKey,
+      devicePublicKey: device.publicKey,
+      validityInfo: {
+        signed: now,
+        validFrom: now,
+        validUntil: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const mdocCbor = mdocEncode({
+      nameSpaces: document.issuerSigned.nameSpaces,
+      issuerAuth: document.issuerSigned.issuerAuth,
+    });
+    // Key first: a failed key write leaves no credential without a key. If the credential write
+    // fails, the new key is removed again; an older credential is then re-seeded at next start.
+    await this.saveMdocDeviceKey(MDOC_MDL_CREDENTIAL.id, device);
+    try {
+      await this.storage.save(
+        MDOC_MDL_CREDENTIAL.id,
+        { _mdoc: true, docType: MDOC_MDL_CREDENTIAL.docType, cborBase64: uint8ArrayToBase64(mdocCbor) },
+        {
+          issuer: MDOC_MDL_CREDENTIAL.issuer,
+          type: ['VerifiableCredential', MDOC_MDL_CREDENTIAL.docType],
+          issuedAt: now.toISOString(),
+          claims: MDOC_MDL_CREDENTIAL.claims,
+          format: 'mso_mdoc',
+        }
+      );
+    } catch (error) {
+      await this.discardUnusedHolderKey(MDOC_MDL_CREDENTIAL.id);
+      throw error;
+    }
+  }
+
+  /** Stored only, never cached: a key deleted by another tab must not stay usable in this one. */
+  private async saveMdocDeviceKey(credentialId: string, deviceKey: CryptoKeyPair): Promise<void> {
+    await putHolderKeyDb({
+      credentialId,
+      poolId: MDOC_DEVICE_KEY_POOL,
+      publicKeyJwk: await crypto.subtle.exportKey('jwk', deviceKey.publicKey),
+      privateKey: deviceKey.privateKey,
+      createdAt: Date.now(),
+    });
+  }
+
+  /** Cleanup after a failed credential write. Never throws: the caller reports the write error. */
+  private async discardUnusedHolderKey(credentialId: string): Promise<void> {
+    try {
+      await this.deleteHolderKey(credentialId);
+    } catch (error) {
+      console.warn('[WalletService] Unused mdoc device key not removed:', error);
+    }
+  }
+
+  private async deleteHolderKey(credentialId: string): Promise<void> {
+    this.holderKeys.delete(credentialId);
+    await deleteHolderKeyDb(credentialId);
   }
 
   async seedMalicious() {
@@ -1244,6 +1395,14 @@ export class WalletService {
       },
     ];
 
+    const selectedIds = requirements.flatMap((r) => r.selected_credential_id ?? []);
+    await this.requirePresentable(selectedIds);
+
+    // Written only after every credential of the request is confirmed: a refusal must not leave a
+    // success entry for another one.
+    const usageEntries: Array<Parameters<AuditLog['append']>> = [];
+    const noteUsage = (...entry: Parameters<AuditLog['append']>) => usageEntries.push(entry);
+
     for (const req of requirements) {
       const selectedId = req.selected_credential_id;
       if (!selectedId) continue;
@@ -1265,7 +1424,7 @@ export class WalletService {
         throw new Error(`Failed to load credential data for ${selectedId}`);
       }
 
-      await this.auditLog.append('KEY_USED', selectedId, {
+      noteUsage('KEY_USED', selectedId, {
         context: 'CREDENTIAL_DECRYPTION',
         decision_id: capsule.decision_id,
         requirement_type: req.credential_type,
@@ -1293,7 +1452,7 @@ export class WalletService {
           `📄 mdoc [${mdocPayload.docType}] selective disclosure: ${Object.keys(disclosure).join(', ')}`
         );
 
-        await this.auditLog.append('VP_GENERATED', selectedId, {
+        noteUsage('VP_GENERATED', selectedId, {
           context: 'MDOC_PRESENTATION',
           decision_id: capsule.decision_id,
           claims_shared: Object.keys(disclosure),
@@ -1405,6 +1564,10 @@ export class WalletService {
         // credentialId intentionally omitted to prevent discovery
       });
     }
+
+    // A credential or its device key may have been deleted since it was read, e.g. in another tab.
+    await this.requirePresentable(selectedIds);
+    for (const entry of usageEntries) await this.auditLog.append(...entry);
 
     logs.push(`✅ Presentation Bundle Prepared (${bundles.length} VCs)`);
 
@@ -1710,6 +1873,34 @@ export class WalletService {
     return stored?.privateKey;
   }
 
+  /** Throws unless all these credentials are stored and the mdocs among them have their key. */
+  private async requirePresentable(ids: string[]): Promise<void> {
+    if (!this.storage) throw new Error('Wallet locked');
+    const stored = await this.storage.getAllMetadata();
+    for (const id of ids) {
+      const meta = stored.find((m) => m.id === id);
+      if (!meta) throw new Error(`Credential ${id} not found.`);
+      if (meta.format !== 'mso_mdoc') continue;
+      const mdoc = await this.storage.load<{ cborBase64?: string }>(id);
+      await this.requireMdocDeviceKey(id, mdoc?.cborBase64);
+    }
+  }
+
+  /**
+   * The device key of a stored mdoc. Throws if it is missing or not the one its MSO names. On the
+   * online path this is a check inside the wallet only: no DeviceAuth is sent, so the verifier
+   * gets no proof of the key.
+   */
+  private async requireMdocDeviceKey(id: string, cborBase64?: string): Promise<CryptoKey> {
+    requireWebLocks();
+    const deviceKey = await this.resolveHolderKey(id);
+    if (!deviceKey) throw new Error('mdoc device key unavailable — credential is not device-bound');
+    if (!cborBase64 || !(await isMdocDeviceKey(deviceKey, base64ToUint8Array(cborBase64)))) {
+      throw new Error('mdoc device key does not match the key named in the credential');
+    }
+    return deviceKey;
+  }
+
   /** Retained holder keypair for a batch member (session-scoped; consumed at presentation in C1). */
   getHolderKey(credentialId: string): CryptoKeyPair | undefined {
     return this.holderKeys.get(credentialId);
@@ -1721,16 +1912,30 @@ export class WalletService {
    * The credential is stored as a JSON-serializable wrapper containing
    * the raw CBOR bytes (base64-encoded), docType, and extracted claims.
    * Format is tagged as 'mso_mdoc' in metadata.
+   *
+   * @param mdocCborBytes - CBOR of `{ nameSpaces, issuerAuth }` (the IssuerSigned part)
+   * @param deviceKey - the key pair the credential was issued for. Rejected if the MSO names
+   *   another key or the private key is extractable. Without it the credential is stored, but
+   *   never disclosed, in person or online.
+   * @throws if `id` is already stored: replacing it could destroy a usable credential.
    */
   async addMdocCredential(
     id: string,
     mdocCborBytes: Uint8Array,
     docType: string,
     issuerDid: string,
-    claimNames: string[]
+    claimNames: string[],
+    deviceKey?: CryptoKeyPair
   ): Promise<void> {
+    requireWebLocks();
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
+    if (deviceKey?.privateKey.extractable) {
+      throw new Error('mdoc device key must be non-extractable');
+    }
+    if (deviceKey && !(await isMdocDeviceKey(deviceKey.privateKey, mdocCborBytes))) {
+      throw new Error('mdoc device key does not match the key named in the credential');
+    }
 
     // Store as JSON wrapper with base64-encoded CBOR for SecureStorage compatibility
     const payload = {
@@ -1748,7 +1953,18 @@ export class WalletService {
       format: 'mso_mdoc',
     };
 
-    await this.storage.save(id, payload, meta);
+    const storage = this.storage;
+    await withCredentialKeyPairLock(async () => {
+      if (await storage.has(id)) throw new Error(`Credential already stored: ${id}`);
+      // Key first: a failed key write leaves no credential, a failed credential write no key.
+      if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
+      try {
+        await storage.save(id, payload, meta);
+      } catch (error) {
+        if (deviceKey) await this.discardUnusedHolderKey(id);
+        throw error;
+      }
+    });
     await this.auditLog.append('KEY_USED', id, {
       context: 'MDOC_ISSUANCE',
       issuer: issuerDid,
@@ -2024,6 +2240,7 @@ export class WalletService {
     decision?: { decisionId?: string; correlationId?: string; verifierDid?: string }
   ): Promise<Uint8Array> {
     if (!this.storage) throw new Error('Wallet locked');
+    requireWebLocks();
 
     const requestNonce = decision?.decisionId ?? `proximity-${crypto.randomUUID()}`;
     const correlationId = resolveCorrelationId({
@@ -2100,18 +2317,30 @@ export class WalletService {
       }
     }
 
-    // 2. Device Authentication (DeviceSigned)
-    // For PoC, we use COSE_Sign1 with the identity key.
-    // In real mDL this would use a separate DeviceKey and the issuer MSO
-    // (mdoc.get('issuerAuth')); here we emit a placeholder DeviceAuth.
+    // Send nothing if no element is disclosed: the MSO alone would already make this
+    // credential recognizable to the reader.
+    if (disclosedElements.length === 0) throw new Error('No authorized element available');
 
-    // Placeholder for real DeviceAuth creation
+    // 2. Device Authentication (DeviceSigned), ISO/IEC 18013-5 §9.1.3:
+    //    detached COSE_Sign1 by the MSO-bound device key over DeviceAuthenticationBytes.
+    //    No device key, or not the one the MSO names → no presentation (fail-closed).
+    const deviceKey = await this.requireMdocDeviceKey(credId, credData.cborBase64);
+    const deviceNameSpacesBytes = mdocEncode(new Map());
     const deviceAuth: import('@askmi/mdoc').DeviceAuth = {
-      deviceSignature: new Uint8Array([0xde, 0xad, 0xbe, 0xef]), // Mock signature
+      deviceSignature: await createSign1({
+        payload: buildDeviceAuthenticationBytes(
+          sessionTranscript,
+          credData.docType,
+          deviceNameSpacesBytes
+        ),
+        privateKey: deviceKey,
+        detachedPayload: true,
+      }),
     };
 
     const deviceSigned: import('@askmi/mdoc').DeviceSigned = {
       nameSpaces: new Map(),
+      nameSpacesBytes: deviceNameSpacesBytes,
       deviceAuth,
     };
 
@@ -2409,12 +2638,32 @@ export class WalletService {
   }
 
   /**
-   * Delete a credential from the wallet.
+   * Delete a credential and its holder private key from the wallet.
    * Returns true if the credential existed and was removed, false otherwise.
+   * @throws DeletionIncompleteError if the key is deleted but the credential is still stored.
+   *   Any other error means that nothing was deleted. Both can be retried.
+   * @throws WebLocksRequiredError for an mdoc in a browser without Web Locks.
    */
   async deleteCredential(id: string): Promise<boolean> {
     if (!this.storage) throw new Error('Wallet locked');
-    return this.storage.delete(id);
+    const storage = this.storage;
+    const remove = async (): Promise<boolean> => {
+      // Key first: a failure must never leave a private key behind unnoticed.
+      await this.deleteHolderKey(id);
+      try {
+        return await storage.delete(id);
+      } catch (error) {
+        throw new DeletionIncompleteError(
+          'The credential is still stored. Any private key for it is already deleted. ' +
+            'Delete it again to finish.',
+          error
+        );
+      }
+    };
+    const stored = (await storage.getAllMetadata()).find((meta) => meta.id === id);
+    // An ID that is not stored may be an mdoc that another tab is writing right now.
+    const needsLock = stored ? stored.format === 'mso_mdoc' : webLocks() !== undefined;
+    return needsLock ? withCredentialKeyPairLock(remove) : remove();
   }
 
   /**
@@ -2423,9 +2672,13 @@ export class WalletService {
    * resets in-memory state so a subsequent initialize() re-seeds from a clean slate.
    * The device passkey/identity meta is cleared separately at the UI layer
    * (WebAuthnService.clearRegistration) so the next start re-enrolls.
+   * A failed reset leaves the wallet locked; it can be retried without unlocking.
+   * Also works without Web Locks, where no tab can write an mdoc.
+   * @throws ResetBlockedError if another tab holds the lock for too long. Nothing is deleted.
+   * @throws DeletionIncompleteError if only part of the data is deleted.
    */
   async resetWallet(): Promise<void> {
-    await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+    // Before anything is deleted: a reset that fails must not leave keys usable in memory.
     this.storage = null;
     this.policyEngine = null;
     this.policyManifest = null;
@@ -2434,6 +2687,41 @@ export class WalletService {
     this.holderKeys.clear();
     this.initPromise = null;
     this.initialized = false;
+
+    const locks = webLocks();
+    if (!locks) return this.wipeStores();
+
+    // With Web Locks, never wipe without the lock: an operation in another tab could otherwise
+    // fail for its caller and still be stored, or lose its key.
+    let started = false;
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), RESET_LOCK_WAIT_MS);
+    try {
+      await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal: giveUp.signal }, () => {
+        started = true;
+        return this.wipeStores();
+      });
+    } catch (error) {
+      throw started ? error : new ResetBlockedError(error);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async wipeStores(): Promise<void> {
+    // Keys first, for the same reason as in deleteCredential().
+    await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    try {
+      await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
+      // Again, for browsers without Web Locks: a tab with an older wallet version may have
+      // stored a key in the meantime.
+      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    } catch (error) {
+      throw new DeletionIncompleteError(
+        'Some wallet data may still be stored. Reset the wallet again to finish.',
+        error
+      );
+    }
   }
 
   /**

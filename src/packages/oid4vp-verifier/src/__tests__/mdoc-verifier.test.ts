@@ -12,6 +12,7 @@ import {
   encode,
   encodeEmbeddedCbor,
   exportCoseKey,
+  embedCbor,
   MDL_DOCTYPE,
   buildDeviceAuthenticationBytes,
   MDL_NAMESPACE,
@@ -107,6 +108,7 @@ function bytesToBase64url(bytes: Uint8Array): string {
 async function buildDeviceResponseBase64(opts?: {
   skipDeviceSigned?: boolean;
   wrongDeviceKey?: boolean;
+  untaggedDeviceNameSpaces?: boolean;
   docType?: string;
 }): Promise<string> {
   const items = [
@@ -145,7 +147,7 @@ async function buildDeviceResponseBase64(opts?: {
 
   if (deviceSignature) {
     document.deviceSigned = {
-      nameSpaces: new Map(),
+      nameSpaces: opts?.untaggedDeviceNameSpaces ? new Map() : embedCbor(new Map()),
       deviceAuth: { deviceSignature },
     };
   }
@@ -229,6 +231,20 @@ describe('verifyMdocPresentation', () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors.some(e => e.includes('failed verification'))).toBe(true);
+    expect(Object.keys(result.disclosedClaims)).toHaveLength(0);
+  });
+
+  it('fail-closed: DeviceNameSpaces without Tag 24 is rejected although the signature matches', async () => {
+    const b64 = await buildDeviceResponseBase64({ untaggedDeviceNameSpaces: true });
+    const result = await verifyMdocPresentation({
+      deviceResponseBase64: b64,
+      sessionTranscript: makeSessionTranscript(),
+      issuerPublicKey: issuerKeyPair.publicKey,
+      now: new Date('2026-06-15T00:00:00Z'),
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.join()).toContain('Tag 24');
     expect(Object.keys(result.disclosedClaims)).toHaveLength(0);
   });
 
