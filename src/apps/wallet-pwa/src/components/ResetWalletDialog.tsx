@@ -84,7 +84,8 @@ export const ResetWalletDialog: React.FC<ResetWalletDialogProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 1000,
+        // Above `.secure-backdrop` (z-index 10000): the dialog also opens from the locked screen.
+        zIndex: 10001,
         padding: 16,
       }}
     >

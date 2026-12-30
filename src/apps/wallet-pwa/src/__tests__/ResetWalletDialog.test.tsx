@@ -4,6 +4,8 @@
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ResetWalletDialog } from '../components/ResetWalletDialog';
 
 function setup(hasAuditHistory = true, onExport = vi.fn().mockResolvedValue(undefined)) {
@@ -75,5 +77,16 @@ describe('ResetWalletDialog', () => {
     setup(false);
     expect(screen.queryByRole('button', { name: 'Export signed audit report' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset wallet' })).toBeInTheDocument();
+  });
+
+  it('stacks above the locked-screen backdrop it can be opened from', () => {
+    // #359 review: on the locked screen `.secure-backdrop` stays mounted; a lower dialog is unclickable.
+    // Vitest runs from the wallet-pwa package root.
+    const appCss = readFileSync(join(process.cwd(), 'src/App.css'), 'utf8');
+    const block = appCss.match(/\.secure-backdrop\s*\{[^}]*\}/)?.[0] ?? '';
+    const backdropZ = Number(block.match(/z-index:\s*(\d+)/)?.[1]);
+    expect(backdropZ).toBeGreaterThan(0);
+    setup();
+    expect(Number(screen.getByRole('dialog').style.zIndex)).toBeGreaterThan(backdropZ);
   });
 });
