@@ -1084,6 +1084,47 @@ describe('G-03 — Wallet App', () => {
     expect(screen.getAllByText(/consent-/).length).toBeGreaterThan(0);
   });
 
+  it('labels OID4VP preparation and completion without logging response claim values', async () => {
+    await bootstrapFetchMocks('ALLOW');
+    window.history.replaceState(
+      {}, '', '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    render(<App />);
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Audit' }));
+    await screen.findByText(/Prepared claims: age/);
+    await screen.findByText(/OID4VP PROOF COMPLETE/);
+    expect(screen.queryByText(/Verifier sees:.*24/)).toBeNull();
+    expect(screen.queryByText(/POSTing VP to https:\/\/verifier/)).toBeNull();
+    expect(screen.queryByText(/no ephemeral keys to shred/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Requests' }));
+    await screen.findByRole('button', { name: /Verifier answered/i });
+    expect(screen.queryByText(/Data Forgotten/i)).toBeNull();
+  });
+
+  it('keeps OID4VP delivery unknown if submission fails without a response', async () => {
+    await bootstrapFetchMocks('ALLOW');
+    window.history.replaceState(
+      {}, '', '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    const jsonFetch = vi.mocked(fetch);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/direct_post')) throw new TypeError('synthetic timeout');
+      return jsonFetch(input, init);
+    }) as unknown as typeof fetch);
+    render(<App />);
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Audit' }));
+    await screen.findByText(/Presentation delivery could not be confirmed \(unknown\)/);
+    expect(walletServiceMockState.logVpSent).not.toHaveBeenCalled();
+    expect(screen.queryByText(/OID4VP PROOF COMPLETE/)).toBeNull();
+    expect(screen.queryByText(/Data Forgotten/i)).toBeNull();
+  });
+
   it('records a rejected delivery when the verifier answers without a JSON body', async () => {
     await bootstrapFetchMocks('ALLOW');
     window.history.replaceState(

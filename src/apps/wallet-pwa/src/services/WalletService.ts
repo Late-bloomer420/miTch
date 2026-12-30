@@ -485,7 +485,7 @@ export class ResetBlockedError extends Error {
   }
 }
 
-/** Web Locks of this browser. Only mdoc operations and the reset use them. */
+/** Web Locks coordinate mdoc changes, single-use SD-JWT release and the reset. */
 function webLocks(): LockManager | undefined {
   return globalThis.navigator?.locks;
 }
@@ -2088,13 +2088,13 @@ export class WalletService {
   /**
    * ADOPT-0b: Build a real SD-JWT presentation from a stored SD-JWT VC.
    *
-   * Loads the stored SD-JWT VC + holder private JWK via `getSdJwtVc`, imports
-   * the holder key as a non-extractable signing key, and delegates to
-   * `buildSdJwtPresentation` (Task 1) to perform selective disclosure and
-   * append the Key Binding JWT.
+   * Loads one encrypted credential revision, imports the holder key as a
+   * non-extractable signing key, and builds the proof locally. For single-use
+   * credentials the proof is not returned until conditional consumption of
+   * that exact revision commits. A later network failure never makes it reusable.
    *
-   * Returns null if the decision does not authorize this credential and its
-   * claims, or if the selected SD-JWT VC is missing.
+   * Returns null for unauthorized, missing, consumed or concurrently changed
+   * credentials. Consumption is not a claim that the proof was transmitted.
    */
   async presentStoredSdJwtVc(
     credentialId: string,
@@ -2102,32 +2102,76 @@ export class WalletService {
     opts: { aud: string; nonce: string; approvedDecisionId?: string; presenceProof?: string },
     capsule?: DecisionCapsule | null
   ): Promise<{ vpToken: string; disclosedClaims: Record<string, unknown> } | null> {
-    const claims = authorizeStoredPresentation(capsule, {
+    const request = {
       credentialId,
       verifierId: opts.aud,
       nonce: opts.nonce,
-      requestedClaims: requestedClaimNames,
+      requestedClaims: [...requestedClaimNames],
       approvedDecisionId: opts.approvedDecisionId,
       presenceProof: opts.presenceProof,
-    });
+    };
+    const claims = authorizeStoredPresentation(capsule, request);
     if (claims.length === 0) return null;
-    const metadata = await this.getCredentials();
-    if (!metadata.some((meta) => meta.id === credentialId && meta.format === 'sd-jwt-vc')) {
-      return null;
+    const decisionId = capsule?.decision_id;
+    const expiresAt = capsule?.expires_at;
+    const verdict = capsule?.verdict;
+    const stillAuthorized = () => {
+      if (capsule?.decision_id !== decisionId || capsule?.expires_at !== expiresAt ||
+          capsule?.verdict !== verdict) return false;
+      const current = authorizeStoredPresentation(capsule, request);
+      return current.length === claims.length && current.every((claim, index) => claim === claims[index]);
+    };
+    const storage = this.storage;
+    if (!storage) throw new Error('Wallet locked');
+    const record = await storage.loadForPresentation<{
+      sdJwtVc?: string;
+      holderPrivateJwk?: JsonWebKey;
+    }>(credentialId, 'sd-jwt-vc');
+    if (!record?.payload?.sdJwtVc || !record.payload.holderPrivateJwk) return null;
+    const prepare = async () => {
+      if (this.storage !== storage || !stillAuthorized()) return null; // a reset or relock superseded this call
+      const holderKey = await crypto.subtle.importKey(
+        'jwk',
+        record.payload.holderPrivateJwk!,
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['sign']
+      );
+      const prepared = await buildSdJwtPresentation(record.payload.sdJwtVc!, claims, holderKey, {
+        aud: request.verifierId,
+        nonce: request.nonce,
+      });
+      if (this.storage !== storage || !stillAuthorized()) return null;
+      if (record.metadata.singleUse === true) {
+        // The token remains local until the durable tombstone commits. Only one
+        // caller may return a token from this revision; deletion wins against CAS.
+        if (!await storage.consumeForPresentation(record.metadata, record.revision)) return null;
+      }
+      // Expiry during the commit conservatively burns the record without
+      // releasing the proof; expiry does not restore eligibility for reuse.
+      return this.storage === storage && stillAuthorized() ? prepared : null;
+    };
+    if (record.metadata.singleUse !== true) {
+      const prepared = await prepare();
+      return this.storage === storage && stillAuthorized() ? prepared : null;
     }
-    const stored = await this.getSdJwtVc(credentialId);
-    if (!stored) return null;
-    const holderKey = await crypto.subtle.importKey(
-      'jwk',
-      stored.holderPrivateJwk,
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['sign']
-    );
-    return buildSdJwtPresentation(stored.sdJwtVc, claims, holderKey, {
-      aud: opts.aud,
-      nonce: opts.nonce,
-    });
+
+    // Coordinate single-use release with the existing cross-tab reset lock.
+    // No browser-local unlocked fallback for this profile. A stale snapshot
+    // after waiting still loses the storage CAS.
+    const locks = webLocks();
+    if (!locks) return null;
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), RESET_LOCK_WAIT_MS);
+    try {
+      const prepared = await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal: giveUp.signal }, async () => {
+        clearTimeout(timer);
+        return prepare();
+      });
+      return this.storage === storage && stillAuthorized() ? prepared : null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

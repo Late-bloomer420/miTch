@@ -249,3 +249,31 @@ notes](../../../deploy/cloudflare-worker/README.md#public-boolean-only-age-profi
 + 2026-03-18: STRIDE-Tabelle vollständig (22 Einträge, alle belegt), 3 Test-Szenarien, Gap-Analyse (4 Gaps), Fail-Closed Acceptance-Bewertung. Status bleibt PROPOSED (externer Review offen).
 + 2026-06-08: Sprint-1-Mitigations (Identity Firewall → I-8) und Sprint-Proof-Randomization-Mitigations (Ephemeral Holder Binding + Single-Use Pool → I-9) als STRIDE-Zeilen integriert; D-4 (Traffic-Analyse → Anti-Fingerprinting) ergänzt; Verifier-Collusion-Szenario Residualrisiko aktualisiert (Jitter ist belegt); GAP-3 auf "teilweise belegt" runtergestuft; Manifest-Prinzip-Abdeckung um I-8/I-9/D-4 erweitert. Status: **Accepted (technical) — pending external review** (GAP-4 🔴 bleibt). Siehe `docs/tasks/SPRINT_04_THREAT_MODEL_FINALIZATION.md`.
 + 2026-07-13: **SECURE-1 Reconciliation.** (1) **GAP-2 korrigiert:** `shared-crypto/src/recovery.ts` implementiert echtes Shamir-Secret-Sharing (2-of-3, GF(2⁸)) Trust-Circle-Recovery, verdrahtet in `WalletService.ts` + `App.tsx`; GAP-2-Status auf „geschlossen mit Residual" (kein Remote-Wipe; Guardian-Trust-Annahmen). (2) **GAP-3 mitigiert:** SECURE-1 fand keinen sekretabhängigen I/O-Branch; bounded-variance Regressions-Guard hinzugefügt; Residual dokumentiert (echte Konstant-Zeit in V8 unerreichbar). (3) **STRIDE erweitert:** 5 neue Einträge (T-7 policy-persist, T-8 key-field-mismatch, T-9 WebAuthn-false-success-stub, T-10 IndexedDB-swallow, I-10 credential-sig-verification) aus SECURE-1 F-01/F-02/F-03/F-14/F-16/F-18. I-6 um F-04 fail-closed geo-scope ergänzt (augmented, not a new row). (4) **Fail-Closed-Acceptance-Tabelle** auf 30 STRIDE-Einträge + neue GAP-Statuszeilen aktualisiert. GAP-1 🟡 und GAP-4 🔴 bleiben offen. Verifiziert: 46/46 Turbo-Tasks grün (2026-07-13). Siehe `docs/qa/SECURE_1_GAP_CLOSURE_2026-07-13.md`.
+
+
+## Scoped threat-model addendum — stored SD-JWT #171 (2026-12-30, review candidate)
+
+Related: I-9, T-08/EV-03 in the separate threat roadmap, #171 and #429. The
+existing historical table is not reclassified. On master dcdfd6e the stored
+SD-JWT method returned two proofs from one issuer-signed synthetic member
+with distinct request nonces. A second service instance could also present it,
+and a deletion during preparation did not prevent release.
+
+The candidate uses one revision read and a conditional committed tombstone
+replacement before release, under the existing reset lock; absent lock or
+atomic adapter => deny release. Negative vectors cover sequential/concurrent
+release, fresh instance/reload, deletion or replacement, actual IDB abort,
+same-instance reset, preparation error, unavailable lock/adapter, capsule
+expiry during lock grant/preparation/commit, changed allowed claims. No
+expired or changed authorization releases a token; an already committed
+tombstone remains consumed. The
+explicit reusable control must not change. This mitigates ordinary concurrent
+callers for the same stored revision, **not** deliberate local index
+tampering, backup rollback, reimported copies, old binaries, physical erasure,
+multi-show unlinkability, issuer-verifier collusion or delivery confirmation.
+A blocked or uncertain transmission can cost a single-use credential; no retry
+release of the spent member. Legacy presentation and proximity audit semantics
+remain issue #429, and #171 remains open beyond this slice. No live/real-person
+pilot is authorized by this change.
+
+See [scoped QA record](../../qa/STORED_SDJWT_RELEASE_BOUNDARY_2026-12-30.md).

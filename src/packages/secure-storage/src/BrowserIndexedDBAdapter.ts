@@ -50,6 +50,23 @@ export class BrowserIndexedDBAdapter implements IStorageAdapter {
         });
     }
 
+    async replaceUnconsumed(expectedCiphertext: string, entry: EncryptedDocument): Promise<boolean> {
+        let replaced = false;
+        // The get and conditional put belong to the same committed write
+        // transaction: concurrent writers cannot both match the original row.
+        await this.write('replaceUnconsumed', (store) => {
+            const request = store.get(entry.id);
+            request.onsuccess = () => {
+                const current = request.result as EncryptedDocument | undefined;
+                if (!current || current.ciphertext !== expectedCiphertext ||
+                    current.indexTags.singleUse !== true || current.indexTags.consumedAt) return;
+                store.put(entry);
+                replaced = true;
+            };
+        });
+        return replaced;
+    }
+
     async load(id: string): Promise<EncryptedDocument | null> {
         const db = await this.dbPromise;
         return new Promise((resolve, reject) => {

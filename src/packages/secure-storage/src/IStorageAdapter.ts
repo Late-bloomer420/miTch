@@ -20,6 +20,15 @@ export interface IStorageAdapter {
     save(entry: EncryptedDocument): Promise<void>;
 
     /**
+     * Atomically replace one unchanged, unconsumed single-use document. The
+     * expected ciphertext is its encrypted revision; never create a missing
+     * record or overwrite a changed/consumed record. Success means committed.
+     * Optional for external adapters; single-use presentation fails closed
+     * without this capability.
+     */
+    replaceUnconsumed?(expectedCiphertext: string, entry: EncryptedDocument): Promise<boolean>;
+
+    /**
      * Load an encrypted document by ID.
      */
     load(id: string): Promise<EncryptedDocument | null>;
