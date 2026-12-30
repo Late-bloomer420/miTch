@@ -177,6 +177,11 @@ function WalletApp() {
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
+  // What the verifier asked for and does not get, for one decision. `claims` stays undefined
+  // when the credential could not be read: the consent screen then makes no statement.
+  const [heldBack, setHeldBack] = useState<{ capsule: DecisionCapsule; claims?: string[] } | null>(
+    null
+  );
   const [currentPolicy, setCurrentPolicy] = useState<PolicyManifest | null>(null);
   const [currentRequest, setCurrentRequest] = useState<VerifierRequest | null>(null);
   const [showPrivacyAudit, setShowPrivacyAudit] = useState(false);
@@ -439,6 +444,28 @@ function WalletApp() {
       window.alert?.(message);
     }
   }, []);
+
+  // Resolve the held-back list before the consent screen opens, so nothing moves under the
+  // user's finger once Approve is visible.
+  const consentCapsule = showConsent ? evaluationResult?.decisionCapsule : undefined;
+  useEffect(() => {
+    if (!consentCapsule) return;
+    let current = true;
+    const resolve = async () => {
+      let claims: string[] | undefined;
+      try {
+        claims = await walletRef.current.getHeldBackClaims(consentCapsule);
+      } catch {
+        // No error details: a parse error can quote credential content.
+        console.warn('Held-back claims unavailable');
+      }
+      if (current) setHeldBack({ capsule: consentCapsule, claims });
+    };
+    void resolve();
+    return () => {
+      current = false;
+    };
+  }, [consentCapsule]);
 
   // Auto-scroll Audit Log (UX-05)
   useEffect(() => {
@@ -2011,8 +2038,9 @@ function WalletApp() {
       ) : null}
 
       {/* ConsentModal */}
-      {showConsent && evaluationResult?.decisionCapsule && (
+      {showConsent && evaluationResult?.decisionCapsule && heldBack?.capsule === evaluationResult.decisionCapsule && (
         <ConsentModal
+          heldBack={heldBack.claims}
           capsule={evaluationResult.decisionCapsule}
           reasonCodes={evaluationResult.reasonCodes}
           timeoutMinutes={currentPolicy?.globalSettings?.requireConsentTimeoutMinutes}

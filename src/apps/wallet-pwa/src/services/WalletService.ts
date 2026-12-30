@@ -52,7 +52,7 @@ import {
   MDL_DOCTYPE,
   MDL_NAMESPACE,
 } from '@askmi/mdoc';
-import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
+import { authorizeStoredPresentation, heldBackClaims } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import {
   isPublicDemoAgeCredential,
@@ -2083,6 +2083,38 @@ export class WalletService {
       | null;
     if (!data?.sdJwtVc || !data.holderPrivateJwk) return null;
     return { sdJwtVc: data.sdJwtVc, holderPrivateJwk: data.holderPrivateJwk };
+  }
+
+  /**
+   * What the verifier asked for and does not get, for the consent screen. Checks the
+   * credentials the decision selected, because an SD-JWT VC shows its whole issuer JWT
+   * payload in every presentation. Only claim names leave this method, nothing is stored.
+   *
+   * @throws if a selected credential cannot be read: then no statement is possible.
+   */
+  async getHeldBackClaims(capsule: DecisionCapsule): Promise<string[]> {
+    const clearFields: Record<string, unknown>[] = [];
+    for (const req of capsule.authorized_requirements ?? []) {
+      const id = req.selected_credential_id;
+      if (!this.storage || !id) throw new Error('Selected credential unavailable');
+      const data = await this.storage.load<Record<string, unknown>>(id);
+      if (!data) throw new Error('Selected credential unavailable');
+      if (typeof data.sdJwtVc === 'string') {
+        const payload = data.sdJwtVc.split('~')[0].split('.')[1];
+        const bytes = base64ToUint8Array(payload.replace(/-/g, '+').replace(/_/g, '/'));
+        clearFields.push(JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>);
+      } else {
+        // generatePresentation() names type and issuer next to the disclosed claims, and the
+        // subject id when the credential has its own holder key.
+        clearFields.push({
+          type: req.credential_type,
+          iss: req.issuer_trust_refs,
+          issuer: req.issuer_trust_refs,
+          ...(data.id && (await this.resolveHolderKey(id)) ? { id: data.id, sub: data.id } : {}),
+        });
+      }
+    }
+    return heldBackClaims(capsule, clearFields);
   }
 
   /**

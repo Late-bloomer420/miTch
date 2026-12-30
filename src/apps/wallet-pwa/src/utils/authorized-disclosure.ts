@@ -27,44 +27,61 @@ export function authorizedDisclosureClaims(
   return out;
 }
 
-/**
- * Fields every SD-JWT presentation carries in the clear: registered claims of
- * the issuer JWT and of the Key Binding JWT. Selective disclosure cannot
- * withhold them once the issuer put them there.
- */
-const ALWAYS_VISIBLE_FIELDS: ReadonlySet<string> = new Set([
-  'iss', 'sub', 'aud', 'exp', 'nbf', 'iat', 'jti', 'vct', 'vct#integrity', 'cnf', 'status',
-  '_sd', '_sd_alg', 'nonce', 'sd_hash',
-]);
+/** `$.status.status_list` → `['status', 'status_list']`; `$` (the whole credential) → `[]`. */
+function pathSegments(path: string): string[] {
+  return path.split(/[.[\]'"]+/).filter((segment) => segment !== '' && segment !== '$');
+}
 
-/** Top-level field a requested claim path points into: `status.status_list` → `status`. */
-function topLevelField(path: string): string {
-  return path.replace(/^\$?\.?(\[['"]?)?/, '').split(/[.[\]'"]/)[0];
+/** Same claim, or one is a part of the other. `*` matches any name. */
+function overlaps(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [x, y] = [pathSegments(a), pathSegments(b)];
+  return x
+    .slice(0, y.length)
+    .every((segment, i) => segment === y[i] || segment === '*' || y[i] === '*');
+}
+
+/** Whether `path` names something that `fields` really holds (own properties only). */
+function holds(fields: unknown, path: string): boolean {
+  let nodes: unknown[] = [fields];
+  if (Object.prototype.hasOwnProperty.call(fields ?? {}, path)) return true;
+  for (const segment of pathSegments(path)) {
+    nodes = nodes.flatMap((node) => {
+      if (typeof node !== 'object' || node === null) return [];
+      if (segment === '*') return Object.values(node);
+      return Object.prototype.hasOwnProperty.call(node, segment)
+        ? [(node as Record<string, unknown>)[segment]]
+        : [];
+    });
+  }
+  return nodes.length > 0;
 }
 
 /**
  * Claim names the verifier asked for as raw values and does not get: requested,
- * but neither allowed for disclosure nor answered by a proof, in any requirement.
- * Display only. Where we cannot be sure, we say nothing: a requirement without
- * `requested_claims` contributes nothing, and always-visible credential fields
- * are never reported as held back.
+ * but neither allowed for disclosure, nor answered by a proof, nor readable
+ * anyway because the presented credentials carry it in the clear.
+ * Display only. A requirement without `requested_claims` contributes nothing, so
+ * an unknown request never turns into a statement.
+ *
+ * @param clearFields what each selected credential reveals whenever it is presented
+ *   (for an SD-JWT VC: the issuer JWT payload). Read from the real credential, see
+ *   `WalletService.getHeldBackClaims`; never a guess from a list of field names.
  */
 export function heldBackClaims(
-  capsule: Pick<DecisionCapsule, 'authorized_requirements'>
+  capsule: Pick<DecisionCapsule, 'authorized_requirements'>,
+  clearFields: readonly Record<string, unknown>[]
 ): string[] {
   const requirements = capsule.authorized_requirements ?? [];
-  const disclosed = new Set(requirements.flatMap((req) => req.allowed_claims ?? []));
+  const disclosed = requirements.flatMap((req) => req.allowed_claims ?? []);
   const proven = new Set(requirements.flatMap((req) => req.proven_claims ?? []));
   const requested = requirements.flatMap((req) => req.requested_claims ?? []);
-  return [...new Set(requested)].filter((name) => {
-    const field = topLevelField(name);
-    return (
-      !disclosed.has(name) &&
-      !disclosed.has(field) &&
+  return [...new Set(requested)].filter(
+    (name) =>
       !proven.has(name) &&
-      !ALWAYS_VISIBLE_FIELDS.has(field)
-    );
-  });
+      !disclosed.some((claim) => overlaps(claim, name)) &&
+      !clearFields.some((fields) => holds(fields, name))
+  );
 }
 
 /** Authorize a single stored credential for this presentation before opening its payload. */

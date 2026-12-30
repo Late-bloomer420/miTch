@@ -12,6 +12,7 @@ import {
   createSDJWTDisclosures,
   issueSDJWTVC,
 } from '@askmi/shared-crypto';
+import type { DecisionCapsule } from '@askmi/shared-types';
 import { WalletService } from '../services/WalletService';
 import { authorizedDisclosureClaims, heldBackClaims } from '../utils/authorized-disclosure';
 
@@ -146,11 +147,12 @@ describe('heldBackClaims', () => {
       authorized_requirements: [req(['a', 'b', 'x'], ['a']), req(['b', 'x', 'p'], ['b'], ['p'])],
     };
     const requested = ['a', 'b', 'x', 'p'];
-    expect(heldBackClaims(capsule)).toEqual(['x']);
+    expect(heldBackClaims(capsule, [])).toEqual(['x']);
     expect(authorizedDisclosureClaims(capsule, requested)).toEqual(['a', 'b']);
   });
 
-  it('never calls a field held back that the presentation always carries in the clear', async () => {
+  // Same shape as issuer-mock, plus `region`: issuer data outside selective disclosure.
+  const storeCredential = async (clear: Record<string, unknown> = {}) => {
     const issuer = await crypto.subtle.generateKey(ES256, true, ['sign', 'verify']);
     const holder = await crypto.subtle.generateKey(ES256, true, ['sign', 'verify']);
     const { _sd, disclosures } = await createSDJWTDisclosures({ age: 24, email: 'a@example.test' });
@@ -162,32 +164,76 @@ describe('heldBackClaims', () => {
         cnf: await buildCNFClaim(holder.publicKey),
         status: { status_list: { idx: 0, uri: 'https://example.test/status/1' } },
         _sd,
-      },
+        ...clear,
+      } as Parameters<typeof issueSDJWTVC>[0],
       issuer.privateKey
     );
-    const { vpToken } = await buildSdJwtPresentation(
+    const wallet = new WalletService();
+    await wallet.initialize('test-pin', 'api02-test');
+    const id = `vc-${crypto.randomUUID()}`;
+    await wallet.addSdJwtVc(
+      id,
       `${issuerJwt}~${disclosures.join('~')}~`,
-      ['age'],
-      holder.privateKey,
-      { aud: 'did:example:verifier', nonce: 'n' }
+      await crypto.subtle.exportKey('jwk', holder.privateKey)
     );
-    expect(decodeDisclosureNames(vpToken)).toEqual(['age']);
-    const payload = JSON.parse(atob(vpToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    const visible = Object.keys(payload);
-    expect(visible).toEqual(expect.arrayContaining(['iss', 'vct', 'cnf', 'status']));
+    const heldBack = (requested: string[]) =>
+      wallet.getHeldBackClaims({
+        authorized_requirements: [{ ...req(requested, ['age']), selected_credential_id: id }],
+      } as DecisionCapsule);
+    return { wallet, heldBack };
+  };
 
-    const capsule = { authorized_requirements: [req(['age', ...visible, 'email'], ['age'])] };
-    expect(heldBackClaims(capsule)).toEqual(['email']);
+  it('reads the selected credential: present clear fields are shared, absent ones are not', async () => {
+    const { heldBack } = await storeCredential();
+    expect(await heldBack(['age', 'iss', 'vct', 'cnf', 'status', 'email', 'sub', 'jti'])).toEqual([
+      'email',
+      'sub',
+      'jti',
+    ]);
   });
 
-  it('applies the same rule to nested paths', () => {
-    const requested = ['age', 'status.status_list.uri', 'cnf.jwk', "$['iss']", 'address.city', 'issuer'];
-    const capsule = { authorized_requirements: [req(requested, ['age'])] };
-    expect(heldBackClaims(capsule)).toEqual(['address.city', 'issuer']);
+  it('never calls issuer data in the clear payload held back', async () => {
+    const { heldBack } = await storeCredential({ sub: 'user-1', region: { country: 'DE' } });
+    expect(await heldBack(['age', 'sub', 'region', 'region.country', 'region.city'])).toEqual([
+      'region.city',
+    ]);
   });
 
-  it('does not call part of a shared claim held back', () => {
-    const capsule = { authorized_requirements: [req(['address', 'address.city'], ['address'])] };
-    expect(heldBackClaims(capsule)).toEqual([]);
+  it('understands nested, bracket and wildcard paths, and own properties only', async () => {
+    const { heldBack } = await storeCredential();
+    expect(
+      await heldBack(['age', 'status.status_list.uri', "$['iss']", '$', '*', 'status.x', '__proto__'])
+    ).toEqual(['status.x', '__proto__']);
+  });
+
+  it('makes no statement when the selected credential cannot be read', async () => {
+    const { wallet } = await storeCredential();
+    await expect(
+      wallet.getHeldBackClaims({
+        authorized_requirements: [{ ...req(['age', 'x'], ['age']), selected_credential_id: 'gone' }],
+      } as DecisionCapsule)
+    ).rejects.toThrow('Selected credential unavailable');
+  });
+
+  it('knows that a bundle presentation names type and issuer', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize('test-pin', 'api02-test');
+    const requirement = {
+      ...req(['age', 'issuer', 'type', 'email'], ['age']),
+      selected_credential_id: 'vc-age-789',
+      issuer_trust_refs: ['did:example:gov-issuer'],
+    };
+    expect(
+      await wallet.getHeldBackClaims({ authorized_requirements: [requirement] } as DecisionCapsule)
+    ).toEqual(['email']);
+  });
+
+  it('does not call a shared claim, or a part of it, held back', () => {
+    const capsule = {
+      authorized_requirements: [
+        req(['address', 'address.city', 'name.first', 'name'], ['address', 'name.first']),
+      ],
+    };
+    expect(heldBackClaims(capsule, [])).toEqual([]);
   });
 });

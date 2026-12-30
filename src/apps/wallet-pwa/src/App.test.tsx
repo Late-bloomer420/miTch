@@ -21,6 +21,7 @@ const walletServiceMockState = vi.hoisted(() => ({
     },
   ]),
   evaluateRequest: vi.fn(),
+  getHeldBackClaims: vi.fn(),
   generatePresentation: vi.fn(),
   logVpSent: vi.fn().mockResolvedValue(undefined),
   recordIdentityFirewallEvents: vi.fn().mockResolvedValue([]),
@@ -745,6 +746,30 @@ describe('G-03 — Wallet App', () => {
     fireEvent.click(doctor);
 
     expect(document.getElementById('btn-doctor-login')).toHaveAttribute('aria-current', 'true');
+  });
+
+  it.each([
+    ['lists what the wallet reports as held back', async () => ['shoeSize'], true],
+    [
+      'opens without a statement when the credential cannot be read',
+      async () => {
+        throw new Error('unreadable');
+      },
+      false,
+    ],
+  ])('consent screen %s', async (_name, heldBack, shown) => {
+    await bootstrapFetchMocks('PROMPT');
+    walletServiceMockState.getHeldBackClaims.mockImplementation(heldBack);
+    render(<App />);
+    await openWalletPage('Requests');
+    fireEvent.click(document.getElementById('btn-doctor-login')!);
+
+    expect(await screen.findByRole('button', { name: /approve disclosure/i })).toBeInTheDocument();
+    expect(walletServiceMockState.getHeldBackClaims).toHaveBeenCalledWith(
+      expect.objectContaining({ decision_id: 'decision-001' })
+    );
+    expect(screen.queryByText('ASKED FOR, NOT SHARED') !== null).toBe(shown);
+    expect(screen.queryByText(/shoeSize/) !== null).toBe(shown);
   });
 
   it.each([

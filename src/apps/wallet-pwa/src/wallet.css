@@ -1356,6 +1356,10 @@
 
 .consent-chip {
     display: inline-flex;
+    /* Claim names can be verifier-chosen: a long one must wrap, not be cut off. */
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
     align-items: center;
     gap: 4px;
     padding: 5px 10px;

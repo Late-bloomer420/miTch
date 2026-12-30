@@ -315,17 +315,11 @@ describe('ConsentModal — Countdown', () => {
 });
 
 describe('ConsentModal — asked for but not shared', () => {
-  const requirement = {
-    credential_type: 'EmploymentCredential',
-    allowed_claims: ['role'],
-    proven_claims: ['age >= 18'],
-    selected_credential_id: 'vc-1',
-    issuer_trust_refs: [],
-  };
-  const renderWith = (requested_claims?: string[]) =>
+  const renderWith = (heldBack?: string[]) =>
     render(
       <ConsentModal
-        capsule={makeCapsule({ authorized_requirements: [{ ...requirement, requested_claims }] })}
+        capsule={makeCapsule()}
+        heldBack={heldBack}
         reasonCodes={[]}
         onApprove={vi.fn()}
         onReject={vi.fn()}
@@ -333,33 +327,28 @@ describe('ConsentModal — asked for but not shared', () => {
     );
 
   it('lists what the verifier asked for and does not get', () => {
-    renderWith(['role', 'shoeSize']);
-    const block = screen.getByRole('group', { name: /asked for, not shared/i });
-    expect(block).toHaveTextContent('shoeSize');
-    expect(block).not.toHaveTextContent(/role/i);
+    renderWith(['shoeSize']);
+    expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(
+      'shoeSize'
+    );
   });
 
-  it('shows no block when nothing was held back', () => {
-    renderWith(['role']);
-    expect(screen.queryByRole('group', { name: /asked for, not shared/i })).toBeNull();
-  });
-
-  it('makes no statement when the original request is unknown', () => {
-    renderWith(undefined);
+  it.each([[[]], [undefined]])('shows no block for %j', (heldBack) => {
+    renderWith(heldBack);
     expect(screen.queryByText(/not shared/i)).toBeNull();
   });
 
   it.each(['__proto__', 'constructor', 'toString'])(
     'renders the verifier-chosen name "%s" as plain text',
     (name) => {
-      renderWith(['role', name]);
+      renderWith([name]);
       expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(name);
       expect(screen.getByRole('button', { name: /decline/i })).toBeInTheDocument();
     }
   );
 
   it('uses the scrolling backdrop so a long list cannot push the buttons out of reach', () => {
-    const { container } = renderWith(['role', ...Array.from({ length: 80 }, (_, i) => `extra${i}`)]);
+    const { container } = renderWith(Array.from({ length: 80 }, (_, i) => `extra${i}`));
     expect(container.querySelector('.secure-backdrop')).toHaveClass('secure-backdrop--scroll');
   });
 });

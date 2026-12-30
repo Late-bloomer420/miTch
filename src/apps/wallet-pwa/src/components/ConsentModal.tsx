@@ -15,7 +15,6 @@ import { DecisionCapsule } from '@askmi/shared-types';
 import { WebAuthnService } from '@askmi/shared-crypto';
 import { SecureZone } from './SecureZone';
 import { translateReason, translateClaim } from '../utils/i18n';
-import { heldBackClaims } from '../utils/authorized-disclosure';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,6 +33,11 @@ interface ConsentModalProps {
    * non-reuse — not merely `poolId`).
    */
   isSingleUse?: boolean;
+  /**
+   * Claims the verifier asked for and does not get (WalletService.getHeldBackClaims).
+   * undefined → could not be determined: make no statement.
+   */
+  heldBack?: string[];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
   onReportReputation?: () => void;
@@ -153,7 +157,7 @@ const DISCLOSED_CAPTION = '⚠️ Disclosed — raw value shared';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
+export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, heldBack = [], onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
 
   const [biometricState, setBiometricState] = useState<BiometricState>('idle');
   const [presenceProof, setPresenceProof] = useState<string | undefined>(undefined);
@@ -216,7 +220,6 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
   }
 
   const hasNoClaims = provenClaims.length === 0 && rawClaims.length === 0;
-  const heldBack = heldBackClaims(capsule);
 
   return (
     <div className="secure-backdrop secure-backdrop--scroll">
