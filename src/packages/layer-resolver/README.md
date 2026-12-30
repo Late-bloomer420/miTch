@@ -115,4 +115,4 @@ Determines minimum required layer for a given data type.
 
 ## License
 
-MIT - Part of AskMI project
+Apache-2.0 - Part of AskMI project
