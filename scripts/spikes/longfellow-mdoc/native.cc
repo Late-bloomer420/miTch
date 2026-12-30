@@ -17,7 +17,6 @@ constexpr char kSystem[] = "longfellow-libzk-v1";
 constexpr char kCircuit[] =
     "8d079211715200ff06c5109639245502bfe94aa869908d31176aae4016182121";
 constexpr char kDocType[] = "eu.europa.ec.av.1";
-// Same string as kDocType in this profile, but a separate mdoc identifier.
 constexpr char kNamespace[] = "eu.europa.ec.av.1";
 constexpr char kNow[] = "2026-12-13T21:00:00Z";
 
