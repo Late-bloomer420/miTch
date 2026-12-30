@@ -261,3 +261,17 @@ test('public site loads no third-party CDN stylesheets, fonts, or scripts on pag
     'site/index.html must not load external scripts'
   );
 });
+
+
+test('public explanatory copy does not promise absolute privacy, official interoperability or universal non-disclosure', () => {
+  for (const claim of ['Four steps to absolute privacy', 'No raw data ever leaves the device',
+    'Verifiable by any party, privacy preserved', 'running locally on your device, never uploaded',
+    'AskMI is the technical implementation of Art. 5(1)(c) and Art. 17',
+    'each rigorously tested and hardened against modern threats', '5</span>\n        <span class="stat-lbl">Live Use Cases']) {
+    assert(!html.includes(claim), claim);
+  }
+  assert.match(html, /the verifier receives the signed <strong>age_over_18<\/strong> Boolean and protocol metadata/);
+  assert.match(html, /Delivery and recipient retention must be evidenced separately/);
+  assert.match(html, /EUDI and ID Austria interoperability remains to be demonstrated/);
+  assert.match(html, /Illustrative scenarios/);
+});
