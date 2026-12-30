@@ -282,6 +282,26 @@ Quelle: Aussagen-Prüfung der öffentlichen Demo vom 2026-09-20 und DPIA-Arbeits
 
 ---
 
+## Gehostete Live-Demo (`askmi-live-api`) — Folgearbeit (2026-12-12)
+
+Quelle: Review der Demo-Änderungen (#381, #382, #384, #385) am 2026-12-12, gehärtet in #387 (A1) und #391 (A2). Entscheidung: [ADR-014](03-architecture/mvp/ADR-014_Hosted_Live_Demo_Cloudflare_Worker.md); Threat-Einträge HD-1 bis HD-10 in [ADR-009](03-architecture/mvp/ADR-009_Threat_Model.md); Belege: [`qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md`](qa/HOSTED_LIVE_DEMO_WORKER_2026-12-12.md). Die Demo verarbeitet nur fiktive Profile; für einen Pilot gilt zusätzlich das DPIA-Gate DP-02 bis DP-04.
+
+| ID | Prio | Status | Beschreibung | Akzeptanzkriterium |
+|---|---|---|---|---|
+| LD-01 | 🔴 P0 | ✅ | Fail-closed-Eingaben und Verifikation, `dateOfBirth` serverseitig abgelehnt (S5, S6) | #387 gemergt und live (Version `b00518f3`); Negativtests mit Grund-Assertion; seit #395 im Pflicht-Check „Build & Test“ |
+| LD-02 | 🔴 P0 | ✅ | Issuer-Schlüssel nur als Worker-Secret, kein KV-Keygen, Rotation, alter KV-Schlüssel gelöscht; Rate-Limit als Kostenbremse (S1, S4) | #391 gemergt und live (Version `519c92b1`); `kv key list --prefix "issuer:"` leer |
+| LD-03 | 🔴 P0 | ✅ | Worker als Workspace-Paket mit Lint und CI; Cross-Verify gegen `@askmi/shared-crypto`/`@askmi/oid4vp` (A3, SL-4); Deploy-Workflow nur von `master` mit Environment-Schutz; Pages-Deploy an CI koppeln; berührte Actions per SHA pinnen (PR-B) | #395 gemergt (`a33fadb`); erster Pages-Lauf nach CI ([Run 48943562394](https://github.com/Late-bloomer420/miTch/actions/runs/48943562394)); erster `deploy-worker.yml`-Lauf 2026-12-13 auf `3f5fbfa` ([Run 49157109034](https://github.com/Late-bloomer420/miTch/actions/runs/49157109034)); restliche Workflows per SHA gepinnt mit #423. Offen: Konsolidierung der beiden SD-JWT-Implementierungen (Catalog `divergent`) |
+| LD-04 | 🟡 P1 | ✅ | Wallet auf eigene Origin mit CSP und `frame-ancestors 'none'`; alten Pfad `/miTch/wallet/` stilllegen; CSP für die Seite (S2, PR-D) | #401 (eigene Origin `askmi-wallet.pages.dev`, `_headers`) und #420 (Hinweisseite statt Legacy-PWA, lokale Bereinigung, Site-CSP per `<meta>`); Live-Header und Stilllegung in [`LEGACY_WALLET_DECOMMISSION_2026-12-19.md`](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md). Rest: `style-src 'unsafe-inline'` wegen drei `<style>`-Blöcken in der Wallet; GitHub Pages kann keine HTTP-Header setzen (nur `<meta>`-CSP, kein `frame-ancestors`) |
+| LD-05 | 🟡 P1 | ✅ | Session-Store mit atomarem `consume` (ein Durable Object pro Session) (S3, PR-E) | #399 gemergt (`1d03aca`) und über `deploy-worker.yml` deployt (2026-12-13, Run oben); Nebenläufigkeit lokal unter `workerd` und in der CI-Suite geprüft ([`SESSION_QA_2026-12-12_8610dd0.md`](qa/SESSION_QA_2026-12-12_8610dd0.md)). Nicht gemessen: Atomarität auf der Cloudflare-Produktion selbst |
+| LD-06 | 🟡 P1 | 🟡 | Öffentliche Demo nur mit Boolean `age_over_18`; Wortlaut der Seite präzisieren (SL-1 bis SL-3), eine Sprache pro Oberfläche, Trust-List als `DEMO` kennzeichnen (A4, PR-F) | Boolean-Pfad mit #406 umgesetzt ([DECISION-008](03-architecture/decisions/DECISION_008_Public_Demo_Age_Threshold.md), Status „proposed for review“; [`PUBLIC_DEMO_AGE_THRESHOLD_2026-12-13.md`](qa/PUBLIC_DEMO_AGE_THRESHOLD_2026-12-13.md)); live nur `age_over_18` übertragen laut [`LEGACY_WALLET_DECOMMISSION_2026-12-19.md`](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md). Offen: Wortlaut (VeriCred-Label, Konfetti, „Real“, gemischte Sprache) und `/v1/eudi-lotl.json` mit `trustLevel` → #396 bzw. Folge-PR |
+| LD-07 | 🟡 P1 | ⏳ | **Owner-Entscheidung:** Pflicht-Reviews für `deploy/**` (oder Code-Owner); der Worker-Test läuft seit #395 im Pflicht-Check „Build & Test“ | Entscheidung festgehalten; Regelsatz entsprechend oder Begründung, warum nicht |
+| LD-08 | 🟡 P1 | ⏳ | Cloudflare-Logs: Sampling der Invocation-Logs/Traces und Aufbewahrung festlegen; Session-IDs in URLs berücksichtigen (S8) | Werte in `wrangler.jsonc` und README dokumentiert, mit Begründung |
+| LD-09 | 🟢 P2 | ⏳ | `@askmi/connect`: strukturierte Fehlercodes vom Validator statt Regex auf Freitext (öffentliche API, Owner-Freigabe nötig) | Freigabe dokumentiert; `mapValidationError` ohne Regex |
+| LD-10 | 🟢 P2 | ⏳ | Rollen trennen: Issuer, Verifier und Trust-List getrennt; Wallet-Trust-List statisch statt vom Verifier geladen (A2) — Voraussetzung für einen Pilot | Getrennte Deploys und Schlüssel; Wallet lädt keine Trust-List vom Verifier |
+| LD-11 | 🟢 P2 | ⏳ | Relying-Party-Polling-Geheimnis statt „wer die Session-ID kennt, steuert die Session“ (S7) — Voraussetzung für einen Pilot | Poll und Cancel erfordern ein Geheimnis, das nicht im Wallet-Request steht |
+
+---
+
 ## Legacy-Audit: Unlinkability-Gruppe U-01–U-23 (Traceability)
 
 Die ursprüngliche „Phase 1 — Unlinkability"-Gruppe (`U-01`–`U-23`) stammt aus dem ersten
