@@ -108,8 +108,11 @@ consumption and encryption; if one of these fails, nothing is sent but the entry
 still succeed, and miss its audit entry) or wiping without the lock after a timeout; a home-made lock for browsers without Web Locks (hard to prove safe);
 credential-first deletion (could leave a private key behind unnoticed).
 
-**Reviews.** Entire's Code review and Slop ran on each head. Entire's Security review and the miTch
-Privacy & Protocol Guardian did **not** run ("Not included in the free plan"). A second Claude agent
+**Reviews (correction, 2026-12-30).** Entire's Code review and Slop runs on `d613b99` were
+cancelled. Both completed on `3258fbb` with no new findings, but seven earlier
+findings remained and Entire Gates failed. Entire's Security review and the miTch
+Privacy & Protocol Guardian did **not** run. See the [owner decision of 2026-12-23](https://github.com/Late-bloomer420/miTch/pull/340#issuecomment-7993144925),
+which supersedes the earlier wording and authorizes synthetic use only. A second Claude agent
 without the authoring conversation reviewed `4f48ed6` read-only: no critical or high finding. Owner
 decision of 2026-12-23: this is accepted as compensating evidence for this scoped development merge,
 not as independent assurance or production approval. A second review of this kind covered `de43db7`:

@@ -7,13 +7,13 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![pnpm](https://img.shields.io/badge/maintained%20with-pnpm-cc00ff.svg)](https://pnpm.io/)
 
-**[🔴 Live Demo](https://late-bloomer420.github.io/miTch/)** — browser simulation using synthetic examples; separate from the multi-service real SD-JWT reference flow.
+**[🔴 Live Demo](https://late-bloomer420.github.io/miTch/)** — public synthetic demo with a live Edge verification path (hosted reference Wallet or explicitly selected browser simulation). Other scenarios are illustrations; the multi-service SD-JWT reference flow is separate. Not a production release or certification.
 
 ---
 
 ## What is AskMI?
 
-AskMI develops policy and verifier integration components for identity transactions. The accepted Connect design places the verifier at the relying party; the wallet retains custody and the original issuer remains authoritative. The real SD-JWT reference flow disclosed numeric `age` to the verifier in the [25 October 2026 test](docs/qa/ACTIVE_AGE_PROFILE_2026-10-25.md); returning an eligibility result to the application does not mean the verifier received only a boolean. An issuer-authenticated boolean or zero-knowledge age proof and official-wallet interoperability remain open work ([#97](https://github.com/Late-bloomer420/miTch/issues/97)).
+AskMI develops policy and verifier integration components for identity transactions. The accepted Connect design places the verifier at the relying party; the wallet retains custody and the original issuer remains authoritative. The older SD-JWT reference profile transfers numeric `age` to the verifier (source inspection, not a live retest; see the [dated 25 October 2026 QA record](docs/qa/ACTIVE_AGE_PROFILE_2026-10-25.md)). Returning an eligibility result to the application does not mean the verifier received only a Boolean. The public QR browser test on 19 December 2026 disclosed only the demo issuer-signed `age_over_18` Boolean as a substantive claim. Technical protocol identifiers were still transmitted. [QA report at its own commit `70a1a10`](https://github.com/Late-bloomer420/miTch/blob/70a1a10/docs/qa/MERCHANT_QR_BROWSER_2026-12-19.md) is not the deployed Worker revision. This issuer assertion over synthetic data is not a zero-knowledge proof, national-issuer proof or official-wallet interoperability ([#97](https://github.com/Late-bloomer420/miTch/issues/97)).
 
 - **Not a wallet product** — the reference wallet is a test harness; national EUDI wallet interoperability remains to be demonstrated
 - **Not a blockchain** — ephemeral keys, crypto-shredding, no on-chain PII
@@ -71,7 +71,8 @@ rename scope and verification notes.
 Issuer (eID/gov)  →  Wallet (Edge)  →  AskMI Policy Engine  →  Verifier (shop/hospital)
                                             ↓
                                      Profile-selected data
-                                     (numeric age in the tested reference flow)
+                          (numeric age in the historical reference flow;
+                           signed Boolean in the public demo)
 ```
 
 1. **Issuance** — Issuer issues credential (SD-JWT VC via OID4VCI; the reference service is a mock issuer)
@@ -84,6 +85,8 @@ Issuer (eID/gov)  →  Wallet (Edge)  →  AskMI Policy Engine  →  Verifier (s
 ---
 
 ## Architecture
+
+**DeviceAuth scope:** Proximity transport is simulated with a constant transcript; online mdoc key validation is local to the wallet, not verifier-side DeviceAuth. Synthetic holders only; no production clearance. Known blockers include [#348](https://github.com/Late-bloomer420/miTch/issues/348), [#428](https://github.com/Late-bloomer420/miTch/issues/428), [#429](https://github.com/Late-bloomer420/miTch/issues/429) and ADR-001 linkability.
 
 pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 
@@ -152,7 +155,7 @@ pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 |---|---|
 | **Fail-Closed** | Policy deny paths have scoped tests; HTTP session/eligibility integration is tracked in #170 |
 | **Unlinkability** | Pairwise-DID helpers reduce identifier correlation; credential/network correlation is separate |
-| **Data Minimization** | Policy-selected disclosure; numeric age is shared by the real SD-JWT demo |
+| **Data Minimization** | Policy-selected disclosure; the older reference SD-JWT profile disclosed numeric age; public demo uses the signed Boolean. These are separate paths |
 | **Crypto-Shredding** | Owned-buffer cleanup; single-use on the stored-SD-JWT path is tracked in #171 |
 | **WORM Audit** | Integrity-chained, user-readable local records; external export has its own schema |
 | **Passkey-First** | WebAuthn-based onboarding/unlock; authenticator and fallback behavior are configuration-dependent |
@@ -160,26 +163,32 @@ pnpm monorepo (Turborepo) — **29 packages, 3 apps**.
 
 ---
 
-## Compliance
+## Compliance mapping (engineering targets, not certification)
+
+The table identifies relevant mechanisms and intended coverage; it does not establish legal compliance, external conformance, or operational controls. See [maturity and limitations](docs/MATURITY_AND_LIMITATIONS.md).
 
 | Standard | Status |
 |---|---|
-| **GDPR Art. 25** | Privacy by Design — data minimization by construction |
-| **GDPR Art. 32** | WORM audit log, AES-256-GCM at rest |
-| **eIDAS 2.0 / EUDI** | OID4VP + OID4VCI + SIOPv2 + DPoP + HAIP |
+| **GDPR Art. 25** | Privacy-by-design target: policy-mediated data minimization |
+| **GDPR Art. 32** | Integrity-chained local audit helpers, AES-256-GCM storage; operational controls still deployment-specific |
+| **eIDAS 2.0 / EUDI** | Relevant protocol components and design targets; HAIP conformance and official-wallet interoperation not established |
 | **CIR (Implementing Regulation)** | Detailed component mapping ([matrix](docs/compliance/EUDI_CIR_MATRIX.md)); no certification percentage |
-| **EHDS** | Break-glass WebAuthn step-up for health data |
+| **EHDS** | Break-glass/WebAuthn design and synthetic illustrations, not deployment approval |
 
 ---
 
 ## Use Cases
 
-- **🍺 Age Verification** — Age-policy recipe; real SD-JWT demo shares numeric age
+- **🍺 Age Verification** — Public demo uses a signed Boolean; the separate older reference profile disclosed numeric age
 - **🎓 Student Discount** — Prove enrollment without sharing student ID
 - **🏥 Health Data (EHDS)** — Emergency access with WebAuthn step-up + audit trail
 - **📺 Ad-Tech Blind Provider** — Demographic verification without tracking (nullifier-based sybil protection)
 
 ---
+
+## Decision evidence and operator roles
+
+A signed merchant receipt confirms a verifier decision, not deletion. Separate willingness to pay for the receipt is not established; first measure the concrete manual check or proof it replaces. The term SDK does not determine the legal role: assess who operates the verifier, processes data, and determines purposes or essential means in the concrete deployment ([EDPB Guidelines 07/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-072020-on-the-concepts-of-controller-and-processor-in-the-gdpr_en)).
 
 ## Docs
 
