@@ -12,6 +12,14 @@ export class InMemoryStorageAdapter implements IStorageAdapter {
         this.data.set(entry.id, entry);
     }
 
+    async replaceUnconsumed(expectedCiphertext: string, entry: EncryptedDocument): Promise<boolean> {
+        const current = this.data.get(entry.id);
+        if (!current || current.ciphertext !== expectedCiphertext ||
+            current.indexTags.singleUse !== true || current.indexTags.consumedAt) return false;
+        this.data.set(entry.id, entry);
+        return true;
+    }
+
     async load(id: string): Promise<EncryptedDocument | null> {
         return this.data.get(id) ?? null;
     }

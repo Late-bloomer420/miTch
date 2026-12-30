@@ -99,6 +99,7 @@ type WalletStatus =
   | 'EVALUATING'
   | 'PROVING'
   | 'SHREDDED'
+  | 'PRESENTATION_COMPLETE'
   | 'DENIED';
 
 type DemoScenarioId = 'liquor-store' | 'doctor-login' | 'ehds-er' | 'pharmacy';
@@ -1023,6 +1024,8 @@ function WalletApp() {
     consent?: { approvedDecisionId: string; presenceProof?: string }
   ) => {
     const decisionId = capsule?.decision_id ?? null;
+    let submissionStarted = false;
+    let verifierAnswered = false;
     try {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
@@ -1047,12 +1050,12 @@ function WalletApp() {
 
       const { vpToken: vpTokenString, disclosedClaims } = presented;
 
-      addLog(`📋 Disclosed: ${Object.keys(disclosedClaims).join(', ')}`, 'info');
+      addLog(`📋 Prepared claims: ${Object.keys(disclosedClaims).join(', ')}`, 'info');
       addLog(`🔑 Key Binding JWT attached (nonce + aud bound)`, 'info');
 
       // POST direct_post to verifier redirect_uri
       const redirectUri = authRequest.redirect_uri;
-      addLog(`🚀 POSTing VP to ${redirectUri}...`, 'info');
+      addLog('🚀 Submitting prepared VP to verifier...', 'info');
 
       // U-22/U-23: Apply Anti-Fingerprinting (Padding + Uniform Headers + Jitter)
       const payload = {
@@ -1076,6 +1079,7 @@ function WalletApp() {
       await applyJitter(20, 100);
       addLog('🛡️ Applied timing jitter', 'info');
 
+      submissionStarted = true;
       const response = await fetch(redirectUri, {
         method: 'POST',
         headers: {
@@ -1084,6 +1088,8 @@ function WalletApp() {
         },
         body: paddedPayload,
       });
+
+      verifierAnswered = true;
 
       // A verifier can answer without a JSON body (e.g. a rate limiter's plain-text 429).
       // That is still a delivered, rejected presentation, not a failed transmission.
@@ -1105,14 +1111,11 @@ function WalletApp() {
 
       if (accepted) {
         addLog('✅ Verifier confirmed: Presentation VALID', 'success');
-        if (result.disclosedClaims) {
-          addLog(`👁️ Verifier sees: ${JSON.stringify(result.disclosedClaims)}`, 'info');
-        }
         setFlashAllow(true);
         setTimeout(() => setFlashAllow(false), 900);
       } else {
         addLog(
-          `⚠️ Verifier rejected: ${result.errors?.join(', ') ?? (typeof result.error === 'string' ? result.error : result.error?.message) ?? 'unknown'}`,
+          `⚠️ Verifier rejected: HTTP ${response.status}`,
           'warning'
         );
       }
@@ -1135,16 +1138,21 @@ function WalletApp() {
       addLog(`📝 Audit: ${auditEntry.outcome} — receipt ${consentReceipt.id}`, 'info');
 
       setLogs((prev) => [...prev, 'DONE|--- OID4VP PROOF COMPLETE ---']);
-      setStatus('SHREDDED');
-    } catch (error) {
+      setStatus('PRESENTATION_COMPLETE');
+    } catch {
       addLog(
-        `❌ OID4VP Proof Failed: ${error instanceof Error ? error.message : 'Unknown'}`,
+        verifierAnswered
+          ? '⚠️ Verifier answered; local completion failed.'
+          : submissionStarted
+            ? '⚠️ Presentation delivery could not be confirmed (unknown).'
+            : '❌ OID4VP proof preparation failed; no submission started.',
         'error'
       );
       setStatus('IDLE');
     } finally {
-      // B-03: No ephemeral issuer/holder keys to shred — real credential uses stored holder key.
-      addLog('🗑️ Presentation complete (no ephemeral keys to shred)', 'info');
+      // A single-use record may have been consumed before submission, even if
+      // its delivery is unknown. Refresh local metadata, not a deletion claim.
+      await loadWalletCredentials();
     }
   };
 
@@ -1458,6 +1466,7 @@ function WalletApp() {
         EVALUATING: 'btn-primary--evaluating',
         PROVING: 'btn-primary--proving',
         SHREDDED: 'btn-primary--shredded',
+        PRESENTATION_COMPLETE: 'btn-primary--shredded',
         DENIED: 'btn-primary--denied',
       }[status] ?? 'btn-primary--idle';
     const flash = flashAllow ? ' btn-primary--flash-allow' : '';
@@ -1479,6 +1488,8 @@ function WalletApp() {
         return '🔐 Generating Proof...';
       case 'SHREDDED':
         return '✓ Done — Data Forgotten';
+      case 'PRESENTATION_COMPLETE':
+        return '✓ Verifier answered';
       case 'DENIED':
         return '🚫 Access Denied';
       default:
@@ -2194,11 +2205,11 @@ function WalletApp() {
                   id="btn-liquor-store"
                   onClick={() => {
                     setActiveScenario('liquor-store');
-                    if (status === 'SHREDDED') {
+                    if (status === 'SHREDDED' || status === 'PRESENTATION_COMPLETE') {
                       setStatus('IDLE');
                       setEvaluationResult(null);
                       setLogs([]);
-                      addLog('♻️ Wallet Memory Shredded. Ready.', 'info');
+                      addLog(status === 'PRESENTATION_COMPLETE' ? 'Ready for next request.' : '♻️ Wallet Memory Shredded. Ready.', 'info');
                     } else {
                       handleProveAge();
                     }

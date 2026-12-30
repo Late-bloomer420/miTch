@@ -1473,6 +1473,7 @@ describe('WalletService — ARCH-02 authorization boundary', () => {
         await wallet.addSdJwtVc(id, 'test-credential~', await crypto.subtle.exportKey('jwk', holder.privateKey));
       }
       const load = vi.spyOn(SecureStorage.prototype, 'load');
+      const loadSnapshot = vi.spyOn(SecureStorage.prototype, 'loadForPresentation');
       const sdBuilder = vi.spyOn(await import('@askmi/shared-crypto'), 'buildSdJwtPresentation')
         .mockResolvedValue({ vpToken: 'test-vp', disclosedClaims: { [claim]: true } });
       const mdocBuilder = vi.spyOn(await import('@askmi/mdoc'), 'buildDeviceResponse')
@@ -1495,13 +1496,13 @@ describe('WalletService — ARCH-02 authorization boundary', () => {
         }
         return wallet.presentStoredSdJwtVc(id, [claim, withheld], { aud: verifier, nonce, ...consent }, capsule);
       }
-      return { present, load, sdBuilder, mdocBuilder };
+      return { present, load, loadSnapshot, sdBuilder, mdocBuilder };
     }
 
     it.each(['DENY', 'unresolved PROMPT', 'missing selection', 'empty selection', 'empty selected ID', 'credential-ID mismatch', 'verifier mismatch', 'nonce mismatch'])(
       '%s performs zero raw reads and zero builder calls',
       async (testCase) => {
-        const { present, load, sdBuilder, mdocBuilder } = await setup();
+        const { present, load, loadSnapshot, sdBuilder, mdocBuilder } = await setup();
         const capsule = presentationCapsule(id, [claim], verifier, nonce);
         if (testCase === 'DENY') capsule.verdict = 'DENY';
         if (testCase === 'unresolved PROMPT') capsule.verdict = 'PROMPT';
@@ -1521,6 +1522,7 @@ describe('WalletService — ARCH-02 authorization boundary', () => {
         if (proximity) await expect(present(capsule)).rejects.toThrow('not authorized');
         else await expect(present(capsule)).resolves.toBeNull();
         expect(load).toHaveBeenCalledTimes(0);
+        expect(loadSnapshot).toHaveBeenCalledTimes(0);
         expect(sdBuilder).toHaveBeenCalledTimes(0);
         expect(mdocBuilder).toHaveBeenCalledTimes(0);
       }
@@ -1528,25 +1530,28 @@ describe('WalletService — ARCH-02 authorization boundary', () => {
 
     if (!proximity) {
       it('accepts a PROMPT only after approval of the same decision', async () => {
-        const { present, load, sdBuilder } = await setup();
+        const { present, load, loadSnapshot, sdBuilder } = await setup();
         const capsule = presentationCapsule(id, [claim], verifier, nonce);
         capsule.verdict = 'PROMPT';
 
         await expect(present(capsule, { approvedDecisionId: 'stale-decision' })).resolves.toBeNull();
         expect(load).toHaveBeenCalledTimes(0);
+        expect(loadSnapshot).toHaveBeenCalledTimes(0);
         expect(sdBuilder).toHaveBeenCalledTimes(0);
 
         await expect(present(capsule, { approvedDecisionId: capsule.decision_id })).resolves
           .toMatchObject({ vpToken: 'test-vp' });
-        expect(load.mock.calls).toEqual([[id]]);
+        expect(load).toHaveBeenCalledTimes(0);
+        expect(loadSnapshot.mock.calls).toEqual([[id, 'sd-jwt-vc']]);
         expect(sdBuilder).toHaveBeenCalledTimes(1);
       });
     }
 
     it('ALLOW reads only the selected ID and builds with only the authorized claims', async () => {
-      const { present, load, sdBuilder, mdocBuilder } = await setup();
+      const { present, load, loadSnapshot, sdBuilder, mdocBuilder } = await setup();
       await present(presentationCapsule(id, [claim], verifier, nonce));
-      expect(load.mock.calls).toEqual([[id]]);
+      expect(load.mock.calls).toEqual(proximity ? [[id]] : []);
+      expect(loadSnapshot.mock.calls).toEqual(proximity ? [] : [[id, 'sd-jwt-vc']]);
       if (proximity) {
         expect(sdBuilder).toHaveBeenCalledTimes(0);
         expect(mdocBuilder).toHaveBeenCalledTimes(1);
