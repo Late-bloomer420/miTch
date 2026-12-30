@@ -1,18 +1,18 @@
 # miTch Legal — DSGVO-Basis & Crypto-Shredding
 
-**Quelle: docs/04-legal/MEMO_GDPR_SHREDDING.md (Dr. Jur. Stefan Weber, Wien, 2026-01-26)**
+**Quelle: docs/04-legal/MEMO_GDPR_SHREDDING.md (interner Engineering-Entwurf, 2026-01-26; keine geprüfte Rechtsmeinung, siehe BACKLOG DP-05)**
 
 ---
 
-## Kernaussage (Legal Opinion)
+## Arbeitshypothese (nicht rechtlich geprüft)
 
-Crypto-Shredding von `K_trans` (AES-256) nach Session-Abschluss erfüllt das  
-"Recht auf Löschung" nach **DSGVO Art. 17**.
+Crypto-Shredding von `K_trans` (AES-256) nach Session-Abschluss **soll** das  
+"Recht auf Löschung" nach **DSGVO Art. 17** erfüllen. Das ist eine Annahme, bis eine unabhängige Prüfung vorliegt (DP-05).
 
-Basis:
+Argumentationsbasis (ungeprüft):
 - GDPR Recital 26: Anonymisierte Daten sind keine personenbezogenen Daten mehr
-- EDPB Guidelines 04/2020: Split-Key-Encryption + Schlüsselvernichtung anonymisiert effektiv
-- Österreichische DSB: Hat Löschkonzepte anerkannt, bei denen Re-Identifikation technisch unmöglich ist
+- ~~EDPB Guidelines 04/2020~~: falsches Zitat (behandeln Standortdaten/Contact-Tracing im COVID-Kontext) — nicht verwenden
+- Österreichische DSB: im Entwurf behauptet, aber keine Entscheidung zitiert oder verifiziert
 - DSGVO Art. 32(1)(a): Verschlüsselung als explizit genannte geeignete Maßnahme
 
 ---
@@ -30,7 +30,7 @@ Ohne `K_trans`: keine Wiederherstellung möglich. Brute-Force AES-256: computati
 
 ---
 
-## Verbleibende Risiken (aus Legal Opinion)
+## Verbleibende Risiken (aus dem Entwurf)
 
 | Risiko | Mitigation |
 |---|---|
@@ -44,11 +44,11 @@ Ohne `K_trans`: keine Wiederherstellung möglich. Brute-Force AES-256: computati
 - `K_trans` darf **niemals** geloggt werden
 - `K_trans` muss im Memory sicher überschrieben werden (kein GC-Dependency)
 - Der Audit-Log darf nur Ciphertext enthalten, nie Plaintext-PII
-- Die Legal Opinion deckt **diese Implementierung** ab — Änderungen am Shredding-Mechanismus erfordern Neubewertung
+- Eine künftige Rechtsprüfung muss **die tatsächliche Implementierung** bewerten — Änderungen am Shredding-Mechanismus erfordern Neubewertung
 
 ---
 
 ## Status
 
-Legal Opinion: VORHANDEN (intern)  
+Legal Opinion: NICHT VORHANDEN — nur interner Engineering-Entwurf (DP-05)  
 Unabhängiges externes Audit: AUSSTEHEND (empfohlen vor erster kommerzieller Nutzung)

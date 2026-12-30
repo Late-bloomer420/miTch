@@ -812,6 +812,7 @@ export async function handleWorkerRequest(
           expectedVct: AGE_VCT,
           expectedKid: ACTIVE_ISSUER_KID,
           expectedStatusListUri: `${baseUrl}/status-list/1`,
+          checkRevocation: opts.checkRevocation,
           checkStatusIndex,
         });
         lastValidationFailureReason = res.failureReason;

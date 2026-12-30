@@ -12,6 +12,10 @@ What changed on `master`, one line per merged pull request, newest first.
 ## 2026-12
 
 - fix(wallet-pwa): tell the user when a request cannot be evaluated instead of failing silently ([#371](https://github.com/Late-bloomer420/miTch/pull/371))
+- docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
+- fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))
+- docs(license): align all in-repo license statements with the Apache-2.0 root `LICENSE`
+- fix(mdoc): API-04 remainder — received DeviceNameSpacesBytes, OpenID4VP 1.0 handover, device-bound wallet DeviceAuth ([#340](https://github.com/Late-bloomer420/miTch/pull/340)) — evidence: [`API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md`](docs/qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md)
 - fix(site,ci): remove third-party Google Fonts CDN requests and unused CSP font origins from `site/index.html`, pin remaining GitHub Actions in `ci-security.yml` and `container-smoke.yml` to 40-char commit SHAs, and add regression guards — evidence: [`PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md`](docs/qa/PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md)
 - fix(deps): override semver 7 to >=7.8.6 <8 for GHSA-rfgr-cjwv-66j6
 - feat(site,pages): retire legacy `/miTch/wallet/` PWA on GitHub Pages with static notice, redirect to `askmi-wallet.pages.dev`, scoped local cleanup, site CSP meta, and fail-closed QR handoff (PR-D Part 2, S2) — evidence: [`LEGACY_WALLET_DECOMMISSION_2026-12-19.md`](docs/qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md)

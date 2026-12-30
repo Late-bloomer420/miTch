@@ -7,7 +7,6 @@ import {
     issueSDJWTVC,
 } from '@askmi/shared-crypto';
 import { buildMdocDocument, MDL_DOCTYPE, MDL_NAMESPACE, MDL_ELEMENTS } from '@askmi/mdoc';
-import type { ValidityInfo } from '@askmi/mdoc';
 import { ASKMI_DEMO, newCorrelationId } from '@askmi/shared-types';
 import type { CredentialResponse } from '@askmi/shared-types';
 import { assertValidBatch, issueAgeCredentialBatch } from './batch.js';
@@ -170,17 +169,29 @@ app.post('/credential/mdoc', async (req, res) => {
     console.log('📝 Received mdoc Credential Request');
     console.log(`🔗 Correlation ID: ${correlationId}`);
 
-    // In a real implementation, device_key would come from the wallet's proof of possession.
-    // For PoC, we generate an ephemeral device key pair and return the public key.
-    const deviceKeyPair = await crypto.subtle.generateKey(
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        true,
-        ['sign', 'verify'],
-    );
+    // The MSO names the key sent in proof.jwk (DeviceKeyInfo). Demo only: the mock does not check
+    // that the caller holds the private key (no proof of possession).
+    // Fail-closed: no P-256 public JWK, no credential.
+    const deviceJwk = (req.body?.proof?.jwk) as JsonWebKey | undefined;
+    if (!deviceJwk || deviceJwk.kty !== 'EC' || deviceJwk.crv !== 'P-256' || 'd' in deviceJwk) {
+        return res.status(400).json({ error: 'device_key_required' });
+    }
+    let devicePublicKey: CryptoKey;
+    try {
+        devicePublicKey = await crypto.subtle.importKey(
+            'jwk',
+            { kty: 'EC', crv: 'P-256', x: deviceJwk.x, y: deviceJwk.y },
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            true,
+            ['verify'],
+        );
+    } catch {
+        return res.status(400).json({ error: 'device_key_invalid' });
+    }
 
     const now = new Date();
-    const validFrom = now.toISOString();
-    const validUntil = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const validFrom = now;
+    const validUntil = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
 
     try {
         const result = await buildMdocDocument({
@@ -197,12 +208,12 @@ app.post('/credential/mdoc', async (req, res) => {
                 },
             },
             issuerPrivateKey: issuerKeys.privateKey,
-            devicePublicKey: deviceKeyPair.publicKey,
+            devicePublicKey,
             validityInfo: {
                 signed: validFrom,
                 validFrom,
                 validUntil,
-            } as unknown as ValidityInfo,
+            },
         });
 
         // Base64url-encode the CBOR document for JSON transport

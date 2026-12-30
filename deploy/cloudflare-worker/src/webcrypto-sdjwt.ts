@@ -110,6 +110,7 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
   expectedVct: string;
   expectedKid: string;
   expectedStatusListUri: string;
+  checkRevocation: boolean;
   checkStatusIndex: (idx: number) => StatusCheckOutcome;
 }): Promise<{
   ok: boolean;
@@ -156,7 +157,7 @@ export async function verifySdJwtPresentationWebCrypto(opts: {
   }
 
   // 2. Status check (StatusList2021) — fail-closed; out-of-range index yields invalid_status_reference
-  if (payload.status !== undefined) {
+  if (opts.checkRevocation || payload.status !== undefined) {
     const statusObj =
       payload.status && typeof payload.status === 'object'
         ? (payload.status as { status_list?: { idx?: unknown; uri?: unknown } })
