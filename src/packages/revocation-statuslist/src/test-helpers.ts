@@ -68,7 +68,7 @@ export function makeStatusListCredential(options: {
 export async function signStatusListCredential(
   credential: StatusListCredential,
   privateKey: CryptoKey,
-  options: { kid?: string; typ?: string; exp?: number } = {},
+  options: { kid?: string; typ?: string; exp?: number; ttl?: number } = {},
 ): Promise<string> {
   const enc = (value: unknown) =>
     btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value))))
@@ -80,6 +80,7 @@ export async function signStatusListCredential(
     iss: credential.issuer,
     iat: Math.floor(Date.now() / 1000),
     ...(options.exp !== undefined ? { exp: options.exp } : {}),
+    ...(options.ttl !== undefined ? { ttl: options.ttl } : {}),
     vc: credential,
   });
   const sig = new Uint8Array(
