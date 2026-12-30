@@ -11,7 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
-- feat(oid4vp-verifier)!: verify credential signatures by default ([#351](https://github.com/Late-bloomer420/miTch/pull/351)) — evidence: [`VERIFY_SIGNATURES_DEFAULT_2026-12-04.md`](docs/qa/VERIFY_SIGNATURES_DEFAULT_2026-12-04.md)
+- feat(oid4vp-verifier)!: verify credential signatures by default ([#351](https://github.com/Late-bloomer420/miTch/pull/351), closes issue [#347](https://github.com/Late-bloomer420/miTch/issues/347)) — evidence: [`VERIFY_SIGNATURES_DEFAULT_2026-12-04.md`](docs/qa/VERIFY_SIGNATURES_DEFAULT_2026-12-04.md)
 - docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
 - fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))
 - docs(license): align all in-repo license statements with the Apache-2.0 root `LICENSE`
