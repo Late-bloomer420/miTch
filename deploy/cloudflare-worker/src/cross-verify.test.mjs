@@ -235,6 +235,7 @@ async function issueCanonicalCredentialAndPresentation(issuerPair, holderPair, o
       iat: nowSec,
       exp: nowSec + 3600,
       cnf,
+      status: { status_list: { idx: 0, uri: `${BASE}/status-list/1` } },
       _sd,
     },
     issuerPair.privateKey,
@@ -266,6 +267,7 @@ test('Cross-verify D2 (valid): @askmi/shared-crypto SD-JWT VC + presentation ver
     expectedVct: AGE_VCT,
     expectedKid: ACTIVE_ISSUER_KID,
     expectedStatusListUri: `${BASE}/status-list/1`,
+    checkRevocation: true,
     checkStatusIndex,
   });
 
@@ -305,6 +307,7 @@ test('Cross-verify D2 (negative): Worker WebCrypto verifier rejects tampered dis
     expectedVct: AGE_VCT,
     expectedKid: ACTIVE_ISSUER_KID,
     expectedStatusListUri: `${BASE}/status-list/1`,
+    checkRevocation: true,
     checkStatusIndex,
   });
 
@@ -340,6 +343,7 @@ test('Cross-verify D2 (negative): Worker WebCrypto verifier rejects wrong sd_has
     expectedVct: AGE_VCT,
     expectedKid: ACTIVE_ISSUER_KID,
     expectedStatusListUri: `${BASE}/status-list/1`,
+    checkRevocation: true,
     checkStatusIndex,
   });
 
