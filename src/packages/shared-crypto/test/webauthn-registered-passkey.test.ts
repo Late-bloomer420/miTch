@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASKMI_STORAGE_KEYS } from '@askmi/shared-types';
 import { WebAuthnService } from '../src/webauthn';
-import { fakePlatformAuthenticator } from './helpers/fake-authenticator';
+import { enrollThenAnswerWith } from './helpers/fake-authenticator';
 
 const assertionFrom = (id: number) => ({
   rawId: new Uint8Array([id, id, id]).buffer,
@@ -12,17 +12,6 @@ const assertionFrom = (id: number) => ({
     clientDataJSON: new ArrayBuffer(2),
   },
 });
-
-/** Enrolls a wallet identity, then lets the authenticator answer with `get`. */
-async function enrollThenAnswerWith(get: ReturnType<typeof vi.fn>) {
-  const auth = await fakePlatformAuthenticator();
-  vi.stubGlobal('PublicKeyCredential', class {});
-  vi.stubGlobal('location', { hostname: 'wallet.example', origin: 'https://wallet.example' });
-  vi.stubGlobal('navigator', { credentials: auth.credentials });
-  const registration = await WebAuthnService.registerIdentityKey('wallet.example');
-  vi.stubGlobal('navigator', { credentials: { ...auth.credentials, get } });
-  return registration;
-}
 
 beforeEach(() => WebAuthnService.clearRegistration());
 afterEach(() => {
@@ -44,6 +33,32 @@ describe('presence is proven only by the passkey registered for this wallet', ()
     expect(
       allowCredentials.map(({ id }) => Buffer.from(new Uint8Array(id)).toString('base64url'))
     ).toEqual([credentialId]);
+  });
+
+  it('accepts no passkey at all while none is registered', async () => {
+    const get = vi.fn(async () => assertionFrom(9));
+    await enrollThenAnswerWith(get);
+    await WebAuthnService.clearRegistration();
+    await expect(WebAuthnService.provePresence('unlock')).rejects.toThrow(
+      'WEBAUTHN_NOT_REGISTERED'
+    );
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to a software proof when WebAuthn is switched off later', async () => {
+    await enrollThenAnswerWith(vi.fn());
+    vi.stubGlobal('PublicKeyCredential', undefined);
+    await expect(WebAuthnService.provePresence('unlock')).rejects.toThrow('WEBAUTHN_UNAVAILABLE');
+  });
+
+  it('uses a new software key after the registration was cleared', async () => {
+    const generateKey = vi.spyOn(crypto.subtle, 'generateKey');
+    await WebAuthnService.provePresence('first');
+    await WebAuthnService.provePresence('second');
+    expect(generateKey).toHaveBeenCalledTimes(1);
+    await WebAuthnService.clearRegistration();
+    await WebAuthnService.provePresence('third');
+    expect(generateKey).toHaveBeenCalledTimes(2);
   });
 
   it('rejects another passkey in the cross-device fallback too', async () => {

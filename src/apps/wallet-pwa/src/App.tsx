@@ -48,7 +48,7 @@ import {
   allowOpenerAfterReset,
   clearStoredSessionData,
   discardSessionOfOldIdentity,
-  isReloadAfterReset,
+  isRevisitAfterReset,
 } from './utils/stored-session';
 import { isSessionOfOldIdentity } from './utils/identity-epoch';
 import { openResetChannel, type ResetChannel } from './utils/reset-channel';
@@ -306,7 +306,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     window.addEventListener('message', handleOpenerMessage);
 
     // The browser delivers each message only if the opener is at that origin.
-    for (const origin of isFirstIdentity && !isReloadAfterReset() ? allowedOrigins : []) {
+    for (const origin of isFirstIdentity && !isRevisitAfterReset() ? allowedOrigins : []) {
       window.opener.postMessage({ type: 'ASKMI_WALLET_READY' }, origin);
       window.opener.postMessage({ type: 'MITCH_WALLET_READY' }, origin);
     }
@@ -568,30 +568,39 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   const wipeCountRef = useRef(0);
   const resetChannelRef = useRef<ResetChannel | null>(null);
   const resettingRef = useRef(false);
+  /** Another tab reported its reset during the reset of this tab. */
+  const otherTabResetRef = useRef(false);
   /** Session data that outlives this component instance. */
   const clearStoredSession = () => {
+    otherTabResetRef.current = false;
     wipeCountRef.current++;
     clearStoredSessionData();
     // A request in the URL was addressed to the old identity. A later reload must not pick it up.
     removeRequestFromUrl();
   };
+  const leaveOldIdentity = () => {
+    clearStoredSession();
+    window.location.reload();
+  };
   useEffect(() => {
-    const leaveOldIdentity = () => {
-      clearStoredSession();
-      window.location.reload();
-    };
-    const channel = openResetChannel(leaveOldIdentity);
+    const channel = openResetChannel(() => {
+      if (resettingRef.current) otherTabResetRef.current = true;
+      else leaveOldIdentity();
+    });
     resetChannelRef.current = channel;
-    // A frozen tab, or a browser without BroadcastChannel, misses the message.
-    const checkOnReturn = () => {
+    // A tab misses the message if it was frozen, if the browser has no BroadcastChannel, or if
+    // the resetting tab was closed too early.
+    const checkForMissedReset = () => {
       if (!document.hidden && !resettingRef.current && isSessionOfOldIdentity()) leaveOldIdentity();
     };
-    document.addEventListener('visibilitychange', checkOnReturn);
-    window.addEventListener('pageshow', checkOnReturn);
+    document.addEventListener('visibilitychange', checkForMissedReset);
+    window.addEventListener('pageshow', checkForMissedReset);
+    window.addEventListener('storage', checkForMissedReset);
     return () => {
       channel.close();
-      document.removeEventListener('visibilitychange', checkOnReturn);
-      window.removeEventListener('pageshow', checkOnReturn);
+      document.removeEventListener('visibilitychange', checkForMissedReset);
+      window.removeEventListener('pageshow', checkForMissedReset);
+      window.removeEventListener('storage', checkForMissedReset);
     };
   }, []);
   /** Needed whenever this instance stays mounted: the wipe or a step after it failed. */
@@ -645,6 +654,8 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
       window.alert?.(message);
     } finally {
       resettingRef.current = false;
+      // Another tab may have finished a reset while this one was waiting and then gave up.
+      if (otherTabResetRef.current || isSessionOfOldIdentity()) leaveOldIdentity();
     }
   };
 
@@ -712,10 +723,10 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   };
 
   const handlePasskeyUnlock = async () => {
+    if (isSessionOfOldIdentity()) return leaveOldIdentity();
     try {
       setLockStatus('UNLOCKING');
-      // Locked because the start failed, not because of a passkey: any passkey of this host
-      // would unlock then. Start again instead.
+      // Locked because the start failed, not because of a passkey: there is none to ask for.
       if (!(await WebAuthnService.isIdentityRegistered())) return await startWallet();
       addLog('👤 Requesting Biometric Verification...', 'info');
       await WebAuthnService.provePresence('AskMI-wallet-unlock');
@@ -947,7 +958,13 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     addLog('👤 Triggering Biometric Challenge (WebAuthn)...', 'info');
 
     const start = Date.now();
-    const demoPresenceProof = await WebAuthnService.provePresence('demo-decision-456');
+    let demoPresenceProof: string;
+    try {
+      demoPresenceProof = await WebAuthnService.provePresence('demo-decision-456');
+    } catch (e) {
+      addLog(`❌ DEMO: No presence proof: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      return;
+    }
     const duration = Date.now() - start;
 
     addLog(`✅ DEMO SUCCESS: Presence Proof Generated in ${duration}ms`, 'success');

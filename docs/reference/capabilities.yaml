@@ -352,7 +352,7 @@ capabilities:
     code:
       - { path: src/apps/wallet-pwa/src/consent-manager/receipt-store.ts, symbol: appendConsentReceiptHistory }
       - { path: src/apps/wallet-pwa/src/consent-manager/receipt-store.ts, symbol: buildConsentReceiptExport }
-    used_by: [src/apps/wallet-pwa/src/App.tsx]
+    used_by: [src/apps/wallet-pwa/src/App.tsx, src/apps/wallet-pwa/src/utils/stored-session.ts]
     tests: [src/apps/wallet-pwa/src/consent-manager/__tests__/receipt-store.test.ts]
 
   # ── Test helpers ────────────────────────────────────────────────────────

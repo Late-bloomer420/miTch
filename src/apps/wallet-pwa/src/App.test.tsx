@@ -215,6 +215,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.history.replaceState({}, '', '/');
   walletServiceMockState.getCredentials.mockResolvedValue([
     {
@@ -594,13 +595,16 @@ describe('G-03 — Wallet App', () => {
   });
 
   describe('work and data of the old identity after a reset', () => {
-    async function resetFromSettings() {
+    async function confirmResetFromSettings() {
       fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
       fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
-      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true); // enrollment screen
       fireEvent.click(
         within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
       );
+    }
+    async function resetFromSettings() {
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true); // enrollment screen
+      await confirmResetFromSettings();
       await screen.findByText('Welcome to AskMI');
     }
 
@@ -765,14 +769,30 @@ describe('G-03 — Wallet App', () => {
       expect(loadConsentReceiptHistory()).toHaveLength(1);
     });
 
-    it('a frozen tab notices the reset when it becomes visible again', async () => {
+    it.each([
+      ['becomes visible again', () => document.dispatchEvent(new Event('visibilitychange'))],
+      ['is restored from the page cache', () => window.dispatchEvent(new Event('pageshow'))],
+      ['stays visible in a second window', () => window.dispatchEvent(new Event('storage'))],
+    ])('a tab that missed the message notices the reset when it %s', async (_, happens) => {
       vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
       render(<App />);
       await screen.findByText('Age Credential (GovID)');
       sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
       localStorage.setItem(EPOCH, 'new');
-      document.dispatchEvent(new Event('visibilitychange'));
+      happens();
       expect(loadConsentReceiptHistory()).toEqual([]);
+    });
+
+    it('going back after the reset does not bring back an older request', async () => {
+      const first = render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      await resetFromSettings();
+      first.unmount();
+      loadedBy('back_forward');
+      window.history.replaceState({}, '', '/?endpoint=https://v.test&scenario=x&sessionId=old');
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(window.location.search).toBe('?demo=wallet');
     });
 
     it('a reload after the reset does not ask the opener for its request again', async () => {
@@ -789,7 +809,6 @@ describe('G-03 — Wallet App', () => {
       render(<App />);
       await screen.findByText('Age Credential (GovID)');
       expect(opener.postMessage).toHaveBeenCalledTimes(asked);
-      vi.unstubAllEnvs();
     });
 
     it('a reload of a tab without a reset still announces itself to the opener', async () => {
@@ -805,7 +824,37 @@ describe('G-03 — Wallet App', () => {
       render(<App />);
       await screen.findByText('Age Credential (GovID)');
       expect(opener.postMessage).toHaveBeenCalledTimes(2 * asked);
-      vi.unstubAllEnvs();
+    });
+
+    it('a tab of an older version that missed the reset does not ask the opener again', async () => {
+      vi.stubEnv('VITE_WALLET_OPENER_ORIGINS', 'https://verifier.test');
+      const opener = { postMessage: vi.fn() };
+      vi.stubGlobal('opener', opener);
+      loadedBy('reload');
+      localStorage.setItem(EPOCH, 'new'); // this tab has no marker: that version did not set one
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(loadConsentReceiptHistory()).toEqual([]);
+      expect(opener.postMessage).not.toHaveBeenCalled();
+    });
+
+    it('a new link in a tab that was reset announces itself again, also after a reload', async () => {
+      vi.stubEnv('VITE_WALLET_OPENER_ORIGINS', 'https://verifier.test');
+      const opener = { postMessage: vi.fn() };
+      vi.stubGlobal('opener', opener);
+      const first = render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      const asked = opener.postMessage.mock.calls.length;
+      await resetFromSettings();
+      first.unmount();
+      for (const type of ['navigate', 'reload']) {
+        loadedBy(type);
+        const { unmount } = render(<App />);
+        await screen.findByText('Age Credential (GovID)');
+        unmount();
+      }
+      expect(opener.postMessage).toHaveBeenCalledTimes(3 * asked);
     });
 
     it('offers unlock and reset when the wallet cannot be initialized', async () => {
@@ -813,6 +862,7 @@ describe('G-03 — Wallet App', () => {
       walletServiceMockState.initialize.mockRejectedValueOnce(new Error('unreadable'));
       render(<App />);
       await screen.findByText('Wallet Locked');
+      expect(screen.getByRole('button', { name: /Reset Wallet \(start over/i })).toBeInTheDocument();
       // No passkey is registered, so unlocking starts again and must not accept just any passkey.
       vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
       vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValue(false);
@@ -836,7 +886,7 @@ describe('G-03 — Wallet App', () => {
       await screen.findByText('Wallet Locked');
     });
 
-    it('a reset in another tab clears the session data of this tab', async () => {
+    const stubResetChannel = () => {
       const channels: Array<{ onmessage?: () => void; postMessage: ReturnType<typeof vi.fn> }> = [];
       vi.stubGlobal(
         'BroadcastChannel',
@@ -849,6 +899,47 @@ describe('G-03 — Wallet App', () => {
           }
         }
       );
+      return channels;
+    };
+
+    it.each([
+      ['with the shared marker', () => localStorage.setItem(EPOCH, 'new')],
+      ['with the message alone', () => {}],
+    ])('a reset in another tab waits for the reset of this tab, %s', async (_, mark) => {
+      const channels = stubResetChannel();
+      vi.stubGlobal('alert', vi.fn());
+      vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
+      let block!: () => void;
+      walletServiceMockState.resetWallet.mockReturnValueOnce(
+        new Promise((_, reject) => (block = () => reject(new ResetBlockedError('blocked'))))
+      );
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      await confirmResetFromSettings();
+      mark();
+      channels[0].onmessage!();
+      expect(loadConsentReceiptHistory()).toHaveLength(1);
+      // This reset deleted nothing, but the other one did.
+      block();
+      await waitFor(() => expect(loadConsentReceiptHistory()).toEqual([]));
+    });
+
+    it('a tab that missed a reset does not ask for the passkey', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
+      vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValueOnce(true);
+      render(<App />);
+      await screen.findByText('Wallet Locked');
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      localStorage.setItem(EPOCH, 'new');
+      fireEvent.click(screen.getByRole('button', { name: 'Unlock with Biometrics' }));
+      await waitFor(() => expect(loadConsentReceiptHistory()).toEqual([]));
+      expect(WebAuthnService.provePresence).not.toHaveBeenCalled();
+    });
+
+    it('a reset in another tab clears the session data of this tab', async () => {
+      const channels = stubResetChannel();
       vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
       render(<App />);
       await screen.findByText('Age Credential (GovID)');

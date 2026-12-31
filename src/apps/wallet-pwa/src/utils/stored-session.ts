@@ -1,17 +1,22 @@
 import { ASKMI_STORAGE_KEYS } from '@askmi/shared-types';
 import { clearConsentReceiptHistory } from '../consent-manager/receipt-store';
 import { walletDatabaseName } from '../runtime';
-import { adoptIdentityEpoch, isSessionOfOldIdentity, isUnmarkedSession } from './identity-epoch';
+import { adoptIdentityEpoch, isSessionOfOldIdentity } from './identity-epoch';
 import { removeRequestFromUrl } from './request-url';
 
 const HAD_RESET_KEY = `${walletDatabaseName}:tab-had-reset`;
 
-function navigationType(): string | undefined {
+/** The page shows the same request again, in contrast to a link or window just opened. */
+function isRevisit(): boolean {
   const [entry] = performance.getEntriesByType?.('navigation') ?? [];
-  return (entry as PerformanceNavigationTiming | undefined)?.type;
+  const type = (entry as PerformanceNavigationTiming | undefined)?.type;
+  return type === 'reload' || type === 'back_forward';
 }
 
-/** Clears what the old identity left in the sessionStorage of this tab. */
+/**
+ * Clears what the old identity left in the sessionStorage of this tab, and remembers that the
+ * tab had a reset. From here on its session data belongs to the current identity.
+ */
 export function clearStoredSessionData(): void {
   clearConsentReceiptHistory();
   try {
@@ -26,16 +31,17 @@ export function clearStoredSessionData(): void {
 
 /** Call before the wallet reads session data: this tab may have missed a reset. */
 export function discardSessionOfOldIdentity(): void {
-  if (!isSessionOfOldIdentity()) return adoptIdentityEpoch();
-  // Usually a new tab with nothing to clear, so its opener may still announce a request.
-  const unmarked = isUnmarkedSession();
-  // A link just followed is a new request.
-  if (['reload', 'back_forward'].includes(navigationType() ?? '')) removeRequestFromUrl();
-  clearStoredSessionData();
-  if (unmarked) allowOpenerAfterReset();
+  // Also true for a tab without a marker. If it is new, there is nothing to clear. If it is
+  // revisited, an older version without markers opened it, and it may hold old data.
+  if (isSessionOfOldIdentity()) clearStoredSessionData();
+  else adoptIdentityEpoch();
+  // Going back or reloading after a reset leads to a request made to the old identity. A link
+  // just followed is a request to the current one.
+  if (isRevisitAfterReset()) removeRequestFromUrl();
+  else if (!isRevisit()) allowOpenerAfterReset();
 }
 
-/** The opener has sent a request to the current identity, so reloads may announce again. */
+/** The tab now has a request to the current identity, so reloads may announce again. */
 export function allowOpenerAfterReset(): void {
   try {
     sessionStorage.removeItem(HAD_RESET_KEY);
@@ -44,10 +50,10 @@ export function allowOpenerAfterReset(): void {
   }
 }
 
-/** True when a reload would ask the opener again for a request made to the old identity. */
-export function isReloadAfterReset(): boolean {
+/** True when this page, reloaded or gone back to, may show a request made to the old identity. */
+export function isRevisitAfterReset(): boolean {
   try {
-    return navigationType() === 'reload' && sessionStorage.getItem(HAD_RESET_KEY) !== null;
+    return isRevisit() && sessionStorage.getItem(HAD_RESET_KEY) !== null;
   } catch {
     return false;
   }

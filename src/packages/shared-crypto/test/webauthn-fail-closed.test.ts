@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
 import { WebAuthnService } from '../src/webauthn';
+import { enrollThenAnswerWith } from './helpers/fake-authenticator';
 
 /**
  * Fail-closed invariant for the hardware-bound identity key.
@@ -35,13 +37,18 @@ afterEach(() => {
 
 describe('WebAuthn fail-closed: no silent software downgrade when WebAuthn is available', () => {
   it('provePresenceDetailed THROWS on an unexpected assertion error instead of returning a software fallback', async () => {
-    stubWebAuthnAvailable(async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const get = vi.fn(async () => {
       const err = new Error('device exploded');
       err.name = 'AbortError'; // not NotAllowed/Security/InvalidState/NotSupported
       throw err;
     });
+    await enrollThenAnswerWith(get);
 
-    await expect(WebAuthnService.provePresenceDetailed('decision-123')).rejects.toThrow();
+    await expect(WebAuthnService.provePresenceDetailed('decision-123')).rejects.toThrow(
+      'WEBAUTHN_ASSERTION_FAILED'
+    );
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('signWithIdentityKey THROWS when WebAuthn is available but no identity key is registered', async () => {

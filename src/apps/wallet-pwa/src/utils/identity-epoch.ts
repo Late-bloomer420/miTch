@@ -10,7 +10,10 @@ const EPOCH_KEY = `${walletDatabaseName}:identity-epoch`;
 /** Kept by tabs opened before the first reset, when there is no shared marker yet. */
 const BEFORE_FIRST_RESET = 'initial';
 
-/** Call when a wipe starts, so that a tab closed halfway is recognized as well. */
+/**
+ * Call when a wipe starts, in case this tab is closed halfway, and again when it ends: a tab
+ * that started in between has adopted the first marker.
+ */
 export function rotateIdentityEpoch(): void {
   try {
     localStorage.setItem(EPOCH_KEY, crypto.randomUUID());
@@ -23,15 +26,6 @@ export function isSessionOfOldIdentity(): boolean {
   try {
     const shared = localStorage.getItem(EPOCH_KEY);
     return shared !== null && sessionStorage.getItem(EPOCH_KEY) !== shared;
-  } catch {
-    return false;
-  }
-}
-
-/** True for a tab that has not seen the marker yet: a new tab, or one of an older version. */
-export function isUnmarkedSession(): boolean {
-  try {
-    return sessionStorage.getItem(EPOCH_KEY) === null;
   } catch {
     return false;
   }

@@ -680,10 +680,11 @@ export class WalletService {
           });
 
           step = 'seedCredentials';
-          this.initialized = true;
           await this.ensureSeeded();
           step = 'initPolicy';
           await this.ensurePolicyInitialized();
+          // Last: a retry must repeat every step that has not succeeded.
+          this.initialized = true;
         } catch (err) {
           throw new Error(`INIT_FAILED@${step}: ${formatError(err)}`);
         }
@@ -715,13 +716,8 @@ export class WalletService {
   private async ensurePolicyInitialized() {
     if (!this.storage) throw new Error('Storage not ready');
 
-    let stored = await this.storage.load<PolicyManifest>(POLICY_STORAGE_ID);
-    const legacyPolicy = this.loadLegacyPolicy();
-    if (legacyPolicy) {
-      if (!stored) stored = legacyPolicy;
-      localStoreShim.removeItem(LEGACY_POLICY_STORAGE_KEY);
-    }
-    const normalized = this.normalizePolicy(stored ?? DEFAULT_POLICY);
+    const saved = await this.storage.load<PolicyManifest>(POLICY_STORAGE_ID);
+    const normalized = this.normalizePolicy(saved ?? this.loadLegacyPolicy() ?? DEFAULT_POLICY);
     // Migrate only the legacy built-in Cloudflare demo allowlist; do not
     // loosen a custom rule or reset the visitor's other wallet preferences.
     const policy = CONFIG.ISSUER_ENDPOINT === PUBLIC_DEMO_ISSUER
@@ -738,8 +734,11 @@ export class WalletService {
           ),
         }
       : normalized;
+    // A full storage must not lock out the owner while the saved policy is still valid.
+    if (JSON.stringify(policy) !== JSON.stringify(saved)) await this.persistPolicy(policy);
     this.policyManifest = policy;
-    await this.persistPolicy(policy);
+    // Only now: a retry after a failed save still needs it.
+    localStoreShim.removeItem(LEGACY_POLICY_STORAGE_KEY);
   }
 
   private loadLegacyPolicy(): PolicyManifest | null {
@@ -806,6 +805,18 @@ export class WalletService {
       claims: ['rules', 'trustedIssuers', 'globalSettings'],
       issuedAt: new Date().toISOString(),
     });
+  }
+
+  /**
+   * What a decision needs. Refuses until every step of the start has succeeded, so that the
+   * default policy never stands in for a saved one that could not be loaded.
+   */
+  private requireStarted() {
+    const { storage, policyEngine, policyManifest: policy } = this;
+    if (!this.initialized || !storage || !policyEngine || !policy) {
+      throw new Error('Wallet locked');
+    }
+    return { storage, policyEngine, policy };
   }
 
   getPolicy(): PolicyManifest {
@@ -1034,15 +1045,14 @@ export class WalletService {
     request: VerifierRequest,
     context: EvaluationContext
   ): Promise<PolicyEvaluationResult> {
-    if (!this.storage || !this.policyEngine) throw new Error('Wallet locked');
+    const { storage, policyEngine, policy } = this.requireStarted();
 
     // Fail-closed non-reuse: consumed single-use credentials are invisible, and each
     // batch-issued pool is narrowed to a single presentable member (oldest unused) so a
     // per-member holder binding cannot leak across verifiers (Proof-Randomization, U-12).
     const credentials = selectPoolMembersForPresentation(
-      selectablePresentationCredentials(await this.storage.getAllMetadata())
+      selectablePresentationCredentials(await storage.getAllMetadata())
     );
-    const basePolicy = this.getPolicy();
 
     const explodedRules = Array.from({ length: 500 }).map((_, i) => ({
       id: `rule-explosion-${i}`,
@@ -1052,11 +1062,11 @@ export class WalletService {
     }));
 
     const stormPolicy: PolicyManifest = {
-      ...basePolicy,
-      rules: [...basePolicy.rules, ...explodedRules],
+      ...policy,
+      rules: [...policy.rules, ...explodedRules],
     };
 
-    return this.policyEngine.evaluate(request, context, credentials, stormPolicy);
+    return policyEngine.evaluate(request, context, credentials, stormPolicy);
   }
 
   async splitMasterKey(): Promise<string[]> {
@@ -1085,26 +1095,21 @@ export class WalletService {
     format?: StoredCredentialMetadata['format'],
     selectedCredentialId?: string
   ): Promise<PolicyEvaluationResult> {
-    if (!this.storage || !this.policyEngine) throw new Error('Wallet locked');
+    const { storage, policyEngine, policy } = this.requireStarted();
 
     // Fail-closed non-reuse: consumed single-use credentials are invisible, and each
     // batch-issued pool is narrowed to a single presentable member (oldest unused) so a
     // per-member holder binding cannot leak across verifiers (Proof-Randomization, U-12).
     const credentials = selectPoolMembersForPresentation(
       selectablePresentationCredentials(
-        (await this.storage.getAllMetadata()).filter((meta) =>
+        (await storage.getAllMetadata()).filter((meta) =>
           (!format || meta.format === format) &&
           (selectedCredentialId === undefined || meta.id === selectedCredentialId)
         )
       )
     );
 
-    const result = await this.policyEngine.evaluate(
-      request,
-      context,
-      credentials,
-      this.getPolicy()
-    );
+    const result = await policyEngine.evaluate(request, context, credentials, policy);
 
     // Layer-2 visibility (G-140 PR1): log the disclosure decision on EVERY verdict so the
     // full requested-vs-authorized picture — including over-asked claims — is captured.
@@ -2763,12 +2768,14 @@ export class WalletService {
       // Again, for browsers without Web Locks: a tab with an older wallet version may have
       // stored a key in the meantime.
       await deleteAllHolderKeysDb();
+      localStoreShim.removeItem(LEGACY_POLICY_STORAGE_KEY);
     } catch (error) {
       throw new DeletionIncompleteError(
         'Some wallet data may still be stored. Reset the wallet again to finish.',
         error
       );
     } finally {
+      rotateIdentityEpoch();
       // Last, so that entries of operations that end during the wipe are dropped too.
       this.auditLog = new AuditLog('user-wallet-001');
     }

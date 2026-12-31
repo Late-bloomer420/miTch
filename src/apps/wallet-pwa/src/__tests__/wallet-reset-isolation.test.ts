@@ -64,6 +64,18 @@ describe('resetWallet removes data of the old identity', () => {
     expect(isSessionOfOldIdentity()).toBe(true);
   });
 
+  it('marks a tab as old that started while the wipe was running', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const deleteAllKeys = cryptoDb.deleteAllKeys;
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      adoptIdentityEpoch();
+      await deleteAllKeys();
+    });
+    await wallet.resetWallet();
+    expect(isSessionOfOldIdentity()).toBe(true);
+  });
+
   it('starts the re-enrolled identity with an empty audit log', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);

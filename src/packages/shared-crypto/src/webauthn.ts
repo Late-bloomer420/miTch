@@ -10,7 +10,8 @@
  *   - Kein Server-Roundtrip für die Challenge (lokal generiert)
  *   - userVerification: 'required' → erzwingt PIN/Biometrie auf Gerät
  *   - Fallback: wenn navigator.credentials nicht verfügbar (Node/Test),
- *     wird eine deterministisch signierte Software-Signatur genutzt
+ *     wird eine Software-Signatur genutzt. Als Presence-Proof gilt sie nur,
+ *     solange kein Passkey registriert ist
  *
  * Produktionshinweis:
  *   - rpId muss dem echten Hostname entsprechen (keine localhost-Probleme)
@@ -179,12 +180,18 @@ function isWebAuthnAvailable(): boolean {
 // ── Software-Fallback (Test / Node / ältere Browser) ────────────────────────
 
 /**
- * Wird nur verwendet wenn navigator.credentials nicht verfügbar.
+ * Wird nur verwendet wenn navigator.credentials nicht verfügbar. Für Presence-Proofs darf
+ * außerdem kein Passkey registriert sein.
  * Erzeugt eine deterministisch signierte Attestation über WebCrypto.
  * KEIN echter Presence-Proof — nur für Demo/Test-Environments.
  */
 class SoftwareFallback {
   private static keyPair: CryptoKeyPair | null = null;
+
+  /** Signatures of two identities must not come from the same key. */
+  static forgetKey(): void {
+    this.keyPair = null;
+  }
 
   static async getOrCreateKey(): Promise<CryptoKeyPair> {
     if (!this.keyPair) {
@@ -498,16 +505,22 @@ export class WebAuthnService {
     decisionId: string,
     timeoutMinutes: number = 0
   ): Promise<PresenceProof> {
-    if (!isWebAuthnAvailable()) {
-      return SoftwareFallback.sign(decisionId);
-    }
-
     // Only the passkey registered for this wallet counts. The authenticator may still hold
     // passkeys of an identity that was reset, and an open request would accept those too.
     const registeredIds = [await loadIdentityKeyMeta(), await loadPasskeyMeta()].flatMap((meta) =>
       meta && meta.credentialId !== 'software-fallback' ? [meta.credentialId] : []
     );
-    const isRegisteredId = (id: string) => registeredIds.length === 0 || registeredIds.includes(id);
+    if (!isWebAuthnAvailable()) {
+      // WebAuthn can be switched off after the enrollment. That must not open the wallet.
+      if (registeredIds.length > 0) {
+        throw new Error('WEBAUTHN_UNAVAILABLE: this browser cannot use the registered passkey.');
+      }
+      return SoftwareFallback.sign(decisionId);
+    }
+    if (registeredIds.length === 0) {
+      throw new Error('WEBAUTHN_NOT_REGISTERED: no passkey is registered for this wallet.');
+    }
+    const isRegisteredId = (id: string) => registeredIds.includes(id);
 
     // Check Cache if timeout is configured
     if (timeoutMinutes > 0) {
@@ -548,8 +561,6 @@ export class WebAuthnService {
     const challengeBytes = new TextEncoder().encode(decisionId);
 
     const rpId = location.hostname;
-
-    // Empty = the browser offers every passkey of this host.
     const allowCredentials: PublicKeyCredentialDescriptor[] = registeredIds.map((id) => ({
       type: 'public-key',
       id: base64urlToBuffer(id),
@@ -578,10 +589,9 @@ export class WebAuthnService {
         throw new Error('WEBAUTHN_SECURITY_ERROR: rpId mismatch or insecure context.');
       }
       if (errName === 'InvalidStateError' || errName === 'NotSupportedError') {
-        // Falls der registrierte Passkey hier nicht greift (z.b. Cross-Device Versuch
-        // von einem iPad, das den lokalen IndexedDB Passkey vom iPhone nicht hat),
-        // probieren wir es nochmal OHNE Einschränkung (allowCredentials: []),
-        // damit das OS den QR-Code Dialog für Cross-Device Auth anbietet.
+        // Kann dieses Gerät den registrierten Passkey nicht selbst nutzen, fragen wir noch
+        // einmal OHNE Einschränkung (allowCredentials: []), damit das OS den QR-Code-Dialog
+        // für ein anderes Gerät anbietet. Akzeptiert wird nur der registrierte Passkey.
         console.warn(
           '[WebAuthn] Local passkey failed or not supported. Falling back to cross-device (QR) flow...'
         );
@@ -642,6 +652,7 @@ export class WebAuthnService {
   /**
    * Fallback for Cross-Device Flow (e.g. scanning QR code with iPad)
    * Omits allowCredentials so the OS prompts for any available authenticator.
+   * The caller must check that the returned credentialId is registered.
    */
   static async provePresenceCrossDeviceFallback(
     decisionId: string,
@@ -716,6 +727,7 @@ export class WebAuthnService {
    * ihn dort manuell löschen.
    */
   static async clearRegistration(): Promise<void> {
+    SoftwareFallback.forgetKey();
     try {
       const db = await getPasskeyDB();
       await new Promise<void>((resolve, reject) => {
