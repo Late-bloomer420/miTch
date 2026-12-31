@@ -8,7 +8,7 @@ External reports/chats are inputs, not a second task-tracking authority.
 | Topic | Canonical source |
 |---|---|
 | Additional scoped findings and links to their evidence | [security/REPO_EVIDENCE_STATUS_2026-10-14.md](security/REPO_EVIDENCE_STATUS_2026-10-14.md); this index does not replace topic/component evidence below |
-| Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md); Stage 0 remediation of API-01..05 in [qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md) |
+| Exact dated observations and reproducible probes | [qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md), [qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md](qa/API_PROTOCOL_REALITY_AUDIT_2026-11-03.md), reviewed at `d7f0e77` in [qa/API_AUDIT_REVIEW_2026-11-18.md](qa/API_AUDIT_REVIEW_2026-11-18.md); Stage 0 remediation of API-01..05 in [qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md), API-04 remainder in [qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md](qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md) |
 | API & protocol v2 architecture and 4-stage plan | [tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md](tasks/API_V2_ARCHITECTURE_PLAN_2026-11-03.md) |
 | Slim age-verifier template: scope, open-PR mapping, profile decision (planning, not evidence) | [tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md](tasks/AGE_VERIFIER_TEMPLATE_SCOPE_2026-11-17.md) |
 | What code exists, where it lives, what to reuse (reference layer; facts, not evidence) | [reference/capabilities.yaml](reference/capabilities.yaml), rules in [reference/README.md](reference/README.md), #363 |
@@ -86,14 +86,15 @@ Documentation and verification are part of completion, not optional follow-up. F
 ## Navigation
 
 - **Worker and wallet Cloudflare path, selective session QA:** [qa/SESSION_QA_2026-12-12_8610dd0.md](qa/SESSION_QA_2026-12-12_8610dd0.md); local Worker tests and reported live health probe, with deployment and network limits.
-- **Public demo real-browser Chromium E2E suite (Playwright, mocked edge):** [qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md](qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md); real WebCrypto ES256 SD-JWT/KB-JWT, fail-closed UI, QR sanitization, XSS checks, `ubuntu-24.04` CI trail, and 5/5 mutation verification (does not cover live edge network or physical device scans).
-- **Public demo browser E2E after the mock refactor (current record, 2026-12-30):** [qa/PUBLIC_SITE_BROWSER_E2E_2026-12-30.md](qa/PUBLIC_SITE_BROWSER_E2E_2026-12-30.md); evidence pinned to file blobs, 8/8 local subtests and 5/5 repeatable mutations; same mocked-edge limits.
+- **Public demo real-browser Chromium E2E suite (Playwright, mocked edge):** [qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md](qa/PUBLIC_SITE_BROWSER_E2E_2026-12-20.md); real WebCrypto ES256 KB-JWT, fail-closed UI, QR sanitization, XSS checks, `ubuntu-24.04` CI trail, and 5/5 mutation verification (does not cover live edge network or physical device scans).
+- **Public demo browser E2E after the mock refactor (current record, 2026-12-30):** [qa/PUBLIC_SITE_BROWSER_E2E_2026-12-30.md](qa/PUBLIC_SITE_BROWSER_E2E_2026-12-30.md); evidence pinned to file blobs, 8/8 local subtests and 8/8 repeatable mutations (updated 2026-12-31); same mocked-edge limits.
 - **Public demo live browser review & legacy `/miTch/wallet/` retirement (PR-D Part 2, S2):** [qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md); live pre-change review plus local static/Chromium/mutation verification for retiring `/miTch/wallet/` on `github.io` (post-merge live Pages check pending).
 
 - **Security review with scoped 2026-11-13 static reconciliation:** [security/SECURITY_REVIEW_2026-10-19.md](security/SECURITY_REVIEW_2026-10-19.md); preserves dated runtime evidence and is not a new security PASS.
 - **Reduced-assurance modes, static inventory 2026-11-13 (#242):** [security/REDUCED_ASSURANCE_MODES_2026-11-13.md](security/REDUCED_ASSURANCE_MODES_2026-11-13.md); lists dev/mock/fallback paths at `a688164` and whether each needs an explicit opt-in. Read from code, not executed; not a closure of #242.
 
 - **Audit-log L2 anchor honest status (SECURE-1 F-05/F-06 mitigation, tasks L2A-01..04):** [qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md](qa/L2_ANCHOR_HONEST_STATUS_2026-11-18.md); supplements the unchanged SECURE-1 records. Real anchoring remains open (#294, #295, #296).
+- **Post-merge re-check of the anchor honest status and strict SD-JWT disclosure validation at `4696bce`, with open items and known failing tests (#377):** [qa/ANCHOR_AND_DISCLOSURE_POST_MERGE_2026-12-11.md](qa/ANCHOR_AND_DISCLOSURE_POST_MERGE_2026-12-11.md); scoped re-verification, not a closure of F-05 / F-06.
 
 - **Spec status index (all 112 specs classified):** `docs/specs/SPECS_STATUS_INDEX.md`
 - **Master Backlog (offene Arbeit + ADR-Sektion):** `docs/BACKLOG.md`

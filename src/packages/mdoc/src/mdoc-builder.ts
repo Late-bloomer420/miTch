@@ -24,7 +24,7 @@ import type {
   NameSpace,
 } from './mdoc-types.js';
 import { digestItem } from './mso.js';
-import { encode } from './cbor.js';
+import { encode, embedCbor, EmbeddedCbor } from './cbor.js';
 import { createSign1 } from './cose.js';
 import { exportCoseKey } from './cose-key.js';
 
@@ -124,6 +124,16 @@ export async function buildMobileSecurityObject(opts: {
   };
 }
 
+/** The CBOR encoder has no Date type: dates are written as ISO strings. */
+function encodeValidityDates(validityInfo: ValidityInfo): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(validityInfo).map(([key, value]: [string, unknown]) => [
+      key,
+      value instanceof Date ? value.toISOString() : value,
+    ]),
+  );
+}
+
 /**
  * Sign an MSO with the issuer's private key (COSE_Sign1).
  * Returns the raw issuerAuth bytes.
@@ -134,7 +144,7 @@ export async function signMobileSecurityObject(
   extraProtectedHeaders?: Map<number, unknown>,
 ): Promise<Uint8Array> {
   return createSign1({
-    payload: encode(mso),
+    payload: encode({ ...mso, validityInfo: encodeValidityDates(mso.validityInfo) }),
     privateKey: issuerPrivateKey,
     extraProtectedHeaders,
   });
@@ -205,8 +215,21 @@ export async function buildMdocDocument(
 export function buildDeviceResponse(documents: MdocDocument[]): Uint8Array {
   const response: Map<string, unknown> = new Map();
   response.set('version', '1.0');
-  response.set('documents', documents);
+  response.set('documents', documents.map(encodeDeviceSigned));
   response.set('status', 0); // OK
 
   return encode(response);
+}
+
+/** DeviceSigned carries its namespaces as DeviceNameSpacesBytes (Tag 24), ISO/IEC 18013-5 §8.3.2.1.2.2. */
+function encodeDeviceSigned(document: MdocDocument): unknown {
+  if (!document.deviceSigned) return document;
+  const { nameSpaces, nameSpacesBytes, deviceAuth } = document.deviceSigned;
+  return {
+    ...document,
+    deviceSigned: {
+      nameSpaces: nameSpacesBytes ? new EmbeddedCbor(nameSpacesBytes) : embedCbor(nameSpaces),
+      deviceAuth,
+    },
+  };
 }

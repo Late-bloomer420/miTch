@@ -1,101 +1,123 @@
-# miTch Live-Demo Script (5-10 Min)
+# miTch Live-Demo Script (7 Min)
 
-Willkommen zur Live-Demonstration von **miTch — The Forgetting Layer**. Wir zeigen heute, wie miTch als Privacy-Middleware funktioniert und wie wir das Prinzip *Verifiable Trust ohne zentralisierte Datenhaltung* in der Praxis umsetzen.
+**Scope:** synthetische Demonstration, keine Produktions- oder Compliance-Freigabe.
+Die Zeitangaben sind ein geplanter Ablauf, kein Beleg für einen bestandenen
+7-Minuten-Test. Nur im jeweiligen Durchlauf tatsächlich beobachtete Ergebnisse
+als Ergebnis vorführen. Keine echten personenbezogenen Daten oder Zugangsschlüssel.
 
----
+## 0:00–0:30 — Hook
 
-## Szenario 1: Liquor Store (Auto-Allow, Alter ≥18)
-*Fokus: Reibungslose User Experience & Datenminimierung im Alltag (Layer 1 - Grundversorgung).*
+„Wer fragte was, was ging tatsächlich raus, und was wissen wir danach nicht?
+miTch vermittelt Datenanfragen und macht Entscheidungen nachvollziehbar.
+Es soll nur eingesetzt werden, wenn ein konkreter Arbeitsschritt entfällt.“
 
-**Was der User sieht:**
-- Der Nutzer scannt einen QR-Code an der Kasse oder im Online-Shop.
-- Auf dem Smartphone erscheint für den Bruchteil einer Sekunde ein "Check"-Symbol.
-- Die Kasse gibt den Einkauf sofort frei. Keine Passworteingabe, kein Warten.
+## 0:30–2:30 — Szenario 1: Altersprüfung
 
-**Was im Hintergrund passiert:**
-- Der Verifier (Liquor Store) fordert über die miTch Protection Layer API den Beweis: `Alter >= 18`.
-- Die **Policy Engine** auf dem Smartphone des Nutzers prüft die Anfrage. Da es sich um eine Low-Risk-Transaktion ohne Weitergabe von Rohdaten handelt, greift die "Auto-Allow"-Policy.
-- Der lokale Predicate-Pfad signiert ein berechnetes Ergebnis; dies ist kein nachgewiesener Zero-Knowledge-Ableitungsbeweis. Der separate echte SD-JWT-Pfad legt derzeit numerisches `age` offen.
-- Ephemere (kurzlebige) Schlüssel werden generiert, verwendet und sofort zerstört (Crypto-Shredding).
+1. [Öffentliche Live-Demo öffnen](https://late-bloomer420.github.io/miTch/#live-crypto-proof).
+2. Klar zwischen dem QR-Pfad zur gehosteten Wallet und der ausdrücklich
+   gewählten **Wallet-Simulation im Browser** unterscheiden. Auch die Simulation
+   ruft den echten Demo-Worker auf; sie ist kein physischer Gerätewechsel.
+3. Fiktive 18+- und U18-Profile wählen. Beobachteten Ausgang und HTTP-Status
+   vergleichen, „nicht berechtigt“, „nicht prüfbar“ und Abbruch unterscheiden.
+   Bei Fehler keinen illustrierten Erfolg als echte Prüfung ausgeben.
+4. Reduziertes Testprotokoll öffnen: Ausgang, HTTP-Status und vom Verifier
+   gemeldete Claim-Namen (soweit vorhanden). Das ist kein Inspektor für
+   Roh-Payloads, JWE oder den Wallet-Audit-Log. Keine Roh-Proofs, Session-IDs
+   oder personenbezogenen Werte anzeigen.
 
-**Privacy-Aspekt:**
-- Der reale SD-JWT-Demopfad legt im geprüften Happy-Path `age` offen, nicht das Geburtsdatum. Eine reine issuer-authentisierte Age-Boolean-Präsentation ist damit noch nicht belegt.
-- Wechselnde Kennungen mindern einzelne Korrelationswege; vollständige Unlinkability ist nicht belegt. Der echte Single-use-Pfad ist unter #171 offen.
+**Zwei getrennte Pfade:** Das ältere SD-JWT-Referenzprofil übermittelte das
+numerische Alter (im Quellcode geprüft, nicht live). Der öffentliche
+QR-Browsertest vom 19.12.2026 übermittelte fachlich nur das ausstellersignierte
+`age_over_18`-Boolean; technische Kennungen wurden weiterhin übertragen.
+Der [Commit des QA-Berichts
+`70a1a10`](https://github.com/Late-bloomer420/miTch/blob/70a1a10/docs/qa/MERCHANT_QR_BROWSER_2026-12-19.md)
+ist **nicht** der Stand des live getesteten Workers. Dessen gemeldeter Health-Tag
+war laut Bericht `3f5fbfad`. Die Aussage des selbstsignierenden Demo-Issuers
+ist kein ZK-Beweis, amtlicher Identitätsnachweis oder Beleg für Unverknüpfbarkeit.
+Ein QR-Browserlauf ist keine Abnahme mit der physischen Handykamera.
 
----
+**Browser-Simulation, 30.12.2026, 09:19 MEZ, UI-Beobachtung:** Der aktuell
+abgerufene Live-Worker meldete unverändert den Health-Tag
+`3f5fbfad1f1c886ab49496536ab53f74b8e146af` (Deployment vom 13.12.),
+auch im 19.12.-Bericht beobachtet. `d9d7b343` ist der Master- und
+Pages-Stand, nicht der Worker-Stand. Die Revision der Wallet-Assets
+war nicht nachgewiesen. 18+ bestätigte
+HTTP 200 CONFIRMED, nur `age_over_18` gemeldet; U18 403 NOT_ELIGIBLE,
+Widerrufspreset 403 UNVERIFIABLE, Abbruch 200 CANCELLED (jeweils keine
+Claim-Namen gemeldet). Das UI meldete beim Abbruch keine Präsentation;
+kein Netzwerk-Payload-Mitschnitt. Kein externer Wallet-Handoff, keine
+physische Kamera, kein 125-%-Zoom- oder 7-Minuten-Abnahmetest.
 
-## Szenario 2: Hospital (User-Prompt, selektive Freigabe)
-*Fokus: Souveränität des Nutzers und granulare Zustimmung (Layer 2 - Health).*
+## 2:30–3:30 — Szenarien 2/3: Consent und Notfallzugriff
 
-**Was der User sieht:**
-- An der Patientenaufnahme scannt der Nutzer den Terminal-Code.
-- Auf dem Smartphone erscheint ein **Consent Modal**: "Das Stadtkrankenhaus fordert Ihren Namen, Ihre Versichertennummer und Ihren Blutgruppen-Nachweis an."
-- Der Nutzer sieht genau, welche Daten fließen, und bestätigt die Freigabe per Knopfdruck ("Allow").
+Anhand der bestehenden synthetischen Darstellungen Anfrage, freigegebene
+Felder, Ablehnung und Unbekanntes erklären. Es sind Illustrationen,
+keine abgenommene EHR-Integration, echte Notfallfreigabe oder dauerhafte
+Audit-Speicherung. Bei WebAuthn den beobachteten Authenticator und Ausgang
+benennen; eine Simulationsfreigabe ist keine Gerätebiometrie.
+Verschlüsselungs- und Cleanup-Illustrationen beweisen keine Speicherung
+oder Löschung beim Empfänger.
 
-**Was im Hintergrund passiert:**
-- Der Verifier fragt nach GDPR Art. 9 (Gesundheitsdaten) regulierten Attributen. Dies löst in der Policy Engine zwingend einen **User-Prompt** (kein Auto-Allow möglich) aus.
-- Selektive Disclosure: Der Wallet trennt die angeforderten Attribute von den restlichen Identitätsdaten (z. B. Adresse, Beruf) und verpackt nur die freigegebenen Daten in einen Payload.
-- Die Daten werden mittels JWE (JSON Web Encryption) und Ephemeral Keys (`ECDH-P256`) verschlüsselt an das Krankenhaus übertragen.
+## 3:30–4:30 — Szenario 4: Apotheke und Double-Spending
 
-**Privacy-Aspekt:**
-- **Fail-Closed Prinzip:** Wenn ein erforderliches Attribut fehlt oder die Policy unklar ist, wird der Vorgang standardmäßig blockiert (Deny).
-- Der Nutzer hat volle Transparenz und Kontrolle darüber, was der Verifier erhält.
+Die vorgesehene Nullifier-Entscheidung anhand eines fiktiven Rezepts erläutern.
+Eine erfolgreiche erste Einlösung mit anschließend sichtbarer Ablehnung
+der zweiten Einlösung ist im öffentlichen interaktiven Pfad nicht belegt.
+**Fallback:** „Heute zeige ich die Doppel-Einlösung nicht als funktionierend;
+die Ablehnung ist hier nicht live nachgewiesen.“
+Keine absolute Anonymität, apothekenübergreifende Durchsetzung oder
+erfolgreichen externen Widerruf behaupten.
 
----
+## 4:30–5:30 — Evidenz und Händlerablauf
 
-## Szenario 3: EHDS Emergency (Biometric + Break-Glass)
-*Fokus: High-Assurance, starke Authentifizierung und Notfallzugriff (EHDS Compliance).*
+Das vorhandene reduzierte Testprotokoll sowie die als synthetisch
+gekennzeichnete Audit-Liste nutzen. Ein Graph oder Roh-Payload-/JWE-/Audit-
+Inspektor ist kein geprüfter Bestandteil dieser Demo. Die Liste muss dieselbe
+Frage beantworten wie ein Graph: „Wer fragte was, was ging tatsächlich raus,
+und was wissen wir danach nicht?“ Unbeobachtete Empfängerverarbeitung,
+Aufbewahrung und Löschung bleiben unbekannt.
 
-**Was der User sieht:**
-- **Standardfall:** Ein Arzt greift auf die historische Patientenakte (EHDS) zu. Der Nutzer erhält eine Push-Anfrage und muss diese via FaceID / TouchID (WebAuthn) bestätigen.
-- **Break-Glass (Notfall):** Der Patient ist bewusstlos. Der Arzt nutzt ein Notfallprotokoll am Terminal. Der Zugriff wird gewährt, aber intensiv geloggt. Der Patient wird im Nachhinein benachrichtigt.
+Ein signierter Händlerbeleg bestätigt eine Entscheidung, **keine Löschung**.
+Separate Zahlungsbereitschaft ist nicht belegt. Zuerst prüfen, welche konkrete
+Rückfrage oder welchen manuellen Nachweis ein Beleg ersetzt. „SDK“ entscheidet
+nicht über die rechtliche Rolle. Entscheidend ist, wer den Verifier betreibt,
+Daten verarbeitet und Zwecke oder wesentliche Mittel mitbestimmt, geprüft
+am konkreten Einsatz ([EDPB-Leitlinien 07/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-072020-on-the-concepts-of-controller-and-processor-in-the-gdpr_en)).
 
-**Was im Hintergrund passiert:**
-- Das System fordert ein Step-Up auf **WebAuthn Biometric Verification**. Die letzte biometrische Verifikation wird gegen den `requireConsentTimeoutMinutes` Timer geprüft.
-- Beim Break-Glass-Szenario wird eine spezielle Policy getriggert: Der lokale **Audit Log** (Immutable Hash-Chain) zeichnet den Notfallzugriff manipulationssicher auf.
-- Die Signaturschlüssel arbeiten strikt getrennt von den Verschlüsselungsschlüsseln (Key Separation: `ECDSA` vs. `ECDH-P256`).
+## 5:30–6:30 — Technischer Stack und Q&A
 
-**Privacy-Aspekt:**
-- Höchste Schutzstufe für sensible Gesundheitsdaten. Selbst bei gestohlenem Gerät verhindert der WebAuthn-Layer einen Missbrauch.
-- Transparenz nach dem Vorfall ("Auditability") ist systemisch erzwungen.
+| Oberfläche / Verfahren | Was gezeigt oder behauptet werden darf |
+|---|---|
+| Öffentlicher Live-Proof | Demo-signiertes ES256-SD-JWT, Holder-Binding, selektiertes Boolean; kein ZK. QR-Wallet und Browser-Simulation getrennt. Quelle: [Worker README](../../deploy/cloudflare-worker/README.md). |
+| Multi-Service-Referenz SD-JWT | Separates numerisches Altersprofil; historischer Code-Fund, nicht der heutige öffentliche Pfad. |
+| Andere öffentliche Szenarien | Synthetische Anfrage-, Policy-, Consent-, Audit- und Cleanup-Illustrationen. Keine Endpunkt-Abnahme je Szenario. |
+| mdoc | Synthetische Holder; Proximity-Transport simuliert mit konstantem Transcript. Online-Key-Validierung lokal statt Verifier-DeviceAuth. |
+| Widerruf | Öffentliche Demo-Fixtures sind kein VeriCred-zu-miTch-Ausstellungs-/Widerrufs-E2E; externe IETF Token Status List-Kompatibilität offen. Cache und Netzwerkoffenlegung separat belegen. |
+| WebAuthn | Getrennt von Simulationsfreigabe; keine physische Biometrie ohne Geräte-Test behaupten. |
+| Standards | Protokollbausteine und Ziele u. a. OID4VP/OID4VCI, SD-JWT und mdoc; kein vollständiger EUDI/HAIP-Stack, keine Zertifizierung, kein externer Wallet-Interop-Nachweis. |
 
----
+Bekannte Blocker für echte Personen: [#348](https://github.com/Late-bloomer420/miTch/issues/348),
+[#428](https://github.com/Late-bloomer420/miTch/issues/428),
+[#429](https://github.com/Late-bloomer420/miTch/issues/429) und ADR-001-Linkability;
+keine vollständige Production-Freigabe. OHTTP und Digital Credentials API ohne
+separaten Nachweis nicht als live verfügbar zeigen.
 
-## Szenario 4: Pharmacy (ePrescription + Nullifier)
-*Fokus: Double-Spending-Schutz ohne Identitäts-Leak.*
+## 6:30–7:00 — Outro / Call to action
 
-**Was der User sieht:**
-- Der Nutzer löst ein E-Rezept in der Apotheke ein.
-- Das Apothekensystem bestätigt die Einlösung und fügt das Rezept hinzu.
-- Das Rezept wird im Wallet als "eingelöst" markiert.
+Genau eine reale Kassen- oder Übergabesituation mit fiktiven Nachweisen messen:
+Vergleich des bestehenden Ablaufs mit miTch. Scans, Doppelerfassung und
+manuelle Rückfragen getrennt für Kund:in, Personal und Support zählen.
+Entfällt kein Schritt ohne neuen Schritt, die Integration nicht nachbauen.
+Datenflüsse sichtbar machen statt mehr personenbezogene Daten verteilen.
 
-**Was im Hintergrund passiert:**
-- Der **Proof Builder** erstellt einen kryptografischen Nullifier (eine eindeutige, deterministische Hash-Zeichenfolge für dieses spezielle Rezept).
-- Der miTch Verifier prüft im Hintergrund den **Revocation Status** (z.B. per StatusList2021).
-- Der Nullifier wird bei der Apotheke registriert. Versucht der Nutzer, das gleiche Rezept woanders einzulösen, wird der Nullifier als "bereits verwendet" erkannt, ohne die Identität preiszugeben.
+## Pre-Flight-Checkliste (keine Abnahme-Ergebnisse)
 
-**Privacy-Aspekt:**
-- Verhinderung von Mehrfacheinlösungen (Double-Spending), absolut anonym.
-- Die Apotheke weiß, dass das Rezept gültig und ungenutzt ist, muss aber nicht zwingend erfahren, wer der Patient ist. 
-
----
-
-## Technischer Stack (für Rückfragen)
-
-Die Demo basiert auf dem vollständigen EUDI/eIDAS 2.0 Protokoll-Stack:
-
-- **Credential Format:** SD-JWT VC (draft-ietf-oauth-sd-jwt-vc-11) mit `vct`, `cnf.jwk`, Key Binding JWT
-- **Issuance:** OID4VCI (OpenID for Verifiable Credential Issuance)
-- **Presentation:** OID4VP (OpenID for Verifiable Presentations) + SIOPv2
-- **Proof-of-Possession:** DPoP (RFC 9449) — Token-bound, replay-safe
-- **Client Auth:** OAuth 2.0 Attestation-Based Client Authentication
-- **Interoperability:** HAIP (High Assurance Interoperability Profile) — `direct_post.jwt`
-- **Crypto:** ECDSA P-256, brainpoolP256r1 (BSI TR-03116), ECDH + HMAC-SHA-256 MAC
-- **Revocation:** StatusList2021 (W3C) — privacy-preserving, issuer learns nothing
-- **Unlinkability:** Pairwise Ephemeral DIDs (HKDF-derived `did:peer:0z...`)
-- **Biometric Gate:** WebAuthn Platform Authenticator (Face ID / Touch ID)
-
-**Live Demo (kein Server nötig):** https://late-bloomer420.github.io/miTch/
-
----
-*Ende der Demo.*
+- Quellcode-Kandidat und separate Pages-, Wallet- und Worker-Revisionen notieren.
+- Nur fiktive Profile und frischen Testkontext nutzen; keine Schutzmechanismen
+  umgehen oder bestehende Nutzer-Wallet zurücksetzen.
+- Erlaubnis, Ablehnung, technische Nichtprüfbarkeit und Abbruch getrennt
+  beobachten; ausgelassene Fälle als nicht getestet markieren.
+- Durchlauf bei 125 % Zoom, gemessene Dauer (nicht Zielzeit) dokumentieren.
+- Physischer Kamera-Test benötigt einen eigenen Geräte-Beleg zur Revision.
+- Bei Fehler gekennzeichneten Fallback nutzen, keine automatische Simulation.
+- Beobachtungen datieren; Code-Lektüre, Live-Beobachtung und ältere QA trennen.
