@@ -37,9 +37,11 @@ const nameOf = name => name.replace(/^@askmi\//, '');
 
 // An alias such as "x": "workspace:@askmi/connect@*" or "npm:@askmi/connect@^1" links the
 // target package under another key; check the edge against the target, not the key.
+// As in pnpm, "workspace:" names a target only when "<name>@" precedes the range. Version-only
+// ("workspace:*", "workspace:^") and path specs keep the dependency key.
 function workspaceTarget(key, spec) {
-  const match = typeof spec === 'string' && /^(?:workspace|npm):((?:@[^/@]+\/)?[^@]+)(?:@.*)?$/.exec(spec);
-  return match ? match[1] : key;
+  const match = /^(?:workspace:([^._/][^@]*)@|npm:(@?[^@]+))/.exec(spec);
+  return match?.[1] ?? match?.[2] ?? key;
 }
 
 export function checkLayers(manifests) {

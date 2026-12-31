@@ -25,6 +25,19 @@ test('resolves workspace and npm aliases to their target package', () => {
   assert.ok(problems.includes('Disallowed workspace dependency: predicates -> connect'));
 });
 
+test('keeps the dependency key for version-only workspace specifications', () => {
+  for (const spec of ['workspace:*', 'workspace:^', 'workspace:~', 'workspace:^1.0.0', 'workspace:../wallet-core']) {
+    const problems = checkLayers([
+      { name: '@askmi/policy-engine', dependencies: { '@askmi/wallet-core': spec } },
+      { name: '@askmi/wallet-core', dependencies: { '@askmi/policy-engine': spec } },
+    ]);
+    assert.deepEqual(problems, [
+      'Disallowed workspace dependency: policy-engine -> wallet-core',
+      'Dependency cycle: @askmi/policy-engine -> @askmi/wallet-core -> @askmi/policy-engine',
+    ], spec);
+  }
+});
+
 test('the CLI runs on this Node version and fails on a disallowed edge', () => {
   const script = fileURLToPath(new URL('./check-workspace-layers.mjs', import.meta.url));
   const root = fileURLToPath(new URL('..', import.meta.url));
