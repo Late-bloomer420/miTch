@@ -1,5 +1,27 @@
 # miTch — Jahresend-Stand 2026: Demo-Freeze und offene Belege
 
+## Nachtrag — 31.12.2026 (neuer Freeze-Kandidat `57f7c65`)
+
+**Kandidat:** [`57f7c65d`](https://github.com/Late-bloomer420/miTch/commit/57f7c65d0fbd962ecbcf5a842ae95a0a8a5f59c2) statt `dcdfd6e6`. Beide Deploy-Workflows checken den Master-Stand zum Zeitpunkt des Starts aus. Ein älterer Kandidat würde also nicht ausgeliefert. Tag weiterhin nicht gesetzt, kein Deployment von Worker oder Wallet, keine Produktionsfreigabe.
+
+**Unterschied `dcdfd6e6` → `57f7c65`:** ein Commit; nur `CHANGELOG.md`, `package.json` und `pnpm-lock.yaml` (js-yaml, hono, minimatch auf gepatchte Versionen). Aus beiden Ständen lokal gebaut sind das Worker-Bundle (`dist/worker.js`, SHA256 `fd3c33665ed8af34fe5e5bf060e08a2ef611ff1753ec31fa3267ca329abbe301`) und der Wallet-Build mit den URLs aus `deploy-wallet.yml` byte-identisch. Das ist ein lokaler Vergleich, kein Nachweis des später ausgelieferten Artefakts.
+
+**Lokal auf `57f7c65`** (frischer Checkout, frozen install, pnpm 10.34.9, Build und Tests ohne Turbo-Cache, synthetische Daten):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Build | 32/32 Tasks |
+| Tests | 50/50 Tasks; 2.834 Vitest bestanden, 1 übersprungen; Worker 41/41 |
+| Lint | 14/14 Tasks, 0 Fehler, 7 Warnungen |
+| Website-Regression | 19/19 |
+| Lokaler Browser-Smoke (`pnpm demo` + `demo:smoke`, Chromium, virtueller Passkey) | bestanden |
+| Browser-Tests der Demo-Seite | 9/9; Testdatei aus #422 (`26197bc2`, nicht auf master), simulierter Worker, nur der Browser-Pfad lokal angepasst |
+| Dependency-Audit | high/critical 0; 3 moderate und 1 low, alle `glob`; `--prod` 0 |
+
+**GitHub auf `57f7c65`:** [CI #1329](https://github.com/Late-bloomer420/miTch/actions/runs/52868324440), [Security #1310](https://github.com/Late-bloomer420/miTch/actions/runs/52868324468), [Container #311](https://github.com/Late-bloomer420/miTch/actions/runs/52868324485) und [Pages #346](https://github.com/Late-bloomer420/miTch/actions/runs/52868743920) erfolgreich.
+
+**Weiterhin offen:** Worker- und Wallet-Deployment, gehosteter QR-Handoff mit physischer iPhone-Kamera, 7-Minuten-Durchlauf mit 125 % Zoom, vollständiges License-/Package-Gate. Jeder weitere Merge vor dem Deployment verschiebt den Kandidaten erneut; dann sind Unterschied und betroffene Prüfungen neu zu belegen.
+
 ## Nachtrag — 30.12.2026, 14:48 MEZ (Review und Merge-Entscheidung)
 
 Die nachfolgende Erstaufnahme auf `d9d7b343` bleibt ein historischer, separat abgegrenzter Nachweis, kein Test des neueren Kandidaten.
