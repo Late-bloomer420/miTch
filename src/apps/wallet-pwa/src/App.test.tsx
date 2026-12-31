@@ -442,21 +442,30 @@ describe('G-03 — Wallet App', () => {
   it('two tabs on the welcome screen create only one identity', async () => {
     const webAuthn = vi.mocked(WebAuthnService);
     let registered = false;
+    let answerPrompt = () => {};
     webAuthn.isAvailable.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
     webAuthn.isIdentityRegistered.mockImplementation(async () => registered);
     webAuthn.registerIdentityKey.mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20)); // the biometric prompt
+      await new Promise<void>((resolve) => (answerPrompt = resolve));
       registered = true;
       return undefined as never;
     });
     try {
       const tabs = [render(<App />), render(<App />)].map(({ container }) => within(container));
       for (const tab of tabs) await tab.findByText('Welcome to AskMI');
-      for (const tab of tabs)
+      const create = (tab: (typeof tabs)[number]) =>
         fireEvent.click(tab.getByRole('button', { name: /Create my AskMI account/i }));
+      create(tabs[0]);
+      await waitFor(() => expect(webAuthn.registerIdentityKey).toHaveBeenCalled());
 
-      await tabs[1].findByText('Wallet Locked');
+      // The prompt of the first tab is unanswered: the second one can still be used.
+      create(tabs[1]);
+      expect(await tabs[1].findByRole('alert')).toHaveTextContent(/Another tab/);
+
+      answerPrompt();
       expect(await tabs[0].findByRole('button', { name: 'Settings' })).toBeInTheDocument();
+      create(tabs[1]);
+      await tabs[1].findByText('Wallet Locked');
       expect(webAuthn.registerIdentityKey).toHaveBeenCalledTimes(1);
     } finally {
       webAuthn.isIdentityRegistered.mockReset().mockResolvedValue(false);

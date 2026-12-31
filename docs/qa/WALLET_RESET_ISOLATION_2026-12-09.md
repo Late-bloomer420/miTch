@@ -186,7 +186,7 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) and at `8b35f82`
 | 43, 44 | Work ending late opened the locked wallet, also while the biometric prompt was showing. | Only startup, unlock, enrollment and reset leave a lock status. |
 | 45 | If only removing the passkey link failed, old data stayed visible. | The UI state is cleared before that step. |
 | 46 | A request to the old identity stayed in the URL and was picked up again by a reload, in this tab and in others. | A started wipe removes the request from the URL. |
-| 47 | Two tabs on the welcome screen could both enroll. The second one replaced the passkey of the new identity. | One tab at a time checks for an identity and registers. A tab that finds one shows the lock screen. |
+| 47 | Two tabs on the welcome screen could both enroll. The second one replaced the passkey of the new identity. | One tab at a time checks for an identity and registers. A tab that finds one shows the lock screen. A tab does not wait for the prompt of another one, it says so and can try again. |
 | 48 | Opened at a path starting with `//`, the reset stopped after the wipe: the passkey link stayed and other tabs were not told. | Removing the request from the URL works for every path. |
 | 49 | A tab opened by a verifier or Connect link reloaded to the landing page after a reset. | It reloads into the wallet. |
 

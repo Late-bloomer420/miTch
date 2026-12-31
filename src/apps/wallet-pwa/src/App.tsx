@@ -639,21 +639,33 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     setShowPasskeyPrompt(false);
   };
 
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
   const handleCreateAccount = async () => {
     try {
+      setEnrollmentBusy(false);
       setLockStatus('UNLOCKING');
       addLog('📱 Creating your AskMI account on this device…', 'info');
       // Another tab may have enrolled while this welcome screen was open. Registering again
       // would replace that identity's passkey, so only one tab at a time may check and register.
       const enroll = async () => {
-        if (await WebAuthnService.isIdentityRegistered()) return false;
+        if (await WebAuthnService.isIdentityRegistered()) return 'exists';
         await WebAuthnService.registerIdentityKey(undefined, identityUserHandle);
-        return true;
+        return 'created';
       };
-      const enrolled = navigator.locks
-        ? await navigator.locks.request(`${walletDatabaseName}:enrollment`, enroll)
+      // Does not wait for the other tab: its biometric prompt may stay unanswered.
+      const outcome = navigator.locks
+        ? await navigator.locks.request(
+            `${walletDatabaseName}:enrollment`,
+            { ifAvailable: true },
+            (lock) => (lock ? enroll() : 'busy')
+          )
         : await enroll();
-      if (!enrolled) {
+      if (outcome === 'busy') {
+        setEnrollmentBusy(true);
+        setLockStatus('WELCOME');
+        return;
+      }
+      if (outcome === 'exists') {
         addLog('🔒 This wallet already has an account, created in another tab.', 'info');
         setLockStatus('LOCKED_PASSKEY');
         return;
@@ -1845,6 +1857,11 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
             >
               Create my AskMI account
             </button>
+            {enrollmentBusy && (
+              <p role="alert" style={{ color: '#fbbf24', fontSize: 14, marginTop: 12 }}>
+                Another tab is already creating the account. Finish or cancel there, then try again.
+              </p>
+            )}
             <p style={{ color: '#64748b', fontSize: 12, marginTop: 16 }}>
               You&apos;ll be asked for your fingerprint or face once to finish.
             </p>
