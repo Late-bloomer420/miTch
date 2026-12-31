@@ -26,7 +26,7 @@ test('resolves workspace and npm aliases to their target package', () => {
 });
 
 test('keeps the dependency key for version-only workspace specifications', () => {
-  for (const spec of ['workspace:*', 'workspace:^', 'workspace:~', 'workspace:^1.0.0', 'workspace:../wallet-core']) {
+  for (const spec of ['workspace:*', 'workspace:^', 'workspace:~', 'workspace:^1.0.0']) {
     const problems = checkLayers([
       { name: '@askmi/policy-engine', dependencies: { '@askmi/wallet-core': spec } },
       { name: '@askmi/wallet-core', dependencies: { '@askmi/policy-engine': spec } },
@@ -36,6 +36,25 @@ test('keeps the dependency key for version-only workspace specifications', () =>
       'Dependency cycle: @askmi/policy-engine -> @askmi/wallet-core -> @askmi/policy-engine',
     ], spec);
   }
+});
+
+test('rejects path specifications, whose target the key does not prove', () => {
+  for (const spec of ['workspace:../connect', 'link:../connect', 'file:../connect', '../connect', '~/connect']) {
+    const problems = checkLayers([
+      { name: '@askmi/connect' },
+      { name: '@askmi/policy-engine', dependencies: { alias: spec } },
+    ]);
+    assert.deepEqual(problems, ['Path dependency cannot be checked: policy-engine -> alias (' + spec + ')']);
+  }
+});
+
+test('a peer dependency does not hide an alias under the same key', () => {
+  const problems = checkLayers([
+    { name: '@askmi/connect' },
+    { name: '@askmi/policy-engine', dependencies: { alias: 'workspace:@askmi/connect@*' },
+      peerDependencies: { alias: '*' } },
+  ]);
+  assert.deepEqual(problems, ['Disallowed workspace dependency: policy-engine -> connect']);
 });
 
 test('the CLI runs on this Node version and fails on a disallowed edge', () => {

@@ -38,11 +38,14 @@ const nameOf = name => name.replace(/^@askmi\//, '');
 // An alias such as "x": "workspace:@askmi/connect@*" or "npm:@askmi/connect@^1" links the
 // target package under another key; check the edge against the target, not the key.
 // As in pnpm, "workspace:" names a target only when "<name>@" precedes the range. Version-only
-// ("workspace:*", "workspace:^") and path specs keep the dependency key.
+// specs ("workspace:*", "workspace:^") keep the dependency key.
 function workspaceTarget(key, spec) {
   const match = /^(?:workspace:([^._/][^@]*)@|npm:(@?[^@]+))/.exec(spec);
   return match?.[1] ?? match?.[2] ?? key;
 }
+
+// A path spec links a directory whatever the key says, so its target is unknown here.
+const isPathSpec = spec => /^(?:(?:workspace:)?(?:\.|\/|~\/)|link:|file:)/.test(spec);
 
 export function checkLayers(manifests) {
   const names = new Set(manifests.map(m => m.name));
@@ -52,8 +55,13 @@ export function checkLayers(manifests) {
     const name = nameOf(manifest.name);
     const layer = layerByName.get(name);
     if (!layer) problems.push('Unclassified workspace package: ' + manifest.name);
-    const deps = [...new Set(Object.entries({ ...manifest.dependencies,
-      ...manifest.optionalDependencies, ...manifest.peerDependencies })
+    // Keep the three maps apart: a peer entry must not hide an alias under the same key.
+    const specs = [manifest.dependencies, manifest.optionalDependencies, manifest.peerDependencies]
+      .flatMap(map => Object.entries(map ?? {}));
+    for (const [key, spec] of specs) {
+      if (isPathSpec(spec)) problems.push('Path dependency cannot be checked: ' + name + ' -> ' + key + ' (' + spec + ')');
+    }
+    const deps = [...new Set(specs
       .map(([key, spec]) => workspaceTarget(key, spec))
       .filter(dep => names.has(dep)))];
     graph.set(manifest.name, deps);
