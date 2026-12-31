@@ -77,6 +77,7 @@ describe('verifyAuthorizationResponse', () => {
             expectedNonce: 'nonce-valid-1',
             expectedState: 'state-123',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(true);
@@ -89,6 +90,7 @@ describe('verifyAuthorizationResponse', () => {
             expectedNonce: 'n',
             expectedState: 'state-123',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(false);
@@ -108,6 +110,7 @@ describe('verifyAuthorizationResponse', () => {
             expectedNonce: 'n2',
             expectedState: undefined,
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(false);
@@ -119,6 +122,7 @@ describe('verifyAuthorizationResponse', () => {
             response: buildResponse({ vp_token: '' }),
             expectedNonce: 'n3',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(false);
@@ -169,6 +173,7 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             expectedNonce: `unique-nonce-${Date.now()}-A`,
             expectedState: 'st-nonce',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(result.valid).toBe(true);
     });
@@ -180,6 +185,7 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             expectedNonce: nonce,
             expectedState: 'st-r',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         };
 
         const first = await verifyAuthorizationResponse(opts);
@@ -196,12 +202,14 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             expectedNonce: `nonce-x-${Date.now()}-1`,
             expectedState: 's1',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         const r2 = await verifyAuthorizationResponse({
             response: buildResponse({ state: 's2' }),
             expectedNonce: `nonce-x-${Date.now()}-2`,
             expectedState: 's2',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(r1.valid).toBe(true);
         expect(r2.valid).toBe(true);
@@ -218,6 +226,7 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             }),
             expectedNonce: `nonce-nodesc-${Date.now()}`,
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         // descriptor_map is empty but definition has 1 descriptor → mismatch
@@ -249,6 +258,7 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             expectedNonce: `nonce-multi-${Date.now()}`,
             expectedState: 'st-multi',
             definition: multiDef,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(false);
@@ -262,6 +272,7 @@ describe('verifyAuthorizationResponse — nonce replay protection', () => {
             expectedNonce: nonce,
             expectedState: 'st-skip',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true as const,
         };
         // Second call still passes because nonce check is skipped

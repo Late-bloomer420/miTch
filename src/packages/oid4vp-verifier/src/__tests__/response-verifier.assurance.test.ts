@@ -39,6 +39,7 @@ describe('assurance level (#347)', () => {
             expectedNonce: freshNonce(),
             expectedState: 'st-assurance',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(result.valid).toBe(true);
         expect(result.signaturesVerified).toBe(false);
@@ -52,6 +53,7 @@ describe('assurance level (#347)', () => {
             expectedNonce: freshNonce(),
             expectedState: 'st-assurance',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
         });
         expect(result.valid).toBe(false);
         expect(result.assurance).toBe('none');
@@ -80,6 +82,7 @@ describe('skipNonceCheck guard (#347)', () => {
             expectedNonce: 'fixed',
             expectedState: 'st-assurance',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(true);
@@ -95,6 +98,7 @@ describe('skipNonceCheck guard (#347)', () => {
             expectedNonce: 'fixed',
             expectedState: 'st-assurance',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(true);
@@ -109,6 +113,7 @@ describe('skipNonceCheck guard (#347)', () => {
             expectedNonce: freshNonce(),
             expectedState: 'st-assurance',
             definition: DEFINITION,
+            verifyCredentialSignatures: false,
             skipNonceCheck: true,
         });
         expect(result.valid).toBe(false);
