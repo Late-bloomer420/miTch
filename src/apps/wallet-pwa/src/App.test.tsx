@@ -749,7 +749,11 @@ describe('G-03 — Wallet App', () => {
   });
 
   it.each([
-    ['lists what the wallet reports as held back', async () => ['shoeSize'], true],
+    [
+      'lists what the wallet reports as held back',
+      async () => [{ credentialId: 'vc-1', credentialType: 'AgeCredential', claims: [{ name: 'shoeSize', received: 'nothing' as const }] }],
+      true,
+    ],
     [
       'opens without a statement when the credential cannot be read',
       async () => {
@@ -766,7 +770,8 @@ describe('G-03 — Wallet App', () => {
 
     expect(await screen.findByRole('button', { name: /approve disclosure/i })).toBeInTheDocument();
     expect(walletServiceMockState.getHeldBackClaims).toHaveBeenCalledWith(
-      expect.objectContaining({ decision_id: 'decision-001' })
+      expect.objectContaining({ decision_id: 'decision-001' }),
+      undefined
     );
     expect(screen.queryByText('ASKED FOR, NOT SHARED') !== null).toBe(shown);
     expect(screen.queryByText(/shoeSize/) !== null).toBe(shown);
@@ -1052,6 +1057,26 @@ describe('G-03 — Wallet App', () => {
     for (const [, init] of flowCalls) {
       expect(new Headers(init?.headers).get('X-AskMI-Session-Id')).toBe('flow-session-123');
     }
+  });
+
+  it('passes the fields of an OID4VP request to the held-back check', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    window.history.replaceState(
+      {},
+      '',
+      '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    render(<App />);
+
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+
+    await screen.findByRole('button', { name: /approve disclosure/i });
+    expect(walletServiceMockState.getHeldBackClaims).toHaveBeenCalledWith(
+      expect.objectContaining({ decision_id: 'decision-001' }),
+      [['age']]
+    );
   });
 
   it('persists a DENIED receipt when the verifier rejects the presentation', async () => {

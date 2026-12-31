@@ -8,13 +8,24 @@ import { describe, it, expect, vi } from 'vitest';
 // Mock SecureZone — it uses elementFromPoint which jsdom doesn't implement;
 // we test ConsentModal behaviour, not the clickjacking detector.
 vi.mock('../components/SecureZone', () => ({
-  SecureZone: ({ children, className, style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) => (
-    <div className={className} style={style}>{children}</div>
+  SecureZone: ({
+    children,
+    className,
+    style,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+    style?: React.CSSProperties;
+  }) => (
+    <div className={className} style={style}>
+      {children}
+    </div>
   ),
 }));
 
 import { ConsentModal } from '../components/ConsentModal';
 import type { DecisionCapsule } from '@askmi/shared-types';
+import type { HeldBackGroup } from '../utils/authorized-disclosure';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -35,7 +46,7 @@ function makeCapsule(overrides: Partial<DecisionCapsule> = {}): DecisionCapsule 
         proven_claims: ['age >= 18'],
         selected_credential_id: 'vc-age-789',
         issuer_trust_refs: ['did:example:gov-issuer'],
-      }
+      },
     ],
     ...overrides,
   };
@@ -90,16 +101,11 @@ describe('ConsentModal — Rendering', () => {
           proven_claims: [],
           selected_credential_id: 'vc-age-789',
           issuer_trust_refs: [],
-        }
-      ]
+        },
+      ],
     });
     render(
-      <ConsentModal
-        capsule={capsule}
-        reasonCodes={[]}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-      />
+      <ConsentModal capsule={capsule} reasonCodes={[]} onApprove={vi.fn()} onReject={vi.fn()} />
     );
     expect(screen.getByText(/ZKP only/i)).toBeInTheDocument();
   });
@@ -134,12 +140,7 @@ describe('ConsentModal — Rendering', () => {
       ],
     });
     render(
-      <ConsentModal
-        capsule={capsule}
-        reasonCodes={[]}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-      />
+      <ConsentModal capsule={capsule} reasonCodes={[]} onApprove={vi.fn()} onReject={vi.fn()} />
     );
     expect(screen.getByText(/Proven — value NOT disclosed/i)).toBeInTheDocument();
     expect(screen.queryByText(/Disclosed — raw value shared/i)).not.toBeInTheDocument();
@@ -315,7 +316,12 @@ describe('ConsentModal — Countdown', () => {
 });
 
 describe('ConsentModal — asked for but not shared', () => {
-  const renderWith = (heldBack?: string[]) =>
+  const group = (...names: string[]) => ({
+    credentialId: 'c1',
+    credentialType: 'AgeCredential',
+    claims: names.map((name) => ({ name, received: 'nothing' as const })),
+  });
+  const renderWith = (heldBack?: HeldBackGroup[]) =>
     render(
       <ConsentModal
         capsule={makeCapsule()}
@@ -327,7 +333,7 @@ describe('ConsentModal — asked for but not shared', () => {
     );
 
   it('lists what the verifier asked for and does not get', () => {
-    renderWith(['shoeSize']);
+    renderWith([group('shoeSize')]);
     expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(
       'shoeSize'
     );
@@ -341,14 +347,80 @@ describe('ConsentModal — asked for but not shared', () => {
   it.each(['__proto__', 'constructor', 'toString'])(
     'renders the verifier-chosen name "%s" as plain text',
     (name) => {
-      renderWith([name]);
+      renderWith([group(name)]);
       expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(name);
       expect(screen.getByRole('button', { name: /decline/i })).toBeInTheDocument();
     }
   );
 
+  it('makes look-alike and invisible characters in a name visible', () => {
+    renderWith([group('age\u200b', '\u0430ge', '\u202eega')]);
+    const block = screen.getByRole('group', { name: /asked for, not shared/i });
+    expect(block).toHaveTextContent('age\\u{200b}');
+    expect(block).toHaveTextContent('\\u{430}ge');
+    expect(block).toHaveTextContent('\\u{202e}ega');
+  });
+
+  it('quotes verifier-chosen names so they cannot pass for our own words or labels', () => {
+    renderWith([group('everything', 'Date of Birth', 'age ', 'x" (rest)', 'dateOfBirth')]);
+    const block = screen.getByRole('group', { name: /asked for, not shared/i });
+    const chips = [...block.querySelectorAll('.consent-chip')].map((chip) => chip.textContent);
+    expect(chips).toEqual([
+      '❌ "everything"',
+      '❌ "Date of Birth"',
+      '❌ "age "',
+      '❌ "x\\u{22} (rest)"',
+      '❌ Date of Birth "dateOfBirth"',
+    ]);
+  });
+
+  it('says so when a request cannot be interpreted', () => {
+    renderWith([{ ...group(), claims: [{ name: '$..uri', received: 'unclear' }] }]);
+    expect(screen.getByText(/"\$\.\.uri" \(unclear if shared\)/)).toBeInTheDocument();
+  });
+
+  it('says when only the rest of a claim is held back', () => {
+    renderWith([
+      {
+        credentialId: 'c1',
+        credentialType: 'AgeCredential',
+        claims: [
+          { name: 'address', received: 'part' as const },
+          { name: '', received: 'part' as const },
+        ],
+      },
+    ]);
+    const block = screen.getByRole('group', { name: /asked for, not shared/i });
+    expect(block).toHaveTextContent(/"address" \(rest\)/);
+    expect(block).toHaveTextContent('everything else');
+  });
+
+  it('names the credential when several are requested', () => {
+    const [age] = makeCapsule().authorized_requirements!;
+    render(
+      <ConsentModal
+        capsule={makeCapsule({
+          authorized_requirements: [age, { ...age, credential_type: 'EmploymentCredential' }],
+        })}
+        heldBack={[
+          {
+            credentialId: 'c2',
+            credentialType: 'EmploymentCredential',
+            claims: [{ name: 'email', received: 'nothing' as const }],
+          },
+        ]}
+        reasonCodes={[]}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(
+      /EmploymentCredential.*email/
+    );
+  });
+
   it('uses the scrolling backdrop so a long list cannot push the buttons out of reach', () => {
-    const { container } = renderWith(Array.from({ length: 80 }, (_, i) => `extra${i}`));
+    const { container } = renderWith([group(...Array.from({ length: 80 }, (_, i) => `extra${i}`))]);
     expect(container.querySelector('.secure-backdrop')).toHaveClass('secure-backdrop--scroll');
   });
 });

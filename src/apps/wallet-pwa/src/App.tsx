@@ -54,6 +54,7 @@ import { DocumentsTab } from './components/DocumentsTab';
 import { ProximityView } from './components/ProximityView';
 import { LandingPage } from './LandingPage';
 import { translateClaim } from './utils/i18n';
+import { requestedFields, type HeldBackGroup } from './utils/authorized-disclosure';
 import { isIssuerTrustedFor } from './utils/issuer-trust';
 import { describeTraceSteps } from './utils/trace-steps';
 import { DataFlowService, type DataFlowTransaction } from '@askmi/data-flow';
@@ -177,9 +178,9 @@ function WalletApp() {
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
-  // What the verifier asked for and does not get, for one decision. `claims` stays undefined
+  // What the verifier asked for and does not get, for one decision. `groups` stays undefined
   // when the credential could not be read: the consent screen then makes no statement.
-  const [heldBack, setHeldBack] = useState<{ capsule: DecisionCapsule; claims?: string[] } | null>(
+  const [heldBack, setHeldBack] = useState<{ capsule: DecisionCapsule; groups?: HeldBackGroup[] } | null>(
     null
   );
   const [currentPolicy, setCurrentPolicy] = useState<PolicyManifest | null>(null);
@@ -452,14 +453,20 @@ function WalletApp() {
     if (!consentCapsule) return;
     let current = true;
     const resolve = async () => {
-      let claims: string[] | undefined;
+      let groups: HeldBackGroup[] | undefined;
       try {
-        claims = await walletRef.current.getHeldBackClaims(consentCapsule);
+        const pending = pendingOid4vp.current;
+        groups = await walletRef.current.getHeldBackClaims(
+          consentCapsule,
+          pending?.decisionId === consentCapsule.decision_id
+            ? requestedFields(pending.request)
+            : undefined
+        );
       } catch {
         // No error details: a parse error can quote credential content.
         console.warn('Held-back claims unavailable');
       }
-      if (current) setHeldBack({ capsule: consentCapsule, claims });
+      if (current) setHeldBack({ capsule: consentCapsule, groups });
     };
     void resolve();
     return () => {
@@ -1054,9 +1061,7 @@ function WalletApp() {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
 
-      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
-        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
-      );
+      const requestedClaims = requestedFields(authRequest).flat();
       const credentialId = capsule?.authorized_requirements?.[0]?.selected_credential_id;
       const presented = credentialId
         ? await walletRef.current!.presentStoredSdJwtVc(
@@ -1235,9 +1240,7 @@ function WalletApp() {
         'info'
       );
 
-      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
-        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
-      );
+      const requestedClaims = requestedFields(authRequest).flat();
       // Do not fall back to numeric age on an old Worker or with a saved policy.
       if (
         isPublicDemoIssuer && data.requestUri &&
@@ -2040,7 +2043,7 @@ function WalletApp() {
       {/* ConsentModal */}
       {showConsent && evaluationResult?.decisionCapsule && heldBack?.capsule === evaluationResult.decisionCapsule && (
         <ConsentModal
-          heldBack={heldBack.claims}
+          heldBack={heldBack.groups}
           capsule={evaluationResult.decisionCapsule}
           reasonCodes={evaluationResult.reasonCodes}
           timeoutMinutes={currentPolicy?.globalSettings?.requireConsentTimeoutMinutes}

@@ -15,6 +15,7 @@ import { DecisionCapsule } from '@askmi/shared-types';
 import { WebAuthnService } from '@askmi/shared-crypto';
 import { SecureZone } from './SecureZone';
 import { translateReason, translateClaim } from '../utils/i18n';
+import type { HeldBackClaim, HeldBackGroup } from '../utils/authorized-disclosure';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ interface ConsentModalProps {
    * Claims the verifier asked for and does not get (WalletService.getHeldBackClaims).
    * undefined → could not be determined: make no statement.
    */
-  heldBack?: string[];
+  heldBack?: HeldBackGroup[];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
   onReportReputation?: () => void;
@@ -148,6 +149,19 @@ function ClaimChips({ claims, variant, caption }: {
       </div>
     </>
   );
+}
+
+const HELD_BACK_SUFFIX = { nothing: '', part: ' (rest)', unclear: ' (unclear if shared)' };
+
+/**
+ * The verifier chose the name, so it is always quoted and anything but plain ASCII is
+ * escaped: it must not read like our own wording or like a claim that is shared.
+ */
+function heldBackLabel({ name, received }: HeldBackClaim): string {
+  if (name === '') return received === 'part' ? 'everything else' : 'everything';
+  const quoted = `"${name.replace(/[^\x20-\x7e]|"/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"`;
+  const known = translateClaim(name);
+  return (known === name ? quoted : `${known} ${quoted}`) + HELD_BACK_SUFFIX[received];
 }
 
 // Captions that keep "proven" (zero-knowledge, nothing disclosed) visually and
@@ -312,7 +326,16 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
             <div style={{ fontSize: 10, color: '#888', marginBottom: 8, letterSpacing: 1 }}>
               ASKED FOR, NOT SHARED
             </div>
-            <ClaimChips claims={heldBack} variant="blocked" />
+            {heldBack.map(({ credentialId, credentialType, claims }) => (
+              <div key={credentialId} style={{ marginBottom: 6 }}>
+                {(capsule.authorized_requirements?.length ?? 0) > 1 && (
+                  <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>
+                    {credentialType}
+                  </div>
+                )}
+                <ClaimChips claims={claims.map(heldBackLabel)} variant="blocked" />
+              </div>
+            ))}
           </div>
         )}
 
