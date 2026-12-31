@@ -562,12 +562,14 @@ describe('G-03 — Wallet App', () => {
       await screen.findByText('Welcome to AskMI');
     }
 
-    it('removes the cached biometric proof', async () => {
+    it('removes the cached biometric proof and the request in the URL', async () => {
       render(<App />);
       await screen.findByText('Age Credential (GovID)');
       sessionStorage.setItem('askmi_webauthn_session', JSON.stringify({ timestamp: Date.now() }));
+      window.history.replaceState({}, '', '/?demo=wallet&endpoint=https://v.test&sessionId=old');
       await resetFromSettings();
       expect(sessionStorage.getItem('askmi_webauthn_session')).toBeNull();
+      expect(window.location.search).toBe('?demo=wallet');
     });
 
     it('a presentation that ends after the reset stores no receipt and opens no wallet', async () => {

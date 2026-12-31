@@ -554,14 +554,14 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     } catch {
       // Storage unavailable: then no proof was cached either.
     }
+    // A request in the URL was addressed to the old identity. A later reload must not pick it up.
+    const demo = new URLSearchParams(window.location.search).get('demo');
+    const query = demo ? `?${new URLSearchParams({ demo })}` : '';
+    window.history.replaceState({}, '', window.location.pathname + query);
   };
   useEffect(() => {
     const channel = openResetChannel(() => {
       clearStoredSession();
-      // A request in the URL was addressed to the old identity, so the reload must not pick it up.
-      const demo = new URLSearchParams(window.location.search).get('demo');
-      const query = demo ? `?${new URLSearchParams({ demo })}` : '';
-      window.history.replaceState({}, '', window.location.pathname + query);
       window.location.reload();
     });
     resetChannelRef.current = channel;

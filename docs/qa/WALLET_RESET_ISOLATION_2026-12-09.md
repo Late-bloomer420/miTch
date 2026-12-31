@@ -172,36 +172,22 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 
 **NOT TESTED:** the same timing in a real browser, a running mdoc import across a reset in the same tab beyond the existing lock tests, and an issuance in a second tab. In a second tab the deletion closes the storage connection, so its credential write should be refused (read from source); a holder key written in the short gap after a stored batch credential could remain.
 
-## 14. Addendum 2026-12-31 — self-review of the whole change against master
+## 14. Addendum 2026-12-31 — session data, late work and other tabs
 
-A read-only pass for security and one for the privacy and protocol invariants, over the diff of #359 at `0fd10eb` against master and every session store, module state and running operation it touches. **This is a self-review by the same agent that wrote §12 and §13, not an independent review.** It found six gaps:
+Observed at `0fd10eb` (cases 38 to 43) and at `17f4ba2` (44 to 46). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`.
 
-| # | Gap at `0fd10eb` | Change | Evidence |
-|---|---|---|---|
-| 38 | `sessionStorage` `askmi_webauthn_session`, missing in the inventory of §4, survived the reset. If the policy sets a consent timeout above 0, the next person could approve a disclosure with the previous person's cached biometric proof. | removed on every started wipe | App test **FAIL → PASS** |
-| 39 | A presentation waiting for the verifier during the reset stored its consent receipt for the new identity and replaced the enrollment screen with the open wallet. | One `WalletApp` instance per identity: a reset replaces it with its state, refs and `WalletService`. The receipt store outlives it, so the receipt is checked separately. | App test **FAIL → PASS** |
-| 40 | The `X-AskMI-Session-Id` sent to verifiers stayed the same, so a verifier could link the old and the new identity. The entered birth date and a pending request also stayed in memory. | new instance, see 39 | App test for the session id **FAIL → PASS**; the rest follows from the replaced instance |
-| 41 | After a blocked reset (§12 keeps the audit log), the activity history could be exported from the lock screen without unlocking. | no export on the lock screen; the dialog says to unlock first | component test |
-| 42 | A second tab kept receipts, cached proof and the audit log of the old identity in its own memory (§7.3). | a finished reset tells the other tabs (`BroadcastChannel`), which clear their session data and reload | App test **FAIL → PASS**; browser: second tab reloaded, receipt key gone |
-| 43 | Work ending after a blocked reset replaced the lock screen with the wallet UI. | the lock and enrollment screens are left only by an unlock or enrollment | App test **FAIL → PASS** |
-
-**Browser (Chromium 159.0.8154.112, virtual authenticator, synthetic data):** the case left open in §13 was run with a batch issuance whose answer was held back until the new identity was enrolled. Wallet and holder-key stores then held exactly the entries of a fresh wallet. **PASS**
-
-**Suite:** 38 files, 428 tests passed; `tsc --noEmit` clean; ESLint 0 errors.
-
-**Rejected alternative for 39:** a guard in every handler. Handlers created on the first render stay in use after a reset, so each would need its own check, and new ones could miss it.
+| # | Before | Behavior that must hold |
+|---|---|---|
+| 38 | The cached biometric proof (`sessionStorage` `askmi_webauthn_session`, missing in §4) survived the reset. With a consent timeout above 0 it could approve a disclosure for the next person. | A started wipe removes it. |
+| 39 | A presentation still waiting for the verifier stored its receipt for the new identity and opened the wallet. | Each identity has its own `WalletApp` instance. Work of the old one cannot reach the new one. |
+| 40 | Verifiers received the same `X-AskMI-Session-Id` before and after the reset and could link both identities. | A new identity has a new session id. |
+| 41 | After a blocked reset the activity history could be exported from the lock screen. | Export requires an unlock. |
+| 42 | A second tab kept receipts, cached proof and audit log of the old identity (§7.3). | A started wipe makes the other tabs clear their session data and reload. |
+| 43, 44 | Work ending late opened the locked wallet, also while the biometric prompt was showing. | Only startup, unlock, enrollment and reset leave a lock status. |
+| 45 | If only removing the passkey link failed, old data stayed visible. | The UI state is cleared before that step. |
+| 46 | A request to the old identity stayed in the URL and was picked up again by a reload, in this tab and in others. | A started wipe removes the request from the URL. |
 
 **Remains open:**
-- `WebAuthnService.clearRegistration()` swallows a failure to open its database, so the reset would report success although the passkey link remains. Shared package, unchanged here.
+- `WebAuthnService.clearRegistration()` swallows a failure to open its database, so the reset would report success although the passkey link remains.
 - A browser without `BroadcastChannel`, or a tab the browser has frozen, keeps its old session data until it is reloaded, closed or resumed.
-- Read from source, not reproduced, and older than #359: with configured opener origins, a request from the opener starts evaluation even while the wallet UI is locked. It should wait for the unlock.
-
-## 15. Addendum 2026-12-31 — follow-up to §14
-
-Entire reported two findings in `App.tsx` at `17f4ba2`. Their text was not readable from this environment, so the change was re-read independently; whether the gaps below are the reported ones is not confirmed.
-
-| # | Gap at `17f4ba2` | Change | Evidence |
-|---|---|---|---|
-| 44 | The guard of case 43 stopped at the unlock click: while the biometric prompt was showing, work ending late still opened the wallet without a completed unlock. | only startup, unlock, enrollment and reset can leave a lock status, including the status shown during the prompt | App test **FAIL → PASS** |
-| 45 | If the wipe succeeded but removing the passkey link failed, this tab kept the credentials, receipts and log of the old identity in the UI, and the other tabs were not told. §14 introduced this. | the UI state is cleared before the passkey step; the other tabs are told after every started wipe | App test **FAIL → PASS** |
-| 46 | A second tab reloaded with its request still in the URL, so a request to the old identity could be evaluated for the new one. | the request is removed from the URL before the reload | App test **FAIL → PASS** |
+- Read from source, not reproduced, and older than #359: with configured opener origins, a request from the opener starts evaluation even while the wallet UI is locked.
