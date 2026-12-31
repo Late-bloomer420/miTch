@@ -20,6 +20,11 @@ Closes #
 - [ ] Deny-first principles befolgt
 - [ ] Keine hardcoded secrets
 
+### Eigenprüfung (`.agent/skills/mitch-pr-review`)
+- [ ] Security Agent: Signal …, geprüft `base..head`
+- [ ] Privacy & Protocol Guardian: Signal …, geprüft `base..head`
+- [ ] Befunde behoben oder begründet abgelehnt
+
 ### Documentation
 - [ ] README aktualisiert (falls API-Änderung)
 - [ ] ADR erstellt (falls Architecture Decision)

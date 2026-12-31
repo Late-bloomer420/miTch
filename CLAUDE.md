@@ -96,6 +96,12 @@ pnpm format
 
 GitHub Actions (`.github/workflows/ci.yml`): build → test → lint on Node 22 + pnpm 10. Separate security audit job runs `pnpm audit`. Layer validation job tests policy-engine E2E scenario.
 
+These jobs run on every pull request, whatever branch it targets.
+
+## Review agents
+
+Follow [`.agent/skills/mitch-pr-review/SKILL.md`](.agent/skills/mitch-pr-review/SKILL.md) before every push to a pull request and before merging one pull request into another's branch. It runs the Security Agent and the Privacy & Protocol Invariant Guardian.
+
 ## Evidence and update discipline
 
 Use docs/DOCS_CANON.md to locate the affected topic and its evidence before declaring implementation or closure. Specs/design acceptance are not working code. Keep dated observations with exact SHA/runtime/profile. Characterization acceptance tests reproduce findings; they are not security PASS. Refresh evidence for affected paths/profiles/dependencies; docs-only edits do not require a full repository re-audit. Broader release gates need their own broader checks. No gate moves without its linked evidence. Do not duplicate #170–#173.

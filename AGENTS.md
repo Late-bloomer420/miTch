@@ -95,6 +95,12 @@ pnpm format
 
 GitHub Actions (`.github/workflows/ci.yml`): build → test → lint on Node 22 + pnpm 10. Separate security audit job runs `pnpm audit`. Layer validation job tests policy-engine E2E scenario.
 
+These jobs run on every pull request, whatever branch it targets.
+
+## Review agents
+
+Follow [`.agent/skills/mitch-pr-review/SKILL.md`](.agent/skills/mitch-pr-review/SKILL.md) before every push to a pull request and before merging one pull request into another's branch. It runs the Security Agent and the Privacy & Protocol Invariant Guardian.
+
 ## Git operations (cleanup and revert discipline)
 
 - Before deleting files described as duplicates, compare their blob hashes
