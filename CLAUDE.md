@@ -100,7 +100,7 @@ These jobs run on every pull request, whatever branch it targets.
 
 ## Review agents
 
-Follow [`.agent/skills/mitch-pr-review/SKILL.md`](.agent/skills/mitch-pr-review/SKILL.md) before every push to a pull request and before merging one pull request into another's branch. It runs the Security Agent and the Privacy & Protocol Invariant Guardian as subagents. An Entire review that is skipped, neutral or without a trail does not count as a review.
+Follow [`.agent/skills/mitch-pr-review/SKILL.md`](.agent/skills/mitch-pr-review/SKILL.md) before every push to a pull request and before merging one pull request into another's branch. It runs the Security Agent and the Privacy & Protocol Invariant Guardian.
 
 ## Evidence and update discipline
 

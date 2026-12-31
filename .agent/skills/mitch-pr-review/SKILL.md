@@ -42,8 +42,8 @@ must hold for the current head commit:
 - "Entire Gates" is green, including the owner's approval.
 - Its "Findings" line is not "skipped", "error" or "pending", and the check does not say "unassessed"
   or "no open trail". The gate does not block on a skipped review and is neutral without a trail.
-- `entire[bot]` posted a review of this commit. If it did not, ask the owner to confirm in the trail
-  that the agents ran on it: Entire posts nothing when it finds nothing, and an older result can
+- `entire[bot]` posted a review of this commit after the last change of the target branch. If it did
+  not, ask the owner to confirm in the trail that the agents ran on it: Entire posts nothing when it finds nothing, and an older result can
   still be showing.
 - The owner gave the instruction to merge.
 
