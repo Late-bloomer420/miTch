@@ -43,10 +43,16 @@ A successful `false` proof means only that the signed claim was false. It is
 never an age gate approval. The same adult proof must be refused for a different
 transcript or a different issuer key; a valid minor proof must not satisfy
 `true`. Failure to build, produce a proof or reach the verifier is distinct
-from a cryptographic rejection: the harness exits 1 only for upstream code 5
-(`MDOC_VERIFIER_GENERAL_FAILURE`) and 2 for any other error, which a truncated
-proof exercises. Proof bytes and synthetic credentials are not
+from a cryptographic rejection: in `verify` mode the binary exits 1 only for
+upstream code 5 (`MDOC_VERIFIER_GENERAL_FAILURE`) and 2 for any other error,
+which a truncated proof exercises. Proof bytes and synthetic credentials are not
 included in console summaries, commits or reports.
+
+The proof does not bind the namespace. Upstream v0.9 uses `namespace_id` only to
+compare requested attributes with each other; the public inputs carry the
+element identifier and value, and docType enters through the transcript hash. A
+verifier build expecting a different namespace accepted the same proof (local
+probe, 2026-12-31). A verifier must not treat the namespace as proven.
 
 This directly exercises the native C API and prebuilt circuit, not iOS, WASM,
 a signed government credential, revocation, wallet key storage, OID4VP/DC API
