@@ -446,7 +446,7 @@ Quelle und vollständige Akzeptanz-Gates:
 | ARCH-05 | 🟡 P1 | 🟡 teilweise | `signData()` signiert seit #221 mit dem Identity-Key (kein Private-Audit-Key-Cast mehr); `getIdentityPublicKey()` liest aber weiter `auditPublicKey` per Cast, der Audit-Key dient damit noch als Device-Engagement-Identity-Key | Getrennte `IdentitySigner`-/Audit-Key-Capabilities; keine Private-State-Casts über Paketgrenzen |
 | ARCH-06 | 🟢 P2 | ⬜ offen | `shared-crypto` exportiert Status-/Trust-Resolver und hängt von `revocation-statuslist` ab | Crypto-Primitives ohne Status-/Netzwerk-Infrastruktur; Resolver hinter eigenen Ports |
 | ARCH-07 | 🟡 P1 | ⬜ offen | Mehrere inkompatible `DecisionCapsule`-/Policy-Contracts und breites `shared-types` mit 21 direkten Produktions-Consumern | Ein versionierter Capsule-/Policy-Contract; Storage-Metadata von Policy-View getrennt |
-| ARCH-08 | 🟡 P1 | ⚠️ teilweise | CI prüft Paket-Manifeste auf erlaubte Schichten und Zyklen (`scripts/check-workspace-layers.mjs`, #353); Quellcode-Importe, Deep-Imports und Boundary-Casts prüft noch nichts | Statische Import-, Deep-Import-, Cycle- und Boundary-Cast-Checks in CI |
+| ARCH-08 | 🟡 P1 | ⚠️ teilweise | CI prüft Paket-Manifeste auf erlaubte Schichten und Zyklen (`scripts/check-workspace-layers.mjs`, #353); Import-Richtung im Quellcode, Deep-Imports und Boundary-Casts sind noch ungeprüft | Statische Import-, Deep-Import-, Cycle- und Boundary-Cast-Checks in CI |
 | ARCH-09 | 🟡 P1 | ⬜ offen | Dependency-Inversion in `wallet-core` unvollständig: konkrete Browser-/Storage-/Audit-/Policy-Abhängigkeiten; `IPresentationManager` nicht verdrahtet | `wallet-core` hängt nur von Domain + Ports ab; konkrete Adapter im PWA-Composition-Root |
 
 ---

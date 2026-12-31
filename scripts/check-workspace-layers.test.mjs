@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkLayers } from './check-workspace-layers.mjs';
@@ -67,4 +70,21 @@ test('the CLI passes on this repository and fails on an empty inventory', () => 
 
   const empty = spawnSync(process.execPath, [script], { input: '[]' });
   assert.notEqual(empty.status, 0);
+});
+
+test('the CLI exits non-zero on a disallowed edge', t => {
+  const script = fileURLToPath(new URL('./check-workspace-layers.mjs', import.meta.url));
+  const manifests = [
+    { name: '@askmi/connect' },
+    { name: '@askmi/policy-engine', dependencies: { '@askmi/connect': 'workspace:*' } },
+  ];
+  const inventory = manifests.map(manifest => {
+    const path = mkdtempSync(join(tmpdir(), 'workspace-layers-'));
+    t.after(() => rmSync(path, { recursive: true }));
+    writeFileSync(join(path, 'package.json'), JSON.stringify(manifest));
+    return { path };
+  });
+  const result = spawnSync(process.execPath, [script], { input: JSON.stringify(inventory) });
+  assert.equal(result.status, 1);
+  assert.match(String(result.stderr), /Disallowed workspace dependency: policy-engine -> connect/);
 });
