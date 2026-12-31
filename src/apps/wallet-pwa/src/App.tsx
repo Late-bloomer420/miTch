@@ -172,6 +172,8 @@ const DEMO_STEPS_CONFIG: Omit<DemoStep, 'onExecute'>[] = [
   },
 ];
 
+const LOCK_STATUSES: WalletStatus[] = ['LOCKED', 'WELCOME', 'LOCKED_PASSKEY', 'UNLOCKING'];
+
 interface WalletAppProps {
   /** False after a reset: requests addressed to the previous identity are not picked up again. */
   isFirstIdentity: boolean;
@@ -184,15 +186,12 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     document.title = 'AskMI Wallet';
   }, []);
 
-  const [status, setStatusUnguarded] = useState<WalletStatus>('LOCKED');
-  // Only an unlock or enrollment leaves these screens. Work that was still running when the
-  // wallet was locked, such as a presentation during a blocked reset, must not open it again.
+  // `setLockStatus` is only for startup, unlock, enrollment and reset.
+  const [status, setLockStatus] = useState<WalletStatus>('LOCKED');
+  // Everything else reports its progress here. It cannot open a locked wallet, not even while
+  // the biometric prompt is showing: a presentation may still be running from before the lock.
   const setStatus = (next: WalletStatus) =>
-    setStatusUnguarded((current) =>
-      (current === 'LOCKED_PASSKEY' || current === 'WELCOME') && next !== 'UNLOCKING'
-        ? current
-        : next
-    );
+    setLockStatus((current) => (LOCK_STATUSES.includes(current) ? current : next));
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
@@ -516,7 +515,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
         ) {
           setShowPasskeyPrompt(true);
         }
-        setStatus(nextStatus);
+        setLockStatus(nextStatus);
       } catch (e) {
         console.error(e);
         const message = e instanceof Error ? e.message : String(e);
@@ -559,12 +558,16 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   useEffect(() => {
     const channel = openResetChannel(() => {
       clearStoredSession();
+      // A request in the URL was addressed to the old identity, so the reload must not pick it up.
+      const demo = new URLSearchParams(window.location.search).get('demo');
+      const query = demo ? `?${new URLSearchParams({ demo })}` : '';
+      window.history.replaceState({}, '', window.location.pathname + query);
       window.location.reload();
     });
     resetChannelRef.current = channel;
     return () => channel.close();
   }, []);
-  /** For a wipe that failed. After a complete one the whole instance is replaced. */
+  /** Needed whenever this instance stays mounted: the wipe or a step after it failed. */
   const clearIdentitySessionState = () => {
     clearStoredSession();
     setConsentReceiptHistory([]);
@@ -581,7 +584,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   const performResetWallet = async () => {
     setShowResetDialog(false);
     try {
-      setStatus('UNLOCKING');
+      setLockStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
       try {
         await walletRef.current.resetWallet();
@@ -589,6 +592,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
         // Blocked means nothing was deleted, so the session state stays as well.
         if (e instanceof ResetBlockedError) throw e;
         clearIdentitySessionState();
+        resetChannelRef.current?.announce();
         // The passkey registration stays: without it the next start would offer enrollment
         // and open the credentials that are still stored to whoever enrolls.
         throw new Error(
@@ -597,14 +601,17 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
             'so that remaining data stays behind the lock screen.'
         );
       }
-      clearStoredSession();
-      await WebAuthnService.clearRegistration();
-      resetChannelRef.current?.announce();
+      clearIdentitySessionState();
+      try {
+        await WebAuthnService.clearRegistration();
+      } finally {
+        resetChannelRef.current?.announce();
+      }
       onIdentityReset();
     } catch (e) {
       const message = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
       addLog(`❌ ${message}`, 'error');
-      setStatus('LOCKED_PASSKEY');
+      setLockStatus('LOCKED_PASSKEY');
       // The lock screen hides the log and would otherwise look like a finished reset.
       window.alert?.(message);
     }
@@ -634,32 +641,32 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
 
   const handleCreateAccount = async () => {
     try {
-      setStatus('UNLOCKING');
+      setLockStatus('UNLOCKING');
       addLog('📱 Creating your AskMI account on this device…', 'info');
       await WebAuthnService.registerIdentityKey(undefined, identityUserHandle);
       addLog('✅ Account created. Device-bound identity passkey registered.', 'success');
       await loadWalletCredentials();
       addLog('🔓 Welcome! Your wallet is ready on this device.', 'success');
-      setStatus('IDLE');
+      setLockStatus('IDLE');
     } catch (e) {
       addLog(`❌ Account creation failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
-      setStatus('WELCOME');
+      setLockStatus('WELCOME');
     }
   };
 
   const handlePasskeyUnlock = async () => {
     try {
-      setStatus('UNLOCKING');
+      setLockStatus('UNLOCKING');
       addLog('👤 Requesting Biometric Verification...', 'info');
       await WebAuthnService.provePresence('AskMI-wallet-unlock');
       await walletRef.current.initialize('123456');
       addLog('🔓 Passkey Verified. Wallet Ready.', 'success');
       setCurrentPolicy(walletRef.current.getPolicy());
       await loadWalletCredentials();
-      setStatus('IDLE');
+      setLockStatus('IDLE');
     } catch (e) {
       addLog(`❌ Unlock Failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
-      setStatus('LOCKED_PASSKEY');
+      setLockStatus('LOCKED_PASSKEY');
     }
   };
 

@@ -619,9 +619,39 @@ describe('G-03 — Wallet App', () => {
         within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
       );
       await screen.findByText('Wallet Locked');
+      // The biometric prompt is open and stays unanswered.
+      vi.mocked(WebAuthnService).provePresence.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(screen.getByRole('button', { name: /Unlock/i }));
       finish();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(screen.getByText('Wallet Locked')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Requests' })).not.toBeInTheDocument();
+    });
+
+    it('clears this tab and tells the others when only the passkey link could not be removed', async () => {
+      vi.stubGlobal('alert', vi.fn());
+      const postMessage = vi.fn();
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class {
+          postMessage = postMessage;
+          close = () => {};
+        }
+      );
+      vi.mocked(WebAuthnService).clearRegistration.mockRejectedValueOnce(new Error('passkey store'));
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      walletServiceMockState.getCredentials.mockResolvedValue([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
+      );
+      await screen.findByText('Wallet Locked');
+      expect(postMessage).toHaveBeenCalledTimes(1);
+      walletServiceMockState.getCredentials.mockRejectedValue(new Error('unreadable'));
+      fireEvent.click(screen.getByRole('button', { name: /Unlock/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Credentials' }));
+      expect(screen.queryByText('Age Credential (GovID)')).not.toBeInTheDocument();
     });
 
     it('uses a new verifier session id', async () => {
@@ -666,7 +696,9 @@ describe('G-03 — Wallet App', () => {
       render(<App />);
       await screen.findByText('Age Credential (GovID)');
       sessionStorage.setItem('askmi_webauthn_session', '{}');
+      window.history.replaceState({}, '', '/?demo=wallet&endpoint=https://v.test&sessionId=old');
       channels[0].onmessage!();
+      expect(window.location.search).toBe('?demo=wallet');
       expect(sessionStorage.getItem('askmi_webauthn_session')).toBeNull();
 
       await resetFromSettings();

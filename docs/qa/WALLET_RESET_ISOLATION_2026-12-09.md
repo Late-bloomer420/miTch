@@ -195,3 +195,13 @@ A read-only pass for security and one for the privacy and protocol invariants, o
 - `WebAuthnService.clearRegistration()` swallows a failure to open its database, so the reset would report success although the passkey link remains. Shared package, unchanged here.
 - A browser without `BroadcastChannel`, or a tab the browser has frozen, keeps its old session data until it is reloaded, closed or resumed.
 - Read from source, not reproduced, and older than #359: with configured opener origins, a request from the opener starts evaluation even while the wallet UI is locked. It should wait for the unlock.
+
+## 15. Addendum 2026-12-31 — follow-up to §14
+
+Entire reported two findings in `App.tsx` at `17f4ba2`. Their text was not readable from this environment, so the change was re-read independently; whether the gaps below are the reported ones is not confirmed.
+
+| # | Gap at `17f4ba2` | Change | Evidence |
+|---|---|---|---|
+| 44 | The guard of case 43 stopped at the unlock click: while the biometric prompt was showing, work ending late still opened the wallet without a completed unlock. | only startup, unlock, enrollment and reset can leave a lock status, including the status shown during the prompt | App test **FAIL → PASS** |
+| 45 | If the wipe succeeded but removing the passkey link failed, this tab kept the credentials, receipts and log of the old identity in the UI, and the other tabs were not told. §14 introduced this. | the UI state is cleared before the passkey step; the other tabs are told after every started wipe | App test **FAIL → PASS** |
+| 46 | A second tab reloaded with its request still in the URL, so a request to the old identity could be evaluated for the new one. | the request is removed from the URL before the reload | App test **FAIL → PASS** |
