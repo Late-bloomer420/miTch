@@ -363,7 +363,7 @@ radius.
 
 ### ARCH-08 — Boundary Enforcement Is Descriptive, Not Mechanical
 
-**Priority:** P1 · **Status:** OPEN
+**Priority:** P1 · **Status:** PARTIAL
 
 **Evidence:** [`eslint.config.js`](../../eslint.config.js),
 [`ci.yml`](../../.github/workflows/ci.yml), and
@@ -373,6 +373,13 @@ ADR-013 requires static import restrictions, but `eslint.config.js` defines no
 `no-restricted-imports` architecture rules. The CI job named "Layer Protection
 Validation" runs one policy-engine scenario; it does not validate package
 dependency direction, deep imports, duplicate authorities, or cycles.
+
+Since #353, the separate CI job "Workspace dependency layers and cycles" runs
+[`check-workspace-layers.mjs`](../../scripts/check-workspace-layers.mjs) over the
+package manifests: allowed-layer matrix, production cycles, unclassified
+packages and path dependencies. Existing outward edges of `policy-engine` and
+`wallet-core` are listed exceptions (ARCH-03, ARCH-09). Source imports, deep
+imports, `devDependencies` and boundary casts remain unchecked.
 
 **Acceptance**
 
@@ -476,3 +483,5 @@ The architecture migration is complete only when all of the following hold:
   `DeviceAuth` as ARCH-02a. ARCH-05's header reflects the partial fix.
   This follow-up also applies the `R-02` correction proposed in the 2026-08-20
   entry (`docs/BACKLOG.md`: R-02 ✅ -> partial).
+- **2026-12-31:** ARCH-08 is partially resolved by #353 (manifest-level layer and
+  cycle check in CI). Import, deep-import and boundary-cast checks remain open.

@@ -57,7 +57,7 @@ test('a peer dependency does not hide an alias under the same key', () => {
   assert.deepEqual(problems, ['Disallowed workspace dependency: policy-engine -> connect']);
 });
 
-test('the CLI runs on this Node version and fails on a disallowed edge', () => {
+test('the CLI passes on this repository and fails on an empty inventory', () => {
   const script = fileURLToPath(new URL('./check-workspace-layers.mjs', import.meta.url));
   const root = fileURLToPath(new URL('..', import.meta.url));
   const inventory = execFileSync('pnpm', ['-r', 'list', '--depth', '-1', '--json'], { cwd: root });
