@@ -35,16 +35,16 @@ If an agent did not run, write "nicht gelaufen" and why. Never report it as pass
 
 ## Before merging into another pull request's branch
 
-Merging a fix into another branch closes its trail, so an unfinished review is lost. First run:
+Merging a fix into another branch closes its trail, so an unfinished review is lost. All of these
+must hold for the current head commit:
 
-```bash
-node scripts/check-entire-review.mjs <pr-number>
-```
+- CI is green.
+- "Entire Gates" is green, including the owner's approval.
+- Its "Findings" line is not "skipped", "error" or "pending", and the check does not say "unassessed"
+  or "no open trail". The gate does not block on a skipped review and is neutral without a trail.
+- `entire[bot]` posted a review of this commit. If it did not, ask the owner to confirm in the trail
+  that the agents ran on it: Entire posts nothing when it finds nothing, and an older result can
+  still be showing.
+- The owner gave the instruction to merge.
 
-Exit code 0 means only that at least one Entire agent posted a review of the current head; the
-trail shows which agents were skipped. If it says "No review posted for this diff", ask the
-owner to confirm in the trail that the agents ran on this commit.
-
-Also required: green CI, "Entire Gates" green including the owner's approval, and the owner's
-instruction to merge. "Skipped", "neutral" and "no trail" do not count as reviewed: stop and tell
-the owner.
+If one does not hold, stop and tell the owner. Only the trail shows which Entire agents were skipped.
