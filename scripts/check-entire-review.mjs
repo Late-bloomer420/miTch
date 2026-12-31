@@ -5,7 +5,8 @@
 // about whether findings are resolved or approved; that stays with "Entire Gates".
 //
 //   node scripts/check-entire-review.mjs <pr-number>     report only, exit 1 unless reviewed
-//   node scripts/check-entire-review.mjs --post-status   in CI: set a commit status
+//   node scripts/check-entire-review.mjs --post-status   in CI: status for the commit in the event
+//   node scripts/check-entire-review.mjs --sweep         in CI: status for every open pull request
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,7 +18,9 @@ const APP_LOGIN = 'entire[bot]';
 
 /**
  * Maps an "Entire Gates" check run to a commit status. Anything unknown is a failure.
- * `agents`: Entire agents that posted a review for exactly this commit.
+ * `agents`: Entire agents that posted a review for exactly this commit on the pull request in
+ * question. Only that is proof: the check belongs to a commit, which several pull requests with
+ * different diffs can share, and its wording does not name the commit it is about.
  */
 export function classify(checkRun, agents = []) {
   if (!checkRun) return { state: 'failure', description: 'No Entire Gates check on this commit' };
@@ -37,8 +40,9 @@ export function classify(checkRun, agents = []) {
       description: `Reviewed by ${agents.join(', ')}; other agents: see trail`,
     };
   }
-  if (findings === 'passed' && /\*\*Findings\*\*:\s*passed — Agent review found/.test(summary)) {
-    return { state: 'success', description: 'Entire review passed; agents run: see trail' };
+  // Entire posts no review when it finds nothing, so a clean result cannot be confirmed here.
+  if (findings === 'passed') {
+    return { state: 'pending', description: 'No findings, but no posted review: confirm in trail' };
   }
   // Open findings carry over to a new push before (or without) a review of that push, so
   // "failed" alone proves nothing about this commit. Seen on #376, 2026-12-30.
@@ -80,6 +84,21 @@ export function agentsForHead(reviews, sha) {
   return [...new Set(names)].sort();
 }
 
+/** A status belongs to a commit, so it may only be as good as the worst pull request using it. */
+export function worst(results) {
+  const rank = { failure: 0, pending: 1, success: 2 };
+  return [...results].sort((a, b) => rank[a.state] - rank[b.state])[0];
+}
+
+/** Map of head SHA to the pull request numbers that share it. */
+export function groupByHead(pullRequests) {
+  const groups = new Map();
+  for (const { number, head } of pullRequests) {
+    groups.set(head.sha, [...(groups.get(head.sha) ?? []), number]);
+  }
+  return groups;
+}
+
 /** Re-posting an unchanged status could make Entire re-evaluate and trigger us again. */
 export function needsUpdate(statuses, next) {
   const current = statuses.find((status) => status.context === STATUS_CONTEXT);
@@ -95,28 +114,24 @@ function fetchEntireRun(repo, sha) {
   return pickEntireRun(gh(`repos/${repo}/commits/${sha}/check-runs?${query}`).check_runs);
 }
 
-function fetchAgents(repo, pullNumber, sha) {
+function ghPages(path) {
   const all = [];
   for (let page = 1; ; page += 1) {
-    const reviews = gh(`repos/${repo}/pulls/${pullNumber}/reviews?per_page=100&page=${page}`);
-    all.push(...reviews);
-    if (reviews.length < 100) return agentsForHead(all, sha);
+    const items = gh(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    all.push(...items);
+    if (items.length < 100) return all;
   }
 }
 
-function postStatus() {
-  const repo = process.env.GITHUB_REPOSITORY;
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const { head_sha: sha, pull_requests: pullRequests } = event.check_run;
-  if (pullRequests.length === 0) {
-    console.log('No open pull request for this commit, nothing to report.');
-    return;
-  }
+function fetchAgents(repo, pullNumber, sha) {
+  return agentsForHead(ghPages(`repos/${repo}/pulls/${pullNumber}/reviews`), sha);
+}
+
+function updateStatus(repo, sha, pullNumbers) {
   // Read the current run instead of the event payload: events can arrive out of order.
   const run = fetchEntireRun(repo, sha);
-  const agents = pullRequests.flatMap(({ number }) => fetchAgents(repo, number, sha));
-  const result = classify(run, [...new Set(agents)]);
-  console.log(`${sha}: ${result.state} (${result.description})`);
+  const result = worst(pullNumbers.map((number) => classify(run, fetchAgents(repo, number, sha))));
+  console.log(`${sha} (#${pullNumbers.join(', #')}): ${result.state} (${result.description})`);
   if (!needsUpdate(gh(`repos/${repo}/commits/${sha}/status?per_page=100`).statuses, result)) return;
   const fields = { ...result, context: STATUS_CONTEXT };
   if (run?.html_url) fields.target_url = run.html_url;
@@ -124,6 +139,33 @@ function postStatus() {
     `repos/${repo}/statuses/${sha}`,
     ...Object.entries(fields).flatMap(([key, value]) => ['-f', `${key}=${value}`])
   );
+}
+
+function postStatus() {
+  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  const { head_sha: sha, pull_requests: pullRequests } = event.check_run;
+  if (pullRequests.length === 0) {
+    console.log('No pull request in the event; the scheduled sweep covers forks.');
+    return;
+  }
+  updateStatus(
+    process.env.GITHUB_REPOSITORY,
+    sha,
+    pullRequests.map(({ number }) => number)
+  );
+}
+
+/** Covers what no check event reports: no Entire check at all, late reviews, forks. */
+function sweep() {
+  const repo = process.env.GITHUB_REPOSITORY;
+  for (const [sha, pullNumbers] of groupByHead(ghPages(`repos/${repo}/pulls?state=open`))) {
+    try {
+      updateStatus(repo, sha, pullNumbers);
+    } catch (error) {
+      console.error(`${sha}: ${error.message}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 function report(pullNumber) {
@@ -140,9 +182,10 @@ function report(pullNumber) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [argument] = process.argv.slice(2);
   if (argument === '--post-status') postStatus();
+  else if (argument === '--sweep') sweep();
   else if (/^\d+$/.test(argument ?? '')) report(argument);
   else {
-    console.error('Usage: check-entire-review.mjs <pr-number> | --post-status');
+    console.error('Usage: check-entire-review.mjs <pr-number> | --post-status | --sweep');
     process.exitCode = 2;
   }
 }

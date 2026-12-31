@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import {
   STATUS_CONTEXT,
   classify,
+  groupByHead,
   agentsForHead,
   needsUpdate,
   pickEntireRun,
+  worst,
 } from './check-entire-review.mjs';
 
 const run = (findingsLine, extra = {}) => ({
@@ -17,18 +19,42 @@ const run = (findingsLine, extra = {}) => ({
   ...extra,
 });
 
-test('a finished review counts, with or without open findings', () => {
+test('a posted review of the head counts, with or without open findings', () => {
   const passed = run('- ✅ **Findings**: passed — Agent review found no blocking issues');
   const failed = run('- ❌ **Findings**: failed — Unresolved findings: 2 low severity');
-  assert.equal(classify(passed).state, 'success');
+  assert.equal(classify(passed, ['Code review']).state, 'success');
   assert.equal(classify(failed, ['Slop']).state, 'success');
+});
+
+test('a passed check without a posted review proves nothing for this pull request', () => {
+  const passed = run('- ✅ **Findings**: passed — Agent review found no blocking issues');
+  assert.equal(classify(passed, []).state, 'pending');
+});
+
+test('a commit shared by two pull requests gets the worse result', () => {
+  const failed = run('- ❌ **Findings**: failed — Unresolved findings: 2 low severity');
+  const results = [classify(failed, ['Slop']), classify(failed, [])];
+  assert.equal(worst(results).state, 'pending');
+  assert.equal(worst([...results, classify(undefined)]).state, 'failure');
+  const pulls = [
+    { number: 1, head: { sha: 'a' } },
+    { number: 2, head: { sha: 'b' } },
+    { number: 3, head: { sha: 'a' } },
+  ];
+  assert.deepEqual(
+    [...groupByHead(pulls)],
+    [
+      ['a', [1, 3]],
+      ['b', [2]],
+    ]
+  );
 });
 
 test('an unreviewed draft is not reviewed although Findings says passed', () => {
   const line = '- ✅ **Findings**: passed — No blocking findings';
   const draft = run(`${line}\n- ⏳ **unassessed**: pending — PR #443 is a draft`);
   assert.equal(classify(draft).state, 'pending');
-  assert.equal(classify(run(line)).state, 'failure');
+  assert.equal(classify(run(line)).state, 'pending');
 });
 
 test('open findings carried over from an earlier commit do not prove a review', () => {

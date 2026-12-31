@@ -41,7 +41,10 @@ Merging a fix into another branch closes its trail, so an unfinished review is l
 node scripts/check-entire-review.mjs <pr-number>
 ```
 
-Exit code 0 means only that at least one Entire agent reviewed the current head; the trail shows
-which agents were skipped. Also required: green CI, "Entire
-Gates" green including the owner's approval, and the owner's instruction to merge. "Skipped",
-"neutral" and "no trail" do not count as reviewed: stop and tell the owner.
+Exit code 0 means only that at least one Entire agent posted a review of the current head; the
+trail shows which agents were skipped. If it says "No findings, but no posted review", ask the
+owner to confirm in the trail that the agents ran on this commit.
+
+Also required: green CI, "Entire Gates" green including the owner's approval, and the owner's
+instruction to merge. "Skipped", "neutral" and "no trail" do not count as reviewed: stop and tell
+the owner.
