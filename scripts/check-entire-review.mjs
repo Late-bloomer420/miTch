@@ -25,6 +25,11 @@ export function classify(checkRun, agents = []) {
   const summary = checkRun.output?.summary ?? '';
   const findings = /\*\*Findings\*\*:\s*(\w+)/.exec(summary)?.[1];
 
+  // Entire reports "Findings: passed — No blocking findings" for a draft it never reviewed and
+  // marks it "unassessed". Seen on #443, 2026-12-31.
+  if (/\*\*unassessed\*\*/.test(summary)) {
+    return { state: 'pending', description: 'Entire has not assessed this commit (draft?)' };
+  }
   // The check does not say which agents were skipped, so the text must not claim full coverage.
   if (agents.length > 0 && (findings === 'passed' || findings === 'failed')) {
     return {
@@ -32,7 +37,7 @@ export function classify(checkRun, agents = []) {
       description: `Reviewed by ${agents.join(', ')}; other agents: see trail`,
     };
   }
-  if (findings === 'passed') {
+  if (findings === 'passed' && /\*\*Findings\*\*:\s*passed — Agent review found/.test(summary)) {
     return { state: 'success', description: 'Entire review passed; agents run: see trail' };
   }
   // Open findings carry over to a new push before (or without) a review of that push, so

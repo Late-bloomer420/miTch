@@ -24,6 +24,13 @@ test('a finished review counts, with or without open findings', () => {
   assert.equal(classify(failed, ['Slop']).state, 'success');
 });
 
+test('an unreviewed draft is not reviewed although Findings says passed', () => {
+  const line = '- ✅ **Findings**: passed — No blocking findings';
+  const draft = run(`${line}\n- ⏳ **unassessed**: pending — PR #443 is a draft`);
+  assert.equal(classify(draft).state, 'pending');
+  assert.equal(classify(run(line)).state, 'failure');
+});
+
 test('open findings carried over from an earlier commit do not prove a review', () => {
   const failed = run('- ❌ **Findings**: failed — Unresolved findings: 1 low, 2 medium severity');
   assert.equal(classify(failed, []).state, 'pending');

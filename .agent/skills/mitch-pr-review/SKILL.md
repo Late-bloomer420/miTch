@@ -28,6 +28,9 @@ Entire and never replace "Entire Gates".
    an exploitable problem that is already on `master` to the owner privately (see `SECURITY.md`),
    not in the pull request.
 
+Entire does not review drafts. Mark the pull request ready once both agents and CI are clean, then
+wait for Entire's result.
+
 If an agent did not run, write "nicht gelaufen" and why. Never report it as passed.
 
 ## Before merging into another pull request's branch
