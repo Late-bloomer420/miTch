@@ -4,10 +4,10 @@
 > (`4d4cc604337a88738ec51d9f1ce448d5330e0f56`) onto executable baseline `cacbc95e5ef884e59c688aea41081f8fb7f12fa6`.
 > This imports no #141 security code and closes no technical/market gate. #170–#173 and EV-05 must be dispositioned.
 > [Current findings](security/REPO_EVIDENCE_STATUS_2026-10-14.md) and [dated evidence](qa/PCC_LEARNINGS_REPO_AUDIT_2026-10-14.md)
-> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 9 November section below; they are not a newly run interop matrix.
+> qualify only overlapping paths/claims and preserve existing component evidence. Official-source coordinates are refreshed in the 28 December summary below; they are not a newly run interop matrix.
 
 **Status:** Active, evidence-gated integrated plan  
-**Baseline date:** 2026-11-09  
+**Baseline date:** 2026-12-28  
 **Technical/readiness tracker:** [GitHub issue #142](https://github.com/Late-bloomer420/miTch/issues/142)  
 **GTM sprint tracker:** [GitHub issue #143](https://github.com/Late-bloomer420/miTch/issues/143)  
 **Complete 26-sprint GTM plan:** [GTM_SPRINT_ROADMAP.md](GTM_SPRINT_ROADMAP.md)  
@@ -15,6 +15,79 @@
 **Official-source lock:** [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)
 
 > AskMI is development/evaluation software. This roadmap does not claim EUDI certification, LoA High, production readiness, customers, revenue, or European Commission endorsement. Dates and commercial targets are planning hypotheses; a gate closes only with revision-bound technical evidence or anonymised, auditable market evidence.
+
+## Current acceptance summary — 2026-12-28
+
+This is the only current summary of the source watch. It carries forward the still-open acceptance points of the November 23 to December 28 reviews; the classified upstream findings and primary links stay in the dated deltas of the source baseline: [December 28](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-28), [December 21](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-21), [December 14](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-14), [December 7](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-12-07), [November 30](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-11-30), [November 23](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-11-23). The November 9 and older sections further down are dated records. The next review updates this section in place instead of adding another one.
+
+This roadmap and the source baseline carry the same 2026-12-28 source lock, which replaces the November 9 lock through [#322](https://github.com/Late-bloomer420/miTch/pull/322). Released reference UIs are build 45, Android core 2.0.0 and iOS Kit 1.5.4. Evidence recorded against earlier builds stays valid for its original revision only.
+
+### Open acceptance by wave
+
+**Wave 1 — issuance and disclosure (API-07)**
+
+- Issuer identity: exact issuer metadata identifier, configured authorization-response `iss` handling, and refusal of a wrong or missing issuer before token exchange. EC interim guidance uses unsigned-request-object PAR with WIA/proof.
+- Issuance: refuse a wrong credential type before storage; keep the original document on a reissuance mismatch; enable required-claim validation explicitly, before storage; handle batches shorter than the key count; isolate concurrent issuance, authorization handlers and metadata caches per issuer.
+- Proofs: explicit proof-fallback and algorithm policy, per-credential key bounds, bounded custom parameters. Native development schedulers need upgrade/delete/reset race coverage.
+- Tokens and nonces: DPoP nonce propagation, bounded recovery from a missing or invalid attestation nonce, deferred errors and interval/retry persistence, rotated refresh tokens after restart, original authorization lifetime.
+- Selection: typed key/index/wildcard paths, nested and array selections, type-only requests, unavailable credentials, VCT alternatives and optional/multiple credential sets. Distinguish an unresolved DCQL query from a warning-only over-request; cover absent expiry and remaining-use limits.
+- Disclosure: refuse an indivisible disclosure that would reveal an unapproved sibling; separate that case from selectable descendants. Test container-versus-child selection, disclosure recursion and rejection of unused disclosures. Compare displayed consent with the exact serialized presentation.
+- Profile fixtures: keep EC interim readings apart from the ETSI/legal texts: RFC 9901, ISO 18013-5:2021, vct/aka_vcts matching with non-disclosable derived aliases, empty portrait opt-out, PID administrative dates. Do not adopt newer catalog drafts silently or relax AskMI policy based on the ARF #777 interpretation.
+- PID issuer main's `nbf` and embedded-policy changes are not a new issuer release. Upstream SD-JWT #192/#194 stay unresolved until revision-specific evidence exists.
+
+**Wave 2 — trust, registration and status**
+
+- Status: verify status-token signer trust for JWT and CWT with owner-specific trust and cache isolation; apply the earliest cache expiry, authenticated freshness and sequence. Test draft-20 WIA/KA status validation and MSO revocation top-level signer binding; preserve the published status-determination URI spelling. The upstream LoTE freshness fix is on main, not automatically in released consumers.
+- Trust anchors: explicit LoTE signer anchors without fallback to demo trust; evidence that configured PubEAA anchors load if in scope; absent or forged issuer chains; vct/issuer allowlists in the chosen enforcement mode. Warning mode must never hide missing trust.
+- Registration: validate every DocRequest and the whole-request signer/WRPRC binding, including subject, intermediary and intended use; stop invalid issuer registration before outbound attestation. Cover `cnf.jwk`, raw JWT registration fields, CBOR CWT `euWrprc`, typed paths, legacy rows, string-valued WRPRC/intermediary fields, natural/legal-person certificate policies, CWT header cardinality and ambiguous identities.
+- Annotate the December EC header errata; do not remove signature or trust validation. STS #710/#711 are reported ambiguities, not settled policy. Registration main fixes are not a new v0.2.2 release; EJBCA TLS and identity/lifecycle issues remain open.
+
+**Wave 3 — wallet interoperability (API-V2-S3)**
+
+- Pin exact build-45 UI/core coordinates. Android storage written by 2.0.0 cannot be read by 1.x. Post-tag changes, such as the screen-reader hidden-value fixes, are not released behavior; test accessibility output separately.
+- Consent binding: request replacement after approval, consent-bound retry, superseded issuance cancellation, selected key unlock, early disconnect, optional/multiple selections, typed consent values, session isolation, teardown and concurrency negatives.
+- Reader/request identity, HTTPS and type checks, response date fixtures.
+- Send no error to an unauthenticated RP endpoint for an invalid signed Request Object in the covered flow (DC API excluded).
+- Authorize the age threshold actually disclosed and keep requested and presented audit fields separate. `zkRequired` must not fall back to full disclosure.
+- Test refreshed `TYPES_ONLY` registration. Keep native credential registration, PWA installation, OS-camera invocation and in-wallet scanning as separate evidence. Browser evidence does not extend to native DeviceAuth.
+- The trust-library ServiceInformation anchor proposal remains open.
+
+**Wave 4 — conformance, evidence and operations**
+
+- Map applicable FCAF v0.1.0-beta.1 case IDs and ICS choices; keep its 339 beta cases apart from excluded draft and registration-dependent cases, and submitted-branch errata apart from beta.1. Manual cases need manual evidence. A beta document is not a completed run, and the self-declared implementation directory is not certification.
+- Record the tested profile, revision, binary, environment, deployed issuer image digest, exact native key policy and dependency exposure. Template 1.6 category conflicts and the Topic AA review remain profile decisions.
+- Inspect every log sink with synthetic markers for OAuth secrets and credential payloads across success, error, debug and export paths. Audit must reflect approved claims and the actual send outcome without unnecessary identifiers. Reference-wallet history, deletion-request and DPA-reporting features are baseline, not AskMI differentiation.
+
+### AskMI evidence and next steps
+
+Compared with master [d9d7b34](https://github.com/Late-bloomer420/miTch/commit/d9d7b343dfa599c20a8dee2d755943d182b30bb7), its canonical documents, [backlog](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/docs/BACKLOG.md), implementation and #142. The watch itself ran no runtime or device tests.
+
+| Evidence | What it credits | What it leaves open |
+|---|---|---|
+| [Stage 0 remediation, November 20](qa/API_AUDIT_STAGE0_REMEDIATION_2026-11-20.md) | Delivered fixes with their recorded limits | Owner-specific ETSI status integration; Profile C remains non-official |
+| [ARCH-02, December 3](qa/ARCH_02_WALLET_AUTHORIZATION_2026-12-03.md) | Wallet authorization boundary: refused paths read no raw claims and build nothing | Native DeviceAuth, wire-level atomic disclosure |
+| [Public demo, December 13](qa/PUBLIC_DEMO_AGE_THRESHOLD_2026-12-13.md) | Issuer-signed Boolean age claim, local Worker/wallet tests | Government-eID interoperability |
+| [Legacy wallet, December 19](qa/LEGACY_WALLET_DECOMMISSION_2026-12-19.md) | Hosted Worker/Wallet pairing and adult/minor Chromium outcomes for that deployment | Post-deployment legacy-route check, physical-phone QR and Home Screen behavior |
+| [Privacy/workflow, December 20](qa/PRIVACY_AND_WORKFLOW_HARDENING_2026-12-20.md) | Font removal and workflow SHA pins | Release readiness |
+| [API-04 remainder](qa/API04_MDOC_DEVICE_AUTH_REMAINDER_2026-12-01.md), merged with [#340](https://github.com/Late-bloomer420/miTch/pull/340) on December 23 | DeviceAuth and key-lifecycle components | Simulated proximity/constant transcript, inactive mdoc verifier route, wire-format limits, linkability; closes neither API-07 nor official-wallet interoperability |
+
+The [request parser](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/src/packages/oid4vp/src/presentation-request.ts) still requires Presentation Exchange, and the signed StatusList2021 code implements its own contract. Neither proves DCQL or EUDI LoTE parity. `@askmi/oid4vci` is an unused issuer-side package, not a wallet issuance client. VeriCred browser/HTTPS evidence in unmerged [#352](https://github.com/Late-bloomer420/miTch/pull/352) is separate from the public demo.
+
+1. **Smallest next engineering step:** implement [#429](https://github.com/Late-bloomer420/miTch/issues/429) together with [#171](https://github.com/Late-bloomer420/miTch/issues/171) as one reservation/generation/send lifecycle, starting with the recorded late-failure regression. At d9d7b34 the [WalletService](https://github.com/Late-bloomer420/miTch/blob/d9d7b343dfa599c20a8dee2d755943d182b30bb7/src/apps/wallet-pwa/src/services/WalletService.ts) records VP_GENERATED and consumes credentials before verifier-key resolution and encryption. Preserve no-reuse when the send outcome is uncertain; cover concurrent use, deletion during consumption and honest audit/export outcomes.
+2. Handle [#428](https://github.com/Late-bloomer420/miTch/issues/428) recovery/startup separately without bypassing passkey authentication. #428, #429 and [#348](https://github.com/Late-bloomer420/miTch/issues/348) remain open; real-person use is not cleared.
+3. Complete the legacy-route check and the physical-phone QR smoke with fictional credentials; record deployment IDs, OS/device and outcomes.
+4. Use **API-V2-S1** to choose role and credential profile, then implement one **API-V2-S3 / API-07** official-wallet presentation slice with negative trust, registration and error outcomes. Add serialized fixtures for missing chain, status owner and parent-versus-child disclosure first, as one bounded request → policy → consent → serialized disclosure → log trace under #260.
+
+Product priority is not decided here: [#390](https://github.com/Late-bloomer420/miTch/pull/390) records an age-restricted-commerce kit while the backlog describes hospitality; reconcile through #143/#284, and #305 remains the product-owner decision. The November 23 Wave 3 date is a planning target, not completed prerequisites. No readiness gate closes and no target date changes. AskMI remains middleware/reference tooling, not a certified EUDI Wallet Solution.
+
+### Gemini project watch
+
+As of 2026-12-28 the tracked October 20 deadline is **69 days overdue**; migration or formal project retirement remains unconfirmed in the reviewed repository and #142. Removal of the repository bot ([#303](https://github.com/Late-bloomer420/miTch/pull/303)), the absence of a Gemini workflow and an empty GEMINI.md do not prove that all Cloud consumers are gone.
+
+- **Blocker:** no project-level workload/usage inventory and no execution or retirement evidence.
+- **Next action:** attach a redacted Cloud inventory to #142, then either confirm zero consumers with owner-approved retirement, or pin a supported provider/model/CLI and record one successful execution that identifies the actual model. Do not restart the retired bot for this.
+- **Lifecycle:** the [Cloud lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions) retains October 20 for 2.5 Flash. The [Developer API lifecycle](https://aistudio.google.com/docs/deprecations#gemini-2.5-flash-models) describes alias routing to 3.5 Flash-Lite from December 1, which is not evidence of this project's migration.
+- **January 28, 2027 pricing watch: unverified.** The Cloud source uses that date for 3.6/3.7 Flash retirement; [public pricing](https://aistudio.google.com/docs/pricing) announces January 12 Gemini 4 cache-write changes. Obtain the original account-specific notice before changing cost assumptions.
 
 ## Product decision
 
@@ -81,7 +154,7 @@ The [November 9 registry](eudi/EUDI_SOURCE_BASELINE.md#upstream-delta--2026-11-0
 - **Waves 1/3 — verifier:** add mixed PID/non-PID credential sets and alternative VCT cases; retain request-bound crypto validation independently of a backend decode utility. Test rejected, timed-out and failed submissions without false completion.
 - **Wave 4 / #173:** attach exact UI/core/dependency SHA, profile/policy, test inputs, results and limitations. Preserve valid scoped Connect and internal test evidence. This docs-only review ran no runtime/device tests.
 
-**Immediate decision:** the 2026-11-09 coordinates above are this roadmap's locked source registry (see the baseline-date header and [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)); earlier registries, including the October 12 one, are historical. The November 23 integration start is a planning target with prerequisite evidence still required. No gate, commercial stop rule or target date is changed by this update.
+**Immediate decision:** on 2026-11-09 the coordinates above became this roadmap's locked source registry (superseded by the 2026-12-28 lock in the [EUDI source baseline](eudi/EUDI_SOURCE_BASELINE.md)); earlier registries, including the October 12 one, are historical. The November 23 integration start is a planning target with prerequisite evidence still required. No gate, commercial stop rule or target date is changed by this update.
 
 ## Source-watch acceptance additions — 2026-11-02
 
@@ -255,18 +328,18 @@ checkbox change in #142.
 
 Integration order: official Android wallet/core, official iOS wallet/core, official EC issuer/verifier comparison anchors, then AskMI as verifier middleware/adapter—not a replacement wallet.
 
-Current released mobile anchors are Android and iOS 2026.10.43-Demo build 43. The independent core anchors are Android v0.32.0 and iOS v0.59.0; iOS build 43 integrates Wallet Kit v0.52.1 and must not be represented as a v0.59.0 UI/core combination. Build-42 and older results remain historical and do not satisfy the current matrix.
+Current released mobile anchors are Android and iOS 2026.12.45-Demo build 45 ([source baseline](eudi/EUDI_SOURCE_BASELINE.md#locked-versions), locked 2026-12-28). Android build 45 integrates core v2.0.0; iOS build 45 integrates Wallet Kit v1.5.4. Build-44 and older results remain historical and do not satisfy the current matrix.
 
 - Record exact tags/SHAs, profile, credential, device/OS, configuration, result, deviations, logs, and artifacts for every run.
 - For iOS Wallet Kit v0.40.9+ evidence, record the OpenID4VCI client mode and the credential-offer URI/cache, expiry, and replay results.
 - Treat the iOS wallet UI build and wallet-core tag as separate coordinates; do not claim an untested UI/core combination.
-- For iOS wallet evidence, use iOS 17+, delete and reissue pre-v0.50 stored credentials, record the SwiftData/keychain backend and app-group configuration, prove registration reconciliation immediately after issuance/storage changes, record authentication prompt count/context lifetime, and capture the ETSI revocation setting with fail-closed status negatives. (Wallet Kit v0.54.8 is a historical coordinate: build 43 integrates v0.52.1 and the current core lock is v0.59.0.)
+- For iOS wallet evidence, use iOS 17+, delete and reissue pre-v0.50 stored credentials, record the SwiftData/keychain backend and app-group configuration, prove registration reconciliation immediately after issuance/storage changes, record authentication prompt count/context lifetime, and capture the ETSI revocation setting with fail-closed status negatives. (Wallet Kit v0.54.8 and build 43 with v0.52.1 are historical coordinates; the current core lock is v1.5.4.)
 - Record client mode, credential-proof mode, proof `iss`/resolved client ID, device-signature algorithm and separate issuance/presentation transaction-log state transitions for the tested wallet-kit version (v0.54.8 results are historical); cover stable issuance retry IDs, background updates, nested `srv_description`, rejection with and without redirect, cancellation, interruption, failed delivery and successful delivery. Do not carry build-43 UI evidence forward as v0.54.8 evidence.
 - Gate every X.509 OpenID4VP response on successful reader authentication bound to the active request identity. Test missing trust evaluation, untrusted/invalid certificate and signature, malformed or incomplete decoding, stale state after failure, overlapping receives and response attempts after unauthenticated requests; reset authentication, consent and selected-data state between requests.
-- Treat Android main's issuer-specific authorization resumption and revoked-document UI refresh as watch regressions until they are in a tagged UI build; do not relabel main-branch evidence as build 43.
-- For Android build 43 (current released UI), record biometric authenticator strength and cover strong-capable success, weak-only rejection, cancellation, terminal errors and duplicate-prompt prevention; rerun reader-auth, missing-chain, invalid-signature, rejected-presentation, multiple-credential and explicit proof-profile negatives. (Core v0.31.0 is a historical coordinate; the current core lock is v0.32.0.)
+- Treat Android main's issuer-specific authorization resumption and revoked-document UI refresh as watch regressions until they are in a tagged UI build; do not relabel main-branch evidence as a tagged build.
+- For the current released Android UI (build 45; build-43 evidence is historical), record biometric authenticator strength and cover strong-capable success, weak-only rejection, cancellation, terminal errors and duplicate-prompt prevention; rerun reader-auth, missing-chain, invalid-signature, rejected-presentation, multiple-credential and explicit proof-profile negatives. (Core v0.31.0 and v0.32.0 are historical coordinates; the current core lock is v2.0.0.)
 - Treat TrustMark as display metadata only; its presence must never satisfy certification, trust or gate evidence.
-- Keep verifier UI v0.13.0 and verifier endpoint v0.12.0 as separate coordinates. Test the endpoint status-check configuration rename, wallet-`iss`/JAR-`aud` binding, authorization-request `iat`, validation outcomes and typed response-return failures.
+- Keep verifier UI v0.13.1 and verifier endpoint v0.12.3 as separate coordinates. Test the endpoint status-check configuration rename, wallet-`iss`/JAR-`aud` binding, authorization-request `iat`, validation outcomes and typed response-return failures.
 - Complete handoff state, request TTL, popup/same-tab fallback, session binding, recovery, and return-to-verifier UX.
 - Deliver verifier adapter/button and server middleware with deny-biased defaults.
 - Establish hosted staging with explicit origins, keys, trust sources, retention, health checks, and artifact traceability.
