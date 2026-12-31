@@ -75,9 +75,13 @@ export function pickEntireRun(checkRuns) {
 }
 
 /** Names of the Entire agents that posted a review for `sha` ("**Slop** reviewed this ..."). */
-export function agentsForHead(reviews, sha) {
+export function agentsForHead(reviews, sha, events = []) {
+  // Retargeting changes the diff but not the head, so earlier reviews no longer cover it.
+  const retargets = events.filter(({ event }) => event === 'base_ref_changed');
+  const since = Math.max(0, ...retargets.map((event) => Date.parse(event.created_at)));
   const names = reviews
     .filter((review) => review.user?.login === APP_LOGIN && review.commit_id === sha)
+    .filter((review) => since === 0 || Date.parse(review.submitted_at) > since)
     .map(
       (review) => /^\*\*([^*\n]{1,40})\*\* reviewed/.exec(review.body ?? '')?.[1] ?? 'unnamed agent'
     );
@@ -106,7 +110,9 @@ export function needsUpdate(statuses, next) {
 }
 
 function gh(path, ...args) {
-  return JSON.parse(execFileSync('gh', ['api', path, ...args], { encoding: 'utf8' }));
+  return JSON.parse(
+    execFileSync('gh', ['api', path, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  );
 }
 
 function fetchEntireRun(repo, sha) {
@@ -124,7 +130,11 @@ function ghPages(path) {
 }
 
 function fetchAgents(repo, pullNumber, sha) {
-  return agentsForHead(ghPages(`repos/${repo}/pulls/${pullNumber}/reviews`), sha);
+  return agentsForHead(
+    ghPages(`repos/${repo}/pulls/${pullNumber}/reviews`),
+    sha,
+    ghPages(`repos/${repo}/issues/${pullNumber}/events`)
+  );
 }
 
 function updateStatus(repo, sha, pullNumbers) {
@@ -141,24 +151,15 @@ function updateStatus(repo, sha, pullNumbers) {
   );
 }
 
-function postStatus() {
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const { head_sha: sha, pull_requests: pullRequests } = event.check_run;
-  if (pullRequests.length === 0) {
-    console.log('No pull request in the event; the scheduled sweep covers forks.');
-    return;
-  }
-  updateStatus(
-    process.env.GITHUB_REPOSITORY,
-    sha,
-    pullRequests.map(({ number }) => number)
-  );
-}
-
-/** Covers what no check event reports: no Entire check at all, late reviews, forks. */
-function sweep() {
+/**
+ * With `onlySha`, handles that commit. Without it, sweeps all open pull requests, which covers what
+ * no check event reports: no Entire check at all, and late reviews. The event payload is not used
+ * for the pull request list because it omits forks.
+ */
+function updateOpenPullRequests(onlySha) {
   const repo = process.env.GITHUB_REPOSITORY;
   for (const [sha, pullNumbers] of groupByHead(ghPages(`repos/${repo}/pulls?state=open`))) {
+    if (onlySha && sha !== onlySha) continue;
     try {
       updateStatus(repo, sha, pullNumbers);
     } catch (error) {
@@ -181,8 +182,10 @@ function report(pullNumber) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [argument] = process.argv.slice(2);
-  if (argument === '--post-status') postStatus();
-  else if (argument === '--sweep') sweep();
+  if (argument === '--post-status') {
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+    updateOpenPullRequests(event.check_run.head_sha);
+  } else if (argument === '--sweep') updateOpenPullRequests();
   else if (/^\d+$/.test(argument ?? '')) report(argument);
   else {
     console.error('Usage: check-entire-review.mjs <pr-number> | --post-status | --sweep');

@@ -2,7 +2,7 @@ name: entire-review-status
 
 # Marks a pull request red when Entire did not review it (no trail, or skipped by the plan
 # limit). "Entire Gates" alone does not show that. The hourly sweep
-# catches commits that never got an Entire check, late reviews and forks. All events here run
+# catches commits that never got an Entire check and late reviews. All events here run
 # the workflow and script from the default branch, never code from the pull request. The status
 # is advisory: anyone with write access could post the same context.
 on:

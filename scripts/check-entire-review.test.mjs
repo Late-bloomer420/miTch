@@ -78,6 +78,21 @@ test('only agents that reviewed exactly the head commit are named', () => {
   assert.deepEqual(agentsForHead(reviews, 'new'), []);
 });
 
+test('a review from before a retarget does not cover the new diff', () => {
+  const review = {
+    user: { login: 'entire[bot]' },
+    commit_id: 'head',
+    submitted_at: '2026-12-31T10:00:00Z',
+    body: '**Slop** reviewed this pull request',
+  };
+  const event = (name, created_at) => ({ event: name, created_at });
+  const before = event('base_ref_changed', '2026-12-31T09:00:00Z');
+  const after = event('base_ref_changed', '2026-12-31T11:00:00Z');
+  assert.deepEqual(agentsForHead([review], 'head', [before]), ['Slop']);
+  assert.deepEqual(agentsForHead([review], 'head', [before, after]), []);
+  assert.deepEqual(agentsForHead([review], 'head', [event('labeled', after.created_at)]), ['Slop']);
+});
+
 test('the text names the agents and does not claim full coverage', () => {
   const failed = run('- ❌ **Findings**: failed — Unresolved findings: 2 low severity');
   assert.match(classify(failed, ['Slop']).description, /^Reviewed by Slop; other agents/);
