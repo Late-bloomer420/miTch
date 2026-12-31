@@ -90,6 +90,8 @@ test('a review from before a retarget does not cover the new diff', () => {
   const after = event('base_ref_changed', '2026-12-31T11:00:00Z');
   assert.deepEqual(agentsForHead([review], 'head', [before]), ['Slop']);
   assert.deepEqual(agentsForHead([review], 'head', [before, after]), []);
+  const automatic = event('automatic_base_change_succeeded', after.created_at);
+  assert.deepEqual(agentsForHead([review], 'head', [automatic]), []);
   assert.deepEqual(agentsForHead([review], 'head', [event('labeled', after.created_at)]), ['Slop']);
 });
 

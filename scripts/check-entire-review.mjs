@@ -15,6 +15,8 @@ export const STATUS_CONTEXT = 'Entire review ran';
 const CHECK_NAME = 'Entire Gates';
 const APP_SLUG = 'entire';
 const APP_LOGIN = 'entire[bot]';
+// By a person, and by GitHub when the old base branch is merged and deleted.
+const BASE_CHANGES = ['base_ref_changed', 'automatic_base_change_succeeded'];
 
 /**
  * Maps an "Entire Gates" check run to a commit status. Anything unknown is a failure.
@@ -77,7 +79,7 @@ export function pickEntireRun(checkRuns) {
 /** Names of the Entire agents that posted a review for `sha` ("**Slop** reviewed this ..."). */
 export function agentsForHead(reviews, sha, events = []) {
   // Retargeting changes the diff but not the head, so earlier reviews no longer cover it.
-  const retargets = events.filter(({ event }) => event === 'base_ref_changed');
+  const retargets = events.filter(({ event }) => BASE_CHANGES.includes(event));
   const since = Math.max(0, ...retargets.map((event) => Date.parse(event.created_at)));
   const names = reviews
     .filter((review) => review.user?.login === APP_LOGIN && review.commit_id === sha)
