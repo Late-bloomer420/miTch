@@ -715,6 +715,89 @@ describe('G-03 — Wallet App', () => {
       expect(new Set(sessionIds()).size).toBe(2);
     });
 
+    const EPOCH = 'mitch_wallet_v1:identity-epoch';
+    const oldReceipt = JSON.stringify([
+      {
+        receipt: {
+          id: 'old-receipt',
+          verifier: 'v',
+          purpose: 'p',
+          claimsShared: [],
+          timestamp: '2026-12-31T00:00:00.000Z',
+        },
+        outcome: 'SUCCESS',
+        decisionId: null,
+      },
+    ]);
+    const loadedBy = (type: string) =>
+      vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as never]);
+
+    it('a tab that missed the reset drops its old session data when it starts', async () => {
+      loadedBy('back_forward');
+      localStorage.setItem(EPOCH, 'new');
+      sessionStorage.setItem(EPOCH, 'old');
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      sessionStorage.setItem('askmi_webauthn_session', '{}');
+      window.history.replaceState({}, '', '/?endpoint=https://v.test&scenario=x&sessionId=old');
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(loadConsentReceiptHistory()).toEqual([]);
+      expect(sessionStorage.getItem('askmi_webauthn_session')).toBeNull();
+      expect(window.location.search).toBe('?demo=wallet');
+    });
+
+    it('a reload without a reset keeps the receipts', async () => {
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      const { unmount } = render(<App />); // first start of this version: no epoch yet
+      await screen.findByText('Age Credential (GovID)');
+      unmount();
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(loadConsentReceiptHistory()).toHaveLength(1);
+    });
+
+    it('a frozen tab notices the reset when it becomes visible again', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+      localStorage.setItem(EPOCH, 'new');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(loadConsentReceiptHistory()).toEqual([]);
+    });
+
+    it('a reload after the reset does not ask the opener for its request again', async () => {
+      vi.stubEnv('VITE_WALLET_OPENER_ORIGINS', 'https://verifier.test');
+      const opener = { postMessage: vi.fn() };
+      vi.stubGlobal('opener', opener);
+      const first = render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      const asked = opener.postMessage.mock.calls.length;
+      expect(asked).toBeGreaterThan(0);
+      await resetFromSettings();
+      first.unmount();
+      loadedBy('reload');
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(opener.postMessage).toHaveBeenCalledTimes(asked);
+      vi.unstubAllEnvs();
+    });
+
+    it('shows the passkey notice again to the next identity', async () => {
+      localStorage.setItem('askmi.passkeyReRegisterPromptDismissed', '1');
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      await resetFromSettings();
+      expect(localStorage.getItem('askmi.passkeyReRegisterPromptDismissed')).toBeNull();
+    });
+
+    it('stays locked when it cannot read whether a passkey is registered', async () => {
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
+      vi.mocked(WebAuthnService).isIdentityRegistered.mockRejectedValueOnce(new Error('unreadable'));
+      render(<App />);
+      await screen.findByText('Wallet Locked');
+    });
+
     it('a reset in another tab clears the session data of this tab', async () => {
       const channels: Array<{ onmessage?: () => void; postMessage: ReturnType<typeof vi.fn> }> = [];
       vi.stubGlobal(

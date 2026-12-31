@@ -30,7 +30,7 @@ import type {
   StoredCredentialMetadata,
   VerifierReportCard,
 } from '@askmi/shared-types';
-import { ASKMI_DEMO, ASKMI_STORAGE_KEYS, resolveCorrelationId } from '@askmi/shared-types';
+import { ASKMI_DEMO, resolveCorrelationId } from '@askmi/shared-types';
 import { ReputationSensor } from '@askmi/wallet-core';
 import { ResetBlockedError, WalletService } from './services/WalletService';
 import { ComplianceDashboard } from './components/AuditReportPanel';
@@ -44,11 +44,16 @@ import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
 import { downloadJson } from './utils/download-json';
 import { removeRequestFromUrl } from './utils/request-url';
+import {
+  clearStoredSessionData,
+  discardSessionOfOldIdentity,
+  isReloadAfterReset,
+} from './utils/stored-session';
+import { isSessionOfOldIdentity } from './utils/identity-epoch';
 import { openResetChannel, type ResetChannel } from './utils/reset-channel';
 import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
   appendConsentReceiptHistory,
-  clearConsentReceiptHistory,
   loadConsentReceiptHistory,
 } from './consent-manager/receipt-store';
 import { GuidedDemoMode, type DemoStep } from './components/GuidedDemoMode';
@@ -93,6 +98,14 @@ function writeLocalFlag(key: string): void {
     localStorage.setItem(key, '1');
   } catch {
     // ignore: the prompt simply shows again next time
+  }
+}
+
+function clearLocalFlag(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore: storage blocked, so the flag was never written
   }
 }
 
@@ -291,7 +304,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     window.addEventListener('message', handleOpenerMessage);
 
     // The browser delivers each message only if the opener is at that origin.
-    for (const origin of isFirstIdentity ? allowedOrigins : []) {
+    for (const origin of isFirstIdentity && !isReloadAfterReset() ? allowedOrigins : []) {
       window.opener.postMessage({ type: 'ASKMI_WALLET_READY' }, origin);
       window.opener.postMessage({ type: 'MITCH_WALLET_READY' }, origin);
     }
@@ -504,8 +517,10 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
             nextStatus = 'IDLE';
           }
         } catch (authError) {
+          // Unknown is not "no passkey": credentials may be stored, so stay locked.
+          nextStatus = 'LOCKED_PASSKEY';
           addLog(
-            `⚠️  Passkey check skipped: ${authError instanceof Error ? authError.message : String(authError)}`,
+            `⚠️ Passkey check failed, wallet stays locked: ${authError instanceof Error ? authError.message : String(authError)}`,
             'warning'
           );
         }
@@ -513,7 +528,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
         await loadWalletCredentials();
         if (
           !readLocalFlag(PASSKEY_PROMPT_DISMISSED_KEY) &&
-          (await walletRef.current.passkeyNeedsReRegistration())
+          (await walletRef.current.passkeyNeedsReRegistration().catch(() => false))
         ) {
           setShowPasskeyPrompt(true);
         }
@@ -546,26 +561,32 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   /** Counts started wipes. A presentation begun before one must not store its receipt. */
   const wipeCountRef = useRef(0);
   const resetChannelRef = useRef<ResetChannel | null>(null);
+  const resettingRef = useRef(false);
   /** Session data that outlives this component instance. */
   const clearStoredSession = () => {
     wipeCountRef.current++;
-    clearConsentReceiptHistory();
-    try {
-      // A cached biometric proof would let the next person approve a disclosure without one.
-      sessionStorage.removeItem(ASKMI_STORAGE_KEYS.webauthnSession);
-    } catch {
-      // Storage unavailable: then no proof was cached either.
-    }
+    clearStoredSessionData();
     // A request in the URL was addressed to the old identity. A later reload must not pick it up.
     removeRequestFromUrl();
   };
   useEffect(() => {
-    const channel = openResetChannel(() => {
+    const leaveOldIdentity = () => {
       clearStoredSession();
       window.location.reload();
-    });
+    };
+    const channel = openResetChannel(leaveOldIdentity);
     resetChannelRef.current = channel;
-    return () => channel.close();
+    // A frozen tab, or a browser without BroadcastChannel, misses the message.
+    const checkOnReturn = () => {
+      if (!document.hidden && !resettingRef.current && isSessionOfOldIdentity()) leaveOldIdentity();
+    };
+    document.addEventListener('visibilitychange', checkOnReturn);
+    window.addEventListener('pageshow', checkOnReturn);
+    return () => {
+      channel.close();
+      document.removeEventListener('visibilitychange', checkOnReturn);
+      window.removeEventListener('pageshow', checkOnReturn);
+    };
   }, []);
   /** Needed whenever this instance stays mounted: the wipe or a step after it failed. */
   const clearIdentitySessionState = () => {
@@ -583,6 +604,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   };
   const performResetWallet = async () => {
     setShowResetDialog(false);
+    resettingRef.current = true;
     try {
       setLockStatus('UNLOCKING');
       addLog('♻️ Resetting wallet (explicit user action)…', 'warning');
@@ -602,6 +624,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
         );
       }
       clearIdentitySessionState();
+      clearLocalFlag(PASSKEY_PROMPT_DISMISSED_KEY);
       try {
         await WebAuthnService.clearRegistration();
       } finally {
@@ -614,6 +637,8 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
       setLockStatus('LOCKED_PASSKEY');
       // The lock screen hides the log and would otherwise look like a finished reset.
       window.alert?.(message);
+    } finally {
+      resettingRef.current = false;
     }
   };
 
@@ -2798,7 +2823,10 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
 
 /** One `WalletApp` instance per identity. Its state, refs and services end with the identity. */
 function WalletSessions() {
-  const [resets, setResets] = useState(0);
+  const [resets, setResets] = useState(() => {
+    discardSessionOfOldIdentity();
+    return 0;
+  });
   return (
     <WalletApp
       key={resets}

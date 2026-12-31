@@ -70,6 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
+import { rotateIdentityEpoch } from '../utils/identity-epoch';
 import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deleteAllKeys as deleteAllHolderKeysDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
@@ -2754,6 +2755,7 @@ export class WalletService {
 
   private async wipeStores(): Promise<void> {
     this.wipeCount++;
+    rotateIdentityEpoch();
     try {
       // Keys first, for the same reason as in deleteCredential().
       await deleteAllHolderKeysDb();

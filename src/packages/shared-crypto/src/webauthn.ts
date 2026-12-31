@@ -101,8 +101,11 @@ async function loadPasskeyMeta(): Promise<PasskeyRegistration | null> {
       };
       request.onerror = () => reject(request.error);
     });
-  } catch {
-    return null;
+  } catch (error) {
+    // Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
+    // unknown, not empty: callers must not treat this device as unregistered.
+    if (typeof indexedDB === 'undefined') return null;
+    throw error;
   }
 }
 
@@ -136,8 +139,11 @@ async function loadIdentityKeyMeta(): Promise<PasskeyRegistration | null> {
       };
       request.onerror = () => reject(request.error);
     });
-  } catch {
-    return null;
+  } catch (error) {
+    // Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
+    // unknown, not empty: callers must not treat this device as unregistered.
+    if (typeof indexedDB === 'undefined') return null;
+    throw error;
   }
 }
 
@@ -493,6 +499,13 @@ export class WebAuthnService {
       return SoftwareFallback.sign(decisionId);
     }
 
+    // Only the passkey registered for this wallet counts. The authenticator may still hold
+    // passkeys of an identity that was reset, and an open request would accept those too.
+    const registeredIds = [await loadIdentityKeyMeta(), await loadPasskeyMeta()].flatMap((meta) =>
+      meta && meta.credentialId !== 'software-fallback' ? [meta.credentialId] : []
+    );
+    const isRegisteredId = (id: string) => registeredIds.length === 0 || registeredIds.includes(id);
+
     // Check Cache if timeout is configured
     if (timeoutMinutes > 0) {
       const cachedSessionRaw = sessionStorage.getItem(ASKMI_STORAGE_KEYS.webauthnSession);
@@ -500,7 +513,9 @@ export class WebAuthnService {
         try {
           const cachedSession = JSON.parse(cachedSessionRaw);
           const ageMinutes = (Date.now() - cachedSession.timestamp) / (1000 * 60);
-          if (ageMinutes <= timeoutMinutes) {
+          if (!isRegisteredId(cachedSession.credentialId)) {
+            sessionStorage.removeItem(ASKMI_STORAGE_KEYS.webauthnSession);
+          } else if (ageMinutes <= timeoutMinutes) {
             console.log(
               `[WebAuthn] ⚡ Using cached biometric session (age: ${ageMinutes.toFixed(1)}m / ${timeoutMinutes}m limit)`
             );
@@ -530,17 +545,12 @@ export class WebAuthnService {
     const challengeBytes = new TextEncoder().encode(decisionId);
 
     const rpId = location.hostname;
-    const existingPasskey = await loadPasskeyMeta();
 
-    const allowCredentials: PublicKeyCredentialDescriptor[] =
-      existingPasskey && existingPasskey.credentialId !== 'software-fallback'
-        ? [
-            {
-              type: 'public-key',
-              id: base64urlToBuffer(existingPasskey.credentialId),
-            },
-          ]
-        : []; // Leer = Browser zeigt alle verfügbaren Passkeys
+    // Empty = the browser offers every passkey of this host.
+    const allowCredentials: PublicKeyCredentialDescriptor[] = registeredIds.map((id) => ({
+      type: 'public-key',
+      id: base64urlToBuffer(id),
+    }));
 
     const getOptions: PublicKeyCredentialRequestOptions = {
       rpId,
@@ -573,7 +583,13 @@ export class WebAuthnService {
           '[WebAuthn] Local passkey failed or not supported. Falling back to cross-device (QR) flow...'
         );
         try {
-          return await this.provePresenceCrossDeviceFallback(decisionId, rpId, challengeBytes);
+          const proof = await this.provePresenceCrossDeviceFallback(
+            decisionId,
+            rpId,
+            challengeBytes
+          );
+          if (!isRegisteredId(proof.credentialId)) throw new Error('unregistered passkey');
+          return proof;
         } catch (fallbackErr) {
           console.error('[WebAuthn] Cross-device fallback also failed:', fallbackErr);
           throw new Error(
@@ -591,6 +607,9 @@ export class WebAuthnService {
       );
     }
 
+    if (!isRegisteredId(bufferToBase64url(assertion.rawId))) {
+      throw new Error('WEBAUTHN_UNREGISTERED_CREDENTIAL: this passkey does not belong to the wallet.');
+    }
     const response = assertion.response as AuthenticatorAssertionResponse;
 
     const proof: PresenceProof = {
@@ -704,8 +723,9 @@ export class WebAuthnService {
         request.onsuccess = () => resolve();
         request.onerror = () => reject(request.error);
       });
-    } catch {
-      // ignore
+    } catch (error) {
+      // Without IndexedDB nothing was registered. Otherwise the link may still be stored.
+      if (typeof indexedDB !== 'undefined') throw error;
     }
   }
 }

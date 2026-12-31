@@ -174,7 +174,7 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 
 ## 14. Addendum 2026-12-31 — session data, late work and other tabs
 
-Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) and at `8b35f82` (47 to 49). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`.
+Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) at `8b35f82` (47 to 49) and at `dfc8b9c` (50 to 54). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`, cases 51 and 54 in `src/packages/shared-crypto/test/webauthn-registered-passkey.test.ts`.
 
 | # | Before | Behavior that must hold |
 |---|---|---|
@@ -189,8 +189,13 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) and at `8b35f82`
 | 47 | Two tabs on the welcome screen could both enroll. The second one replaced the passkey of the new identity. | One tab at a time checks for an identity and registers. A tab that finds one shows the lock screen. A tab does not wait for the prompt of another one, it says so and can try again. |
 | 48 | Opened at a path starting with `//`, the reset stopped after the wipe: the passkey link stayed and other tabs were not told. | Removing the request from the URL works for every path. |
 | 49 | A tab opened by a verifier or Connect link reloaded to the landing page after a reset. | It reloads into the wallet. |
+| 50 | A tab that missed the message of case 42 (frozen, or on another page) kept receipts and cached proof. `sessionStorage` survives a reload, so a reload did not help. | The wipe changes a marker in `localStorage`. A tab whose own marker differs clears its session data at startup and when it becomes visible. |
+| 51 | A passkey of the old identity that remained in another authenticator unlocked the wallet of the new one. | Unlock and presence checks accept only the passkey registered for this wallet. |
+| 52 | After the reload that follows a reset, the wallet told its opener again that it was ready, so the opener could resend the request meant for the old identity. | A reload after a reset does not announce readiness. |
+| 53 | The dismissed passkey notice of the old identity stayed dismissed for the new one. | A completed wipe removes that setting. |
+| 54 | If the passkey database could not be read, the wallet opened without a passkey, and a reset could report success although the passkey link remained. | The wallet stays locked, and the reset reports the failure. |
 
 **Remains open:**
-- `WebAuthnService.clearRegistration()` swallows a failure to open its database, so the reset would report success although the passkey link remains.
-- A browser without `BroadcastChannel`, or a tab the browser has frozen, keeps its old session data until it is reloaded, closed or resumed.
+- A tab in which the browser blocks `localStorage` or `sessionStorage` cannot detect a missed reset (case 50).
+- Read from source, not reproduced: registering the passkey again for an existing identity does not take the enrollment lock of case 47, so a reset in another tab can overlap with it.
 - Read from source, not reproduced, and older than #359: with configured opener origins, a request from the opener starts evaluation even while the wallet UI is locked.

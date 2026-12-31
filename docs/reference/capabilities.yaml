@@ -284,7 +284,6 @@ capabilities:
       - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: deletePoolKeys }
     used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
     tests: [src/apps/wallet-pwa/src/__tests__/crypto-db.test.ts]
-    open: ["#357 / #359: not cleared on wallet reset until #359 merges"]
 
   - id: secure-storage
     title: Encrypted credential storage (AES-256-GCM over IndexedDB)
@@ -355,7 +354,6 @@ capabilities:
       - { path: src/apps/wallet-pwa/src/consent-manager/receipt-store.ts, symbol: buildConsentReceiptExport }
     used_by: [src/apps/wallet-pwa/src/App.tsx]
     tests: [src/apps/wallet-pwa/src/consent-manager/__tests__/receipt-store.test.ts]
-    open: ["#357 / #359: not cleared on wallet reset until #359 merges"]
 
   # ── Test helpers ────────────────────────────────────────────────────────
   - id: fake-passkey

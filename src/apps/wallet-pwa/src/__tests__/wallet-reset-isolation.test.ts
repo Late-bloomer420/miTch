@@ -8,6 +8,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { generateKeyPair } from '@askmi/shared-crypto';
 import { WalletService } from '../services/WalletService';
+import { adoptIdentityEpoch, isSessionOfOldIdentity } from '../utils/identity-epoch';
 import * as cryptoDb from '../utils/crypto-db';
 import { putKey, getKey, __resetConnectionForTests } from '../utils/crypto-db';
 import {
@@ -48,6 +49,19 @@ describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
 
     expect(await getKey('a-1')).toBeUndefined();
     expect(await getKey('a-2')).toBeUndefined();
+  });
+
+  it('marks the session data of every tab as old before it deletes anything', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    adoptIdentityEpoch();
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      expect(isSessionOfOldIdentity()).toBe(true);
+      throw new Error('tab closed here');
+    });
+    expect(isSessionOfOldIdentity()).toBe(false);
+    await expect(wallet.resetWallet()).rejects.toThrow();
+    expect(isSessionOfOldIdentity()).toBe(true);
   });
 
   it('starts the re-enrolled identity with an empty audit log', async () => {
