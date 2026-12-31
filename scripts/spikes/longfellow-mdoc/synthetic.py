@@ -28,8 +28,7 @@ def signature(private_key, payload):
 
 def make_response(issuer, holder, challenge, age):
     pub = holder.public_key().public_numbers()
-    # The second value is synthetic and included only in the private witness.
-    # It also exercises the MSO length encoding supported by this circuit.
+    # family_name is a fixed dummy that is signed but never requested or disclosed.
     values = {"age_over_18": age, "family_name": "Synthetic Fixture"}
     items = [
         tagged_bytes({"digestID": i, "random": secrets.token_bytes(16),
@@ -47,7 +46,6 @@ def make_response(issuer, holder, challenge, age):
         }},
         "validityInfo": {"signed": nbf, "validFrom": nbf, "validUntil": exp},
     }))
-    # Use an isolated local transcript shape, not an OpenID4VP transport claim.
     empty_device_namespaces = tagged_bytes({})
     device_auth = cbor(tagged_bytes(["DeviceAuthentication", challenge, DOC,
                                     empty_device_namespaces]))

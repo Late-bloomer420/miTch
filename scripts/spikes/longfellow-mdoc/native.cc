@@ -17,6 +17,7 @@ constexpr char kSystem[] = "longfellow-libzk-v1";
 constexpr char kCircuit[] =
     "8d079211715200ff06c5109639245502bfe94aa869908d31176aae4016182121";
 constexpr char kDocType[] = "eu.europa.ec.av.1";
+constexpr char kNamespace[] = "eu.europa.ec.av.1";
 constexpr char kNow[] = "2026-12-13T21:00:00Z";
 
 std::vector<uint8_t> Read(const char* path) {
@@ -36,6 +37,10 @@ bool Write(const char* path, const uint8_t* bytes, size_t size) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+  if (argc == 2 && std::string(argv[1]) == "circuit-id") {
+    std::cout << kCircuit << '\n';
+    return 0;
+  }
   // argv: mode circuit transcript issuer-coordinates age-bool proof [device-response]
   if (argc != 7 && argc != 8) return 2;
   const std::string mode(argv[1]);
@@ -54,12 +59,11 @@ int main(int argc, char* argv[]) {
     const auto* spec = find_zk_spec(kSystem, kCircuit);
     if (!spec) return 2;
     RequestedAttribute attr{};
-    const char* ns = "eu.europa.ec.av.1";
     const char* name = "age_over_18";
-    attr.namespace_len = std::strlen(ns);
+    attr.namespace_len = std::strlen(kNamespace);
     attr.id_len = std::strlen(name);
     attr.cbor_value_len = 1;
-    std::memcpy(attr.namespace_id, ns, attr.namespace_len);
+    std::memcpy(attr.namespace_id, kNamespace, attr.namespace_len);
     std::memcpy(attr.id, name, attr.id_len);
     attr.cbor_value[0] = statement == "true" ? 0xf5 : 0xf4;
     if (mode == "prove") {
@@ -80,7 +84,9 @@ int main(int argc, char* argv[]) {
         y.c_str(), transcript.data(), transcript.size(), &attr, 1, kNow,
         proof.data(), proof.size(), kDocType, spec);
     std::cout << "verify code=" << rc << '\n';
-    return rc == MDOC_VERIFIER_SUCCESS ? 0 : 1;
+    if (rc == MDOC_VERIFIER_SUCCESS) return 0;
+    // Only a failed proof check is a rejection; parse and input errors are not.
+    return rc == MDOC_VERIFIER_GENERAL_FAILURE ? 1 : 2;
   } catch (const std::exception&) {
     std::cerr << "invalid local input or I/O failure\n";
     return 2;

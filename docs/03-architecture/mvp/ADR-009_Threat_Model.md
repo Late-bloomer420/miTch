@@ -230,6 +230,7 @@ the expected transcript and pinned test issuer verified; different transcript,
 issuer or statement was rejected. This is not a production trust or
 unlinkability finding. Before integration, bind challenge/audience to the
 official transport, validate the issuer chain, define freshness and revocation,
+resolve that the v0.9 proof [does not bind the namespace](../../../scripts/spikes/longfellow-mdoc/README.md#what-is-actually-tested),
 and review any remaining correlation through the public inputs, routing and
 logs. Never replace a requested ZK proof with the SD-JWT demo silently. The
 architecture decision and mobile feasibility stay open in

@@ -6,7 +6,7 @@ upstream=${1:?pass the pinned upstream source directory}
 binary=${2:?pass the compiled lfzk-native executable}
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-hash=8d079211715200ff06c5109639245502bfe94aa869908d31176aae4016182121
+hash=$("$binary" circuit-id)
 circuit="$upstream/lib/circuits/mdoc/circuits/$hash"
 expected=9016d173d8a579a104591b85826798bfbb03eafa7b376ad18c5344eab3a92769
 actual=$(sha256sum "$circuit")
@@ -31,3 +31,8 @@ reject "adult proof with unrelated issuer key" "$binary" verify "$circuit" "$f/a
 "$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" false "$scratch/minor.proof"
 printf 'PASS: minor on original transcript (false statement)\n'
 reject "minor proof presented as true" "$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" true "$scratch/minor.proof"
+head -c 10000 "$scratch/adult.proof" > "$scratch/truncated.proof"
+rc=0
+"$binary" verify "$circuit" "$f/a.cbor" "$f/issuer.txt" true "$scratch/truncated.proof" || rc=$?
+[[ "$rc" == 2 ]] || { printf 'FAIL: truncated proof not reported as unusable input (%s)\n' "$rc" >&2; exit 1; }
+printf 'PASS: truncated proof reported as unusable input, not as a rejection\n'
