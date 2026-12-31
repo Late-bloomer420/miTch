@@ -18,6 +18,8 @@ import React, { useEffect, useRef, useState } from 'react';
 export interface ResetWalletDialogProps {
   /** Id of the newest entry in the in-memory audit log, or null if the log is empty. */
   getLatestAuditEntryId: () => string | null;
+  /** On the lock screen: whoever holds the device could otherwise save the history unverified. */
+  exportLocked?: boolean;
   /** Build the signed report and start the browser download. Throws on failure. */
   onExport: () => Promise<void>;
   /** Delete the local data of the current identity. */
@@ -48,6 +50,7 @@ const secondaryButton: React.CSSProperties = {
 
 export const ResetWalletDialog: React.FC<ResetWalletDialogProps> = ({
   getLatestAuditEntryId,
+  exportLocked = false,
   onExport,
   onReset,
   onCancel,
@@ -136,8 +139,9 @@ export const ResetWalletDialog: React.FC<ResetWalletDialogProps> = ({
       </p>
       {hasAuditHistory && (
         <p style={{ fontSize: 13, color: '#475569' }}>
-          You can first save the signed audit report as a file. It is an optional copy of your
-          activity history, not a backup: it cannot restore the wallet.
+          {exportLocked
+            ? 'This wallet has an activity history. To save a signed copy first, cancel and unlock the wallet.'
+            : 'You can first save the signed audit report as a file. It is an optional copy of your activity history, not a backup: it cannot restore the wallet.'}
         </p>
       )}
 
@@ -160,7 +164,7 @@ export const ResetWalletDialog: React.FC<ResetWalletDialogProps> = ({
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-        {step === 'confirm' && hasAuditHistory && (
+        {step === 'confirm' && hasAuditHistory && !exportLocked && (
           <button type="button" style={primaryButton} disabled={busy} onClick={runExport}>
             Export signed audit report
           </button>

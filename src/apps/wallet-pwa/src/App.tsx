@@ -29,7 +29,7 @@ import type {
   StoredCredentialMetadata,
   VerifierReportCard,
 } from '@askmi/shared-types';
-import { ASKMI_DEMO, resolveCorrelationId } from '@askmi/shared-types';
+import { ASKMI_DEMO, ASKMI_STORAGE_KEYS, resolveCorrelationId } from '@askmi/shared-types';
 import { ReputationSensor } from '@askmi/wallet-core';
 import { ResetBlockedError, WalletService } from './services/WalletService';
 import { ComplianceDashboard } from './components/AuditReportPanel';
@@ -42,6 +42,7 @@ import { ConsentManagerPanel } from './components/ConsentManagerPanel';
 import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
 import { downloadJson } from './utils/download-json';
+import { openResetChannel, type ResetChannel } from './utils/reset-channel';
 import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
   appendConsentReceiptHistory,
@@ -171,12 +172,27 @@ const DEMO_STEPS_CONFIG: Omit<DemoStep, 'onExecute'>[] = [
   },
 ];
 
-function WalletApp() {
+interface WalletAppProps {
+  /** False after a reset: requests addressed to the previous identity are not picked up again. */
+  isFirstIdentity: boolean;
+  /** Replaces this instance with a new one, after the reset deleted everything. */
+  onIdentityReset: () => void;
+}
+
+function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   useEffect(() => {
     document.title = 'AskMI Wallet';
   }, []);
 
-  const [status, setStatus] = useState<WalletStatus>('LOCKED');
+  const [status, setStatusUnguarded] = useState<WalletStatus>('LOCKED');
+  // Only an unlock or enrollment leaves these screens. Work that was still running when the
+  // wallet was locked, such as a presentation during a blocked reset, must not open it again.
+  const setStatus = (next: WalletStatus) =>
+    setStatusUnguarded((current) =>
+      (current === 'LOCKED_PASSKEY' || current === 'WELCOME') && next !== 'UNLOCKING'
+        ? current
+        : next
+    );
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
@@ -274,7 +290,7 @@ function WalletApp() {
     window.addEventListener('message', handleOpenerMessage);
 
     // The browser delivers each message only if the opener is at that origin.
-    for (const origin of allowedOrigins) {
+    for (const origin of isFirstIdentity ? allowedOrigins : []) {
       window.opener.postMessage({ type: 'ASKMI_WALLET_READY' }, origin);
       window.opener.postMessage({ type: 'MITCH_WALLET_READY' }, origin);
     }
@@ -298,6 +314,7 @@ function WalletApp() {
     requestUri?: string;
     expectedNonce?: string;
   } | null>(() => {
+    if (!isFirstIdentity) return null;
     try {
       const connectHandoff = parseConnectHandoff(window.location.search);
       if (connectHandoff) return connectHandoff;
@@ -451,11 +468,8 @@ function WalletApp() {
   }, [logs]);
 
   // Auto-init for Demo
-  // Holds the latest bootstrap routine so an explicit reset can re-run first-run
-  // enrollment in place (no full page reload).
-  const bootstrapRef = useRef<() => Promise<void>>(async () => {});
   // StrictMode (main.tsx) runs mount effects twice in development. Boot only once per
-  // mount; an explicit reset still re-runs bootstrap through bootstrapRef.
+  // mount; an explicit reset boots again by replacing the mounted instance.
   const hasBootstrappedRef = useRef(false);
 
   useEffect(() => {
@@ -509,15 +523,15 @@ function WalletApp() {
         addLog(`❌ Init Failed: ${message || 'Unknown error'}`, 'error');
       }
     };
-    bootstrapRef.current = init;
     if (hasBootstrappedRef.current) return;
     hasBootstrappedRef.current = true;
     void init();
   }, []);
 
   // Explicit, user-initiated reset — the only sanctioned way to wipe the wallet.
-  // Clears the encrypted vault AND the device passkey/identity meta, then re-runs
-  // bootstrap so the device starts fresh (first-run enrollment). ResetWalletDialog decides
+  // Clears the encrypted vault AND the device passkey/identity meta, then replaces this
+  // component instance, so the device starts fresh (first-run enrollment) and work that is
+  // still running can only reach the old instance. ResetWalletDialog decides
   // when: exporting the audit report never starts the reset, because a browser cannot
   // confirm that the file was saved.
   const [showResetDialog, setShowResetDialog] = useState(false);
@@ -528,9 +542,31 @@ function WalletApp() {
     downloadJson(report, `mitch-audit-report-before-reset-${ts}.json`);
     addLog('📄 Audit report download started. Reset waits for your confirmation.', 'info');
   };
-  /** Identity-bound UI and session state must not carry over to the next identity. */
-  const clearIdentitySessionState = () => {
+  /** Counts started wipes. A presentation begun before one must not store its receipt. */
+  const wipeCountRef = useRef(0);
+  const resetChannelRef = useRef<ResetChannel | null>(null);
+  /** Session data that outlives this component instance. */
+  const clearStoredSession = () => {
+    wipeCountRef.current++;
     clearConsentReceiptHistory();
+    try {
+      // A cached biometric proof would let the next person approve a disclosure without one.
+      sessionStorage.removeItem(ASKMI_STORAGE_KEYS.webauthnSession);
+    } catch {
+      // Storage unavailable: then no proof was cached either.
+    }
+  };
+  useEffect(() => {
+    const channel = openResetChannel(() => {
+      clearStoredSession();
+      window.location.reload();
+    });
+    resetChannelRef.current = channel;
+    return () => channel.close();
+  }, []);
+  /** For a wipe that failed. After a complete one the whole instance is replaced. */
+  const clearIdentitySessionState = () => {
+    clearStoredSession();
     setConsentReceiptHistory([]);
     setLastConsentReceipt(null);
     setCurrentRequest(null);
@@ -561,11 +597,10 @@ function WalletApp() {
             'so that remaining data stays behind the lock screen.'
         );
       }
-      clearIdentitySessionState();
+      clearStoredSession();
       await WebAuthnService.clearRegistration();
-      addLog('♻️ Wallet reset. Previous identity data cleared.', 'warning');
-      setStatus('LOCKED');
-      await bootstrapRef.current();
+      resetChannelRef.current?.announce();
+      onIdentityReset();
     } catch (e) {
       const message = `Reset failed: ${e instanceof Error ? e.message : String(e)}`;
       addLog(`❌ ${message}`, 'error');
@@ -1057,6 +1092,7 @@ function WalletApp() {
     consent?: { approvedDecisionId: string; presenceProof?: string }
   ) => {
     const decisionId = capsule?.decision_id ?? null;
+    const wipesBefore = wipeCountRef.current;
     try {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
@@ -1152,6 +1188,7 @@ function WalletApp() {
       }
 
       // W-05: Session cleanup — audit entry
+      if (wipeCountRef.current !== wipesBefore) return;
       const { consentReceipt, auditEntry } = buildSessionCleanup({
         request: authRequest,
         disclosedClaims,
@@ -2428,6 +2465,7 @@ function WalletApp() {
       {showResetDialog && (
         <ResetWalletDialog
           getLatestAuditEntryId={getLatestAuditEntryId}
+          exportLocked={status === 'LOCKED_PASSKEY'}
           onExport={handleExportBeforeReset}
           onReset={performResetWallet}
           onCancel={() => setShowResetDialog(false)}
@@ -2720,6 +2758,18 @@ function WalletApp() {
   );
 }
 
+/** One `WalletApp` instance per identity. Its state, refs and services end with the identity. */
+function WalletSessions() {
+  const [resets, setResets] = useState(0);
+  return (
+    <WalletApp
+      key={resets}
+      isFirstIdentity={resets === 0}
+      onIdentityReset={() => setResets((count) => count + 1)}
+    />
+  );
+}
+
 export default function App() {
   if (!runtimeOriginAllowed(window.location.origin)) {
     return <main><h1>Demo wallet origin mismatch</h1><p>Open the demo wallet at http://localhost:5184. No wallet was opened.</p></main>;
@@ -2736,7 +2786,7 @@ export default function App() {
     isWalletDeepLink(window.location.search);
 
   if (showWalletDemo) {
-    return <>{isDemoRuntime && <aside role="note">Demo wallet — test credentials only. Separate from your existing wallet.</aside>}<WalletApp /></>;
+    return <>{isDemoRuntime && <aside role="note">Demo wallet — test credentials only. Separate from your existing wallet.</aside>}<WalletSessions /></>;
   }
 
   return (
