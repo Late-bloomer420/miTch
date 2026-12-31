@@ -118,6 +118,21 @@ describe('ResetWalletDialog', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('offers no export on the lock screen, but says how to get one', () => {
+    render(
+      <ResetWalletDialog
+        getLatestAuditEntryId={() => 'entry-1'}
+        exportLocked
+        onExport={vi.fn()}
+        onReset={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /Export/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/cancel and unlock the wallet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset without export' })).toBeInTheDocument();
+  });
+
   it('Escape cancels, but not while the reset runs', async () => {
     const { onCancel, onReset } = setup();
     const escape = () =>

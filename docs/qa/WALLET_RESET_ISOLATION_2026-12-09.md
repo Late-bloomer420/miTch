@@ -171,3 +171,26 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 | 37 | wallet-pwa suite, `tsc --noEmit`, ESLint | — | 38 files, 422 tests passed; clean; 0 errors | PASS |
 
 **NOT TESTED:** the same timing in a real browser, a running mdoc import across a reset in the same tab beyond the existing lock tests, and an issuance in a second tab. In a second tab the deletion closes the storage connection, so its credential write should be refused (read from source); a holder key written in the short gap after a stored batch credential could remain.
+
+## 14. Addendum 2026-12-31 — session data, late work and other tabs
+
+Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) and at `8b35f82` (47 to 49). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`.
+
+| # | Before | Behavior that must hold |
+|---|---|---|
+| 38 | The cached biometric proof (`sessionStorage` `askmi_webauthn_session`, missing in §4) survived the reset. With a consent timeout above 0 it could approve a disclosure for the next person. | A started wipe removes it. |
+| 39 | A presentation still waiting for the verifier stored its receipt for the new identity and opened the wallet. | Each identity has its own `WalletApp` instance. Work of the old one cannot reach the new one. |
+| 40 | Verifiers received the same `X-AskMI-Session-Id` before and after the reset and could link both identities. | A new identity has a new session id. |
+| 41 | After a blocked reset the activity history could be exported from the lock screen. | Export requires an unlock. |
+| 42 | A second tab kept receipts, cached proof and audit log of the old identity (§7.3). | A started wipe makes the other tabs clear their session data and reload. |
+| 43, 44 | Work ending late opened the locked wallet, also while the biometric prompt was showing. | Only startup, unlock, enrollment and reset leave a lock status. |
+| 45 | If only removing the passkey link failed, old data stayed visible. | The UI state is cleared before that step. |
+| 46 | A request to the old identity stayed in the URL and was picked up again by a reload, in this tab and in others. | A started wipe removes the request from the URL. |
+| 47 | Two tabs on the welcome screen could both enroll. The second one replaced the passkey of the new identity. | One tab at a time checks for an identity and registers. A tab that finds one shows the lock screen. A tab does not wait for the prompt of another one, it says so and can try again. |
+| 48 | Opened at a path starting with `//`, the reset stopped after the wipe: the passkey link stayed and other tabs were not told. | Removing the request from the URL works for every path. |
+| 49 | A tab opened by a verifier or Connect link reloaded to the landing page after a reset. | It reloads into the wallet. |
+
+**Remains open:**
+- `WebAuthnService.clearRegistration()` swallows a failure to open its database, so the reset would report success although the passkey link remains.
+- A browser without `BroadcastChannel`, or a tab the browser has frozen, keeps its old session data until it is reloaded, closed or resumed.
+- Read from source, not reproduced, and older than #359: with configured opener origins, a request from the opener starts evaluation even while the wallet UI is locked.

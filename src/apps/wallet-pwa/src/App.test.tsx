@@ -439,6 +439,40 @@ describe('G-03 — Wallet App', () => {
     ).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('two tabs on the welcome screen create only one identity', async () => {
+    const webAuthn = vi.mocked(WebAuthnService);
+    let registered = false;
+    let answerPrompt = () => {};
+    webAuthn.isAvailable.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    webAuthn.isIdentityRegistered.mockImplementation(async () => registered);
+    webAuthn.registerIdentityKey.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (answerPrompt = resolve));
+      registered = true;
+      return undefined as never;
+    });
+    try {
+      const tabs = [render(<App />), render(<App />)].map(({ container }) => within(container));
+      for (const tab of tabs) await tab.findByText('Welcome to AskMI');
+      const create = (tab: (typeof tabs)[number]) =>
+        fireEvent.click(tab.getByRole('button', { name: /Create my AskMI account/i }));
+      create(tabs[0]);
+      await waitFor(() => expect(webAuthn.registerIdentityKey).toHaveBeenCalled());
+
+      // The prompt of the first tab is unanswered: the second one can still be used.
+      create(tabs[1]);
+      expect(await tabs[1].findByRole('alert')).toHaveTextContent(/Another tab/);
+
+      answerPrompt();
+      expect(await tabs[0].findByRole('button', { name: 'Settings' })).toBeInTheDocument();
+      create(tabs[1]);
+      await tabs[1].findByText('Wallet Locked');
+      expect(webAuthn.registerIdentityKey).toHaveBeenCalledTimes(1);
+    } finally {
+      webAuthn.isIdentityRegistered.mockReset().mockResolvedValue(false);
+      webAuthn.registerIdentityKey.mockReset().mockResolvedValue(undefined as never);
+    }
+  });
+
   it('Reset Wallet still re-runs the bootstrap after the once-only guard', async () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
@@ -528,8 +562,6 @@ describe('G-03 — Wallet App', () => {
 
   it('exporting the audit report before reset never starts the reset', async () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
-    webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
-    webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
     walletServiceMockState.getRecentAuditLogs.mockReturnValue([
       { id: 'e1', timestamp: '2026-12-10T10:00:00Z', action: 'POLICY_EVALUATED', previousHash: '0', currentHash: '1' },
     ]);
@@ -538,8 +570,8 @@ describe('G-03 — Wallet App', () => {
 
     render(<App />);
 
-    await screen.findByText('Wallet Locked');
-    fireEvent.click(screen.getByRole('button', { name: /Reset Wallet \(start over/i }));
+    await openWalletPage('Settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Export signed audit report' }));
 
@@ -551,6 +583,163 @@ describe('G-03 — Wallet App', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'File checked – reset now' }));
     await waitFor(() => expect(walletServiceMockState.resetWallet).toHaveBeenCalledOnce());
+  });
+
+  describe('work and data of the old identity after a reset', () => {
+    async function resetFromSettings() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true); // enrollment screen
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
+      );
+      await screen.findByText('Welcome to AskMI');
+    }
+
+    it('removes the cached biometric proof and the request in the URL', async () => {
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      sessionStorage.setItem('askmi_webauthn_session', JSON.stringify({ timestamp: Date.now() }));
+      window.history.replaceState({}, '', '/?demo=wallet&endpoint=https://v.test&sessionId=old');
+      await resetFromSettings();
+      expect(sessionStorage.getItem('askmi_webauthn_session')).toBeNull();
+      expect(window.location.search).toBe('?demo=wallet');
+    });
+
+    it('a presentation that ends after the reset stores no receipt and opens no wallet', async () => {
+      await bootstrapFetchMocks('ALLOW');
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        if (String(input).includes('/direct_post')) await held;
+        return answer(input, init);
+      });
+      window.history.replaceState(
+        {},
+        '',
+        '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+      );
+      render(<App />);
+      const accept = await screen.findByRole('button', { name: /Accept & Prove/i });
+      await waitFor(() => expect(accept).not.toBeDisabled());
+      fireEvent.click(accept);
+      await waitFor(() =>
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => /direct_post/.test(String(url)))).toBe(true)
+      );
+
+      await resetFromSettings();
+      release();
+      await waitFor(() => expect(walletServiceMockState.logVpSent).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(loadConsentReceiptHistory()).toEqual([]);
+      expect(screen.getByText('Welcome to AskMI')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Accept & Prove/i })).not.toBeInTheDocument();
+    });
+
+    it('a presentation that ends after a blocked reset does not open the locked wallet', async () => {
+      vi.stubGlobal('alert', vi.fn());
+      let finish = () => {};
+      walletServiceMockState.generatePresentation.mockReturnValueOnce(
+        new Promise((_, reject) => (finish = () => reject(new Error('late'))))
+      );
+      walletServiceMockState.resetWallet.mockRejectedValueOnce(new ResetBlockedError('blocked'));
+      render(<App />);
+      await openWalletPage('Requests');
+      fireEvent.click(document.getElementById('btn-liquor-store')!);
+      await waitFor(() => expect(walletServiceMockState.generatePresentation).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
+      );
+      await screen.findByText('Wallet Locked');
+      // The biometric prompt is open and stays unanswered.
+      vi.mocked(WebAuthnService).provePresence.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(screen.getByRole('button', { name: /Unlock/i }));
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByRole('button', { name: 'Requests' })).not.toBeInTheDocument();
+    });
+
+    it('clears this tab and tells the others when only the passkey link could not be removed', async () => {
+      vi.stubGlobal('alert', vi.fn());
+      const postMessage = vi.fn();
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class {
+          postMessage = postMessage;
+          close = () => {};
+        }
+      );
+      vi.mocked(WebAuthnService).clearRegistration.mockRejectedValueOnce(new Error('passkey store'));
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      walletServiceMockState.getCredentials.mockResolvedValue([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset device wallet' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset wallet' })
+      );
+      await screen.findByText('Wallet Locked');
+      expect(postMessage).toHaveBeenCalledTimes(1);
+      walletServiceMockState.getCredentials.mockRejectedValue(new Error('unreadable'));
+      fireEvent.click(screen.getByRole('button', { name: /Unlock/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Credentials' }));
+      expect(screen.queryByText('Age Credential (GovID)')).not.toBeInTheDocument();
+    });
+
+    it('uses a new verifier session id', async () => {
+      await bootstrapFetchMocks('ALLOW');
+      walletServiceMockState.generatePresentation.mockResolvedValue({
+        encryptedVp: 'vp',
+        auditLog: [],
+      });
+      const sessionIds = () =>
+        vi
+          .mocked(fetch)
+          .mock.calls.map(([, init]) => new Headers(init?.headers).get('X-AskMI-Session-Id'))
+          .filter(Boolean);
+      const prove = async (count: number) => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Requests' }));
+        fireEvent.click(document.getElementById('btn-liquor-store')!);
+        await waitFor(() => expect(sessionIds()).toHaveLength(count));
+      };
+      render(<App />);
+      await prove(1);
+      await waitFor(() => expect(walletServiceMockState.logVpSent).toHaveBeenCalled());
+      await resetFromSettings();
+      fireEvent.click(screen.getByRole('button', { name: /Create my AskMI account/i }));
+      await prove(2);
+      expect(new Set(sessionIds()).size).toBe(2);
+    });
+
+    it('a reset in another tab clears the session data of this tab', async () => {
+      const channels: Array<{ onmessage?: () => void; postMessage: ReturnType<typeof vi.fn> }> = [];
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class {
+          onmessage?: () => void;
+          postMessage = vi.fn();
+          close = () => {};
+          constructor() {
+            channels.push(this);
+          }
+        }
+      );
+      vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      sessionStorage.setItem('askmi_webauthn_session', '{}');
+      window.history.replaceState({}, '', '/?demo=wallet&endpoint=https://v.test&sessionId=old');
+      channels[0].onmessage!();
+      expect(window.location.search).toBe('?demo=wallet');
+      expect(sessionStorage.getItem('askmi_webauthn_session')).toBeNull();
+
+      await resetFromSettings();
+      expect(channels[0].postMessage).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('failed reset', () => {
