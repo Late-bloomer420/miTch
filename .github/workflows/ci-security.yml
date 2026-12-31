@@ -38,6 +38,9 @@ jobs:
       - name: Toolchain pin checks
         run: node --test scripts/check-toolchain-pins.test.mjs
 
+      - name: Entire review status tests
+        run: node --test scripts/check-entire-review.test.mjs
+
       - name: Enforce high/critical dependency audit gate
         shell: bash
         run: |

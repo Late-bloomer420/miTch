@@ -1,0 +1,35 @@
+name: entire-review-status
+
+# Marks a pull request red when Entire did not review it (no trail, or skipped by the plan
+# limit). "Entire Gates" alone does not show that. This event always runs the workflow and
+# script from the default branch, never code from the pull request. The status is advisory:
+# pull requests from forks get none, and anyone with write access could post the same context.
+on:
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: entire-review-status-${{ github.event.check_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: github.event.check_run.app.slug == 'entire' && github.event.check_run.name == 'Entire Gates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-entire-review.mjs --post-status
