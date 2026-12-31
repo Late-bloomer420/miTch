@@ -25,7 +25,6 @@ vi.mock('../components/SecureZone', () => ({
 
 import { ConsentModal } from '../components/ConsentModal';
 import type { DecisionCapsule } from '@askmi/shared-types';
-import type { HeldBackGroup } from '../utils/authorized-disclosure';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -315,112 +314,55 @@ describe('ConsentModal — Countdown', () => {
   });
 });
 
-describe('ConsentModal — asked for but not shared', () => {
-  const group = (...names: string[]) => ({
-    credentialId: 'c1',
-    credentialType: 'AgeCredential',
-    claims: names.map((name) => ({ name, received: 'nothing' as const })),
-  });
-  const renderWith = (heldBack?: HeldBackGroup[]) =>
-    render(
-      <ConsentModal
-        capsule={makeCapsule()}
-        heldBack={heldBack}
-        reasonCodes={[]}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-      />
+describe('ConsentModal — asked for but not approved', () => {
+  const renderAsking = (requested?: string[]) => {
+    const [requirement] = makeCapsule().authorized_requirements!;
+    const capsule = makeCapsule({
+      authorized_requirements: [
+        { ...requirement, allowed_claims: ['dateOfBirth'], requested_claims: requested },
+      ],
+    });
+    return render(
+      <ConsentModal capsule={capsule} reasonCodes={[]} onApprove={vi.fn()} onReject={vi.fn()} />
     );
+  };
+  const chips = () =>
+    [
+      ...screen
+        .getByRole('group', { name: /also asked for, not approved/i })
+        .querySelectorAll('.consent-chip'),
+    ].map((chip) => chip.textContent);
 
-  it('lists what the verifier asked for and does not get', () => {
-    renderWith([group('shoeSize')]);
-    expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(
-      'shoeSize'
-    );
+  it('lists what the verifier asked for and the decision does not allow', () => {
+    renderAsking(['dateOfBirth', 'shoeSize']);
+    expect(chips()).toEqual(['❌ "shoeSize"']);
   });
 
-  it.each([[[]], [undefined]])('shows no block for %j', (heldBack) => {
-    renderWith(heldBack);
+  it.each([[['dateOfBirth']], [undefined]])('shows no block for %j', (requested) => {
+    renderAsking(requested);
+    expect(screen.queryByText(/not approved/i)).toBeNull();
+  });
+
+  it('says that a value can still reach the verifier another way', () => {
+    renderAsking(['iss']);
     expect(screen.queryByText(/not shared/i)).toBeNull();
+    expect(screen.getByText(/may still see such a value/i)).toBeInTheDocument();
   });
 
-  it.each(['__proto__', 'constructor', 'toString'])(
-    'renders the verifier-chosen name "%s" as plain text',
-    (name) => {
-      renderWith([group(name)]);
-      expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(name);
-      expect(screen.getByRole('button', { name: /decline/i })).toBeInTheDocument();
-    }
-  );
-
-  it('makes look-alike and invisible characters in a name visible', () => {
-    renderWith([group('age\u200b', '\u0430ge', '\u202eega')]);
-    const block = screen.getByRole('group', { name: /asked for, not shared/i });
-    expect(block).toHaveTextContent('age\\u{200b}');
-    expect(block).toHaveTextContent('\\u{430}ge');
-    expect(block).toHaveTextContent('\\u{202e}ega');
-  });
-
-  it('quotes verifier-chosen names so they cannot pass for our own words or labels', () => {
-    renderWith([group('everything', 'Date of Birth', 'age ', 'x" (rest)', 'dateOfBirth')]);
-    const block = screen.getByRole('group', { name: /asked for, not shared/i });
-    const chips = [...block.querySelectorAll('.consent-chip')].map((chip) => chip.textContent);
-    expect(chips).toEqual([
-      '❌ "everything"',
+  it('shows verifier-chosen names as quoted, escaped text', () => {
+    renderAsking(['__proto__', 'constructor', 'Date of Birth', 'x"', 'age\u200b', '\u0430ge']);
+    expect(chips()).toEqual([
+      '❌ "__proto__"',
+      '❌ "constructor"',
       '❌ "Date of Birth"',
-      '❌ "age "',
-      '❌ "x\\u{22} (rest)"',
-      '❌ Date of Birth "dateOfBirth"',
+      '❌ "x\\u{22}"',
+      '❌ "age\\u{200b}"',
+      '❌ "\\u{430}ge"',
     ]);
-  });
-
-  it('says so when a request cannot be interpreted', () => {
-    renderWith([{ ...group(), claims: [{ name: '$..uri', received: 'unclear' }] }]);
-    expect(screen.getByText(/"\$\.\.uri" \(unclear if shared\)/)).toBeInTheDocument();
-  });
-
-  it('says when only the rest of a claim is held back', () => {
-    renderWith([
-      {
-        credentialId: 'c1',
-        credentialType: 'AgeCredential',
-        claims: [
-          { name: 'address', received: 'part' as const },
-          { name: '', received: 'part' as const },
-        ],
-      },
-    ]);
-    const block = screen.getByRole('group', { name: /asked for, not shared/i });
-    expect(block).toHaveTextContent(/"address" \(rest\)/);
-    expect(block).toHaveTextContent('everything else');
-  });
-
-  it('names the credential when several are requested', () => {
-    const [age] = makeCapsule().authorized_requirements!;
-    render(
-      <ConsentModal
-        capsule={makeCapsule({
-          authorized_requirements: [age, { ...age, credential_type: 'EmploymentCredential' }],
-        })}
-        heldBack={[
-          {
-            credentialId: 'c2',
-            credentialType: 'EmploymentCredential',
-            claims: [{ name: 'email', received: 'nothing' as const }],
-          },
-        ]}
-        reasonCodes={[]}
-        onApprove={vi.fn()}
-        onReject={vi.fn()}
-      />
-    );
-    expect(screen.getByRole('group', { name: /asked for, not shared/i })).toHaveTextContent(
-      /EmploymentCredential.*email/
-    );
   });
 
   it('uses the scrolling backdrop so a long list cannot push the buttons out of reach', () => {
-    const { container } = renderWith([group(...Array.from({ length: 80 }, (_, i) => `extra${i}`))]);
+    const { container } = renderAsking(Array.from({ length: 80 }, (_, i) => `extra${i}`));
     expect(container.querySelector('.secure-backdrop')).toHaveClass('secure-backdrop--scroll');
   });
 });

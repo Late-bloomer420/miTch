@@ -54,7 +54,6 @@ import { DocumentsTab } from './components/DocumentsTab';
 import { ProximityView } from './components/ProximityView';
 import { LandingPage } from './LandingPage';
 import { translateClaim } from './utils/i18n';
-import { requestedFields, type HeldBackGroup } from './utils/authorized-disclosure';
 import { isIssuerTrustedFor } from './utils/issuer-trust';
 import { describeTraceSteps } from './utils/trace-steps';
 import { DataFlowService, type DataFlowTransaction } from '@askmi/data-flow';
@@ -178,11 +177,6 @@ function WalletApp() {
   const [logs, setLogs] = useState<string[]>([]);
   const [evaluationResult, setEvaluationResult] = useState<PolicyEvaluationResult | null>(null);
   const [showConsent, setShowConsent] = useState(false);
-  // What the verifier asked for and does not get, for one decision. `groups` stays undefined
-  // when the credential could not be read: the consent screen then makes no statement.
-  const [heldBack, setHeldBack] = useState<{ capsule: DecisionCapsule; groups?: HeldBackGroup[] } | null>(
-    null
-  );
   const [currentPolicy, setCurrentPolicy] = useState<PolicyManifest | null>(null);
   const [currentRequest, setCurrentRequest] = useState<VerifierRequest | null>(null);
   const [showPrivacyAudit, setShowPrivacyAudit] = useState(false);
@@ -445,34 +439,6 @@ function WalletApp() {
       window.alert?.(message);
     }
   }, []);
-
-  // Resolve the held-back list before the consent screen opens, so nothing moves under the
-  // user's finger once Approve is visible.
-  const consentCapsule = showConsent ? evaluationResult?.decisionCapsule : undefined;
-  useEffect(() => {
-    if (!consentCapsule) return;
-    let current = true;
-    const resolve = async () => {
-      let groups: HeldBackGroup[] | undefined;
-      try {
-        const pending = pendingOid4vp.current;
-        groups = await walletRef.current.getHeldBackClaims(
-          consentCapsule,
-          pending?.decisionId === consentCapsule.decision_id
-            ? requestedFields(pending.request)
-            : undefined
-        );
-      } catch {
-        // No error details: a parse error can quote credential content.
-        console.warn('Held-back claims unavailable');
-      }
-      if (current) setHeldBack({ capsule: consentCapsule, groups });
-    };
-    void resolve();
-    return () => {
-      current = false;
-    };
-  }, [consentCapsule]);
 
   // Auto-scroll Audit Log (UX-05)
   useEffect(() => {
@@ -1061,7 +1027,9 @@ function WalletApp() {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
 
-      const requestedClaims = requestedFields(authRequest).flat();
+      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
+        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
+      );
       const credentialId = capsule?.authorized_requirements?.[0]?.selected_credential_id;
       const presented = credentialId
         ? await walletRef.current!.presentStoredSdJwtVc(
@@ -1240,7 +1208,9 @@ function WalletApp() {
         'info'
       );
 
-      const requestedClaims = requestedFields(authRequest).flat();
+      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
+        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
+      );
       // Do not fall back to numeric age on an old Worker or with a saved policy.
       if (
         isPublicDemoIssuer && data.requestUri &&
@@ -2041,9 +2011,8 @@ function WalletApp() {
       ) : null}
 
       {/* ConsentModal */}
-      {showConsent && evaluationResult?.decisionCapsule && heldBack?.capsule === evaluationResult.decisionCapsule && (
+      {showConsent && evaluationResult?.decisionCapsule && (
         <ConsentModal
-          heldBack={heldBack.groups}
           capsule={evaluationResult.decisionCapsule}
           reasonCodes={evaluationResult.reasonCodes}
           timeoutMinutes={currentPolicy?.globalSettings?.requireConsentTimeoutMinutes}

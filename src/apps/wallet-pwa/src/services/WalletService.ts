@@ -52,11 +52,7 @@ import {
   MDL_DOCTYPE,
   MDL_NAMESPACE,
 } from '@askmi/mdoc';
-import {
-  authorizeStoredPresentation,
-  heldBackClaims,
-  type HeldBackGroup,
-} from '../utils/authorized-disclosure';
+import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import {
   isPublicDemoAgeCredential,
@@ -91,16 +87,6 @@ function base64ToUint8Array(base64: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
-}
-
-function decodeBase64urlJson(encoded: string): unknown {
-  const bytes = base64ToUint8Array(encoded.replace(/-/g, '+').replace(/_/g, '/'));
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-/** Payload of a compact JWT, without checking its signature. Throws on malformed input. */
-function decodeJwtPayload(jwt: string): Record<string, unknown> {
-  return decodeBase64urlJson(jwt.split('.')[1] ?? '') as Record<string, unknown>;
 }
 
 const LEGACY_POLICY_STORAGE_KEY = ASKMI_STORAGE_KEYS.walletPolicy;
@@ -1799,8 +1785,10 @@ export class WalletService {
    * `credentialSubject`. Returns a plain claims object for storage.
    */
   private decodeVcSubject(jwt: string): Record<string, unknown> {
-    if (!jwt.includes('.')) throw new Error('Invalid VC-JWT format');
-    const payload = decodeJwtPayload(jwt);
+    const parts = jwt.split('.');
+    if (parts.length < 2) throw new Error('Invalid VC-JWT format');
+    const payloadJson = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
+    const payload = JSON.parse(payloadJson) as Record<string, unknown>;
     const vc = payload['vc'] as Record<string, unknown> | undefined;
     return (vc?.credentialSubject ?? payload['credentialSubject'] ?? {}) as Record<string, unknown>;
   }
@@ -2056,8 +2044,10 @@ export class WalletService {
     if (!this.storage) throw new Error('Wallet locked');
     let resolvedIssuer = 'did:web:localhost%3A3005';
     try {
-      const { iss } = decodeJwtPayload(sdJwtVc.split('~')[0]);
-      if (typeof iss === 'string' && iss) resolvedIssuer = iss;
+      const seg = sdJwtVc.split('~')[0]?.split('.')[1] ?? '';
+      const norm = seg.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = JSON.parse(atob(norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '='))) as { iss?: unknown };
+      if (typeof decoded.iss === 'string' && decoded.iss) resolvedIssuer = decoded.iss;
     } catch {
       // fallback to default local issuer DID
     }
@@ -2093,60 +2083,6 @@ export class WalletService {
       | null;
     if (!data?.sdJwtVc || !data.holderPrivateJwk) return null;
     return { sdJwtVc: data.sdJwtVc, holderPrivateJwk: data.holderPrivateJwk };
-  }
-
-  /**
-   * What the verifier asked for and does not get, for the consent screen. Compares the
-   * request with what the presentation will really carry, read from the credentials the
-   * decision selected. Only claim names and types leave this method, nothing is stored.
-   *
-   * @param oid4vpFields `requestedFields()` of an OID4VP request, which is answered by
-   *   presentStoredSdJwtVc(). Without it the answer comes from generatePresentation().
-   * @throws if a selected credential cannot be read: then no statement is possible.
-   */
-  async getHeldBackClaims(
-    capsule: DecisionCapsule,
-    oid4vpFields?: string[][]
-  ): Promise<HeldBackGroup[]> {
-    const clearFields = new Map<string, Record<string, unknown>>();
-    const claimValues = new Map<string, Record<string, unknown>>();
-    for (const req of capsule.authorized_requirements ?? []) {
-      const id = req.selected_credential_id;
-      const data = id ? await this.storage?.load<Record<string, unknown>>(id) : null;
-      if (!id || !data) throw new Error('Selected credential unavailable');
-      if (oid4vpFields) {
-        // The whole issuer JWT is sent.
-        if (typeof data.sdJwtVc !== 'string') throw new Error('Selected credential unavailable');
-        const [issuerJwt, ...rest] = data.sdJwtVc.split('~');
-        clearFields.set(id, decodeJwtPayload(issuerJwt));
-        // Every disclosure with an allowed name is sent, so keep all values of a name.
-        const values = new Map<string, unknown[]>();
-        for (const disclosure of rest.filter((part) => part && !part.includes('.'))) {
-          const [, name, value] = decodeBase64urlJson(disclosure) as [string, string, unknown];
-          values.set(name, [...(values.get(name) ?? []), value]);
-        }
-        claimValues.set(id, Object.fromEntries(values));
-      } else {
-        // Type and issuer are named next to the disclosed claims, and the subject id (a
-        // did:jwk, so also the holder key) when the credential has its own holder key.
-        const subject = data.id && (await this.resolveHolderKey(id)) ? data.id : undefined;
-        clearFields.set(id, {
-          vct: req.credential_type,
-          iss: req.issuer_trust_refs,
-          ...(subject ? { sub: subject, cnf: subject } : {}),
-        });
-        claimValues.set(
-          id,
-          data._mdoc ? this.extractMdocClaims(data.cborBase64 as string) : data
-        );
-      }
-    }
-    return heldBackClaims(
-      capsule,
-      (req) => clearFields.get(req.selected_credential_id!)!,
-      (req) => claimValues.get(req.selected_credential_id!)!,
-      oid4vpFields
-    );
   }
 
   /**
@@ -2211,7 +2147,7 @@ export class WalletService {
     if (!stored) return false;
     try {
       const issuerJwt = stored.sdJwtVc.split('~')[0];
-      const iss = decodeJwtPayload(issuerJwt).iss as string;
+      const iss = JSON.parse(atob(issuerJwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iss as string;
       const key = await resolveIssuerKey(iss);
       if (!key) return false;
       const r = await validateSDJWTVC(issuerJwt, key as CryptoKey | JWK);

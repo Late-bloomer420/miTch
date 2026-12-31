@@ -15,7 +15,7 @@ import { DecisionCapsule } from '@askmi/shared-types';
 import { WebAuthnService } from '@askmi/shared-crypto';
 import { SecureZone } from './SecureZone';
 import { translateReason, translateClaim } from '../utils/i18n';
-import type { HeldBackClaim, HeldBackGroup } from '../utils/authorized-disclosure';
+import { unapprovedClaims } from '../utils/authorized-disclosure';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,11 +34,6 @@ interface ConsentModalProps {
    * non-reuse — not merely `poolId`).
    */
   isSingleUse?: boolean;
-  /**
-   * Claims the verifier asked for and does not get (WalletService.getHeldBackClaims).
-   * undefined → could not be determined: make no statement.
-   */
-  heldBack?: HeldBackGroup[];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
   onReportReputation?: () => void;
@@ -151,17 +146,14 @@ function ClaimChips({ claims, variant, caption }: {
   );
 }
 
-const HELD_BACK_SUFFIX = { nothing: '', part: ' (rest)', unclear: ' (unclear if shared)' };
-
 /**
  * The verifier chose the name, so it is always quoted and anything but plain ASCII is
  * escaped: it must not read like our own wording or like a claim that is shared.
  */
-function heldBackLabel({ name, received }: HeldBackClaim): string {
-  if (name === '') return received === 'part' ? 'everything else' : 'everything';
+function quoteClaim(name: string): string {
   const quoted = `"${name.replace(/[^\x20-\x7e]|"/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"`;
   const known = translateClaim(name);
-  return (known === name ? quoted : `${known} ${quoted}`) + HELD_BACK_SUFFIX[received];
+  return known === name ? quoted : `${known} ${quoted}`;
 }
 
 // Captions that keep "proven" (zero-knowledge, nothing disclosed) visually and
@@ -171,7 +163,7 @@ const DISCLOSED_CAPTION = '⚠️ Disclosed — raw value shared';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, heldBack = [], onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
+export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
 
   const [biometricState, setBiometricState] = useState<BiometricState>('idle');
   const [presenceProof, setPresenceProof] = useState<string | undefined>(undefined);
@@ -233,6 +225,7 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
     (capsule.allowed_claims || []).forEach((c: string) => rawClaims.push(c));
   }
 
+  const unapproved = unapprovedClaims(capsule);
   const hasNoClaims = provenClaims.length === 0 && rawClaims.length === 0;
 
   return (
@@ -321,21 +314,17 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
           )}
         </div>
 
-        {heldBack.length > 0 && (
-          <div role="group" aria-label="Asked for, not shared" style={{ marginBottom: 14 }}>
+        {unapproved.length > 0 && (
+          <div role="group" aria-label="Also asked for, not approved" style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 10, color: '#888', marginBottom: 8, letterSpacing: 1 }}>
-              ASKED FOR, NOT SHARED
+              ALSO ASKED FOR, NOT APPROVED
             </div>
-            {heldBack.map(({ credentialId, credentialType, claims }) => (
-              <div key={credentialId} style={{ marginBottom: 6 }}>
-                {(capsule.authorized_requirements?.length ?? 0) > 1 && (
-                  <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>
-                    {credentialType}
-                  </div>
-                )}
-                <ClaimChips claims={claims.map(heldBackLabel)} variant="blocked" />
-              </div>
-            ))}
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>
+              You are not approving these requests. The verifier may still see such a value if it is
+              inside something you approve or a fixed part of the credential, such as its issuer and
+              type.
+            </div>
+            <ClaimChips claims={unapproved.map(quoteClaim)} variant="blocked" />
           </div>
         )}
 
