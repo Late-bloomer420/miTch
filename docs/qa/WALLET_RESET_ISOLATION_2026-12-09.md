@@ -189,11 +189,11 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) at `8b35f82` (47
 | 47 | Two tabs on the welcome screen could both enroll. The second one replaced the passkey of the new identity. | One tab at a time checks for an identity and registers. A tab that finds one shows the lock screen. A tab does not wait for the prompt of another one, it says so and can try again. |
 | 48 | Opened at a path starting with `//`, the reset stopped after the wipe: the passkey link stayed and other tabs were not told. | Removing the request from the URL works for every path. |
 | 49 | A tab opened by a verifier or Connect link reloaded to the landing page after a reset. | It reloads into the wallet. |
-| 50 | A tab that missed the message of case 42 (frozen, or on another page) kept receipts and cached proof. `sessionStorage` survives a reload, so a reload did not help. | The wipe changes a marker in `localStorage`. A tab whose own marker differs clears its session data at startup and when it becomes visible. |
+| 50 | A tab that missed the message of case 42 (frozen, or on another page) kept receipts and cached proof. `sessionStorage` survives a reload, so a reload did not help. | The wipe changes a marker in `localStorage`. A tab whose own marker differs or is missing clears its session data at startup, the former also when it becomes visible. |
 | 51 | A passkey of the old identity that remained in another authenticator unlocked the wallet of the new one. | Unlock and presence checks accept only the passkey registered for this wallet. |
 | 52 | After the reload that follows a reset, the wallet told its opener again that it was ready, so the opener could resend the request meant for the old identity. | A reload after a reset does not announce readiness. |
 | 53 | The dismissed passkey notice of the old identity stayed dismissed for the new one. | A completed wipe removes that setting. |
-| 54 | If the passkey database could not be read, the wallet opened without a passkey, and a reset could report success although the passkey link remained. | The wallet stays locked, and the reset reports the failure. |
+| 54 | If the passkey database could not be read, the wallet opened without a passkey, and a reset could report success although the passkey link remained. | The wallet shows the lock screen with unlock and reset, and the reset reports the failure. If no passkey is registered, unlocking starts the wallet again instead of accepting any passkey. |
 
 **Remains open:**
 - A tab in which the browser blocks `localStorage` or `sessionStorage` cannot detect a missed reset (case 50).

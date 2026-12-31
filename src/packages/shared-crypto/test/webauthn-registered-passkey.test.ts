@@ -88,4 +88,17 @@ describe('an unreadable passkey database is not an empty one', () => {
     await expect(WebAuthnService.isIdentityRegistered()).rejects.toThrow('unreadable');
     await expect(WebAuthnService.clearRegistration()).rejects.toThrow('unreadable');
   });
+
+  it('reports a removal that the browser rolls back', async () => {
+    const remove = IDBObjectStore.prototype.delete;
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (
+      this: IDBObjectStore,
+      key
+    ) {
+      const request = remove.call(this, key);
+      request.addEventListener('success', () => this.transaction.abort());
+      return request;
+    });
+    await expect(WebAuthnService.clearRegistration()).rejects.toBeDefined();
+  });
 });

@@ -401,7 +401,7 @@ describe('G-03 — Wallet App', () => {
     // behind exactly one unlock ceremony before any credential is shown.
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);
-    webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true);
+    webAuthnServiceMock.isIdentityRegistered.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 
     render(<App />);
 
@@ -656,6 +656,7 @@ describe('G-03 — Wallet App', () => {
       );
       await screen.findByText('Wallet Locked');
       // The biometric prompt is open and stays unanswered.
+      vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValueOnce(true);
       vi.mocked(WebAuthnService).provePresence.mockReturnValueOnce(new Promise(() => {}));
       fireEvent.click(screen.getByRole('button', { name: /Unlock/i }));
       finish();
@@ -781,6 +782,35 @@ describe('G-03 — Wallet App', () => {
       await screen.findByText('Age Credential (GovID)');
       expect(opener.postMessage).toHaveBeenCalledTimes(asked);
       vi.unstubAllEnvs();
+    });
+
+    it('a reload of a tab without a reset still announces itself to the opener', async () => {
+      vi.stubEnv('VITE_WALLET_OPENER_ORIGINS', 'https://verifier.test');
+      const opener = { postMessage: vi.fn() };
+      vi.stubGlobal('opener', opener);
+      localStorage.setItem(EPOCH, 'current'); // a reset happened before this tab was opened
+      const first = render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      const asked = opener.postMessage.mock.calls.length;
+      first.unmount();
+      loadedBy('reload');
+      render(<App />);
+      await screen.findByText('Age Credential (GovID)');
+      expect(opener.postMessage).toHaveBeenCalledTimes(2 * asked);
+      vi.unstubAllEnvs();
+    });
+
+    it('offers unlock and reset when the wallet cannot be initialized', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      walletServiceMockState.initialize.mockRejectedValueOnce(new Error('unreadable'));
+      render(<App />);
+      await screen.findByText('Wallet Locked');
+      // No passkey is registered, so unlocking starts again and must not accept just any passkey.
+      vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);
+      vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValue(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Unlock with Biometrics' }));
+      await screen.findByRole('button', { name: 'Create my AskMI account' });
+      expect(WebAuthnService.provePresence).not.toHaveBeenCalled();
     });
 
     it('shows the passkey notice again to the next identity', async () => {

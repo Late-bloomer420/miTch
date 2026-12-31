@@ -45,6 +45,7 @@ import { CONFIG } from './config';
 import { downloadJson } from './utils/download-json';
 import { removeRequestFromUrl } from './utils/request-url';
 import {
+  allowOpenerAfterReset,
   clearStoredSessionData,
   discardSessionOfOldIdentity,
   isReloadAfterReset,
@@ -292,6 +293,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     const handleOpenerMessage = (event: MessageEvent) => {
       const request = readOpenerRequest(event, window.opener, allowedOrigins);
       if (!request) return;
+      allowOpenerAfterReset();
       addLog(`📨 Received OID4VP request from opener ${event.origin}`, 'info');
       handleIncomingOID4VPFromOpener(
         request.scenario,
@@ -486,62 +488,65 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   // mount; an explicit reset boots again by replacing the mounted instance.
   const hasBootstrappedRef = useRef(false);
 
-  useEffect(() => {
-    const init = async () => {
-      addLog('🔐 Initializing Wallet Service...', 'info');
+  const startWallet = async () => {
+    addLog('🔐 Initializing Wallet Service...', 'info');
+    try {
+      await walletRef.current.initialize('123456');
+      addLog('🔓 Wallet Decrypted & Ready', 'success');
+      setCurrentPolicy(walletRef.current.getPolicy());
+
+      let nextStatus: WalletStatus = 'IDLE';
       try {
-        await walletRef.current.initialize('123456');
-        addLog('🔓 Wallet Decrypted & Ready', 'success');
-        setCurrentPolicy(walletRef.current.getPolicy());
-
-        let nextStatus: WalletStatus = 'IDLE';
-        try {
-          // Model A — the passkey IS the account. A single device-bound platform
-          // identity key is registered once on first run; it persists across reloads
-          // (passkeyDb), so the wallet never treats a returning device as a new user.
-          const isAvailable = await WebAuthnService.isAvailable();
-          const hasIdentity = await WebAuthnService.isIdentityRegistered();
-          if (isAvailable && !hasIdentity) {
-            // First run (G-130.1 Task 3): do NOT auto-fire the registration ceremony.
-            // A surprise biometric prompt with no framing reads as a scam. Show a welcome
-            // screen first; enrollment runs only on the explicit "Create account" gesture.
-            addLog('👋 First run on this device — welcome.', 'info');
-            nextStatus = 'WELCOME';
-          } else if (isAvailable && hasIdentity) {
-            // RETURNING device: reuse the existing identity (no re-enroll), gated behind
-            // exactly one unlock ceremony before any credential is shown.
-            addLog('🔒 Passkey unlock required before presentation flow.', 'info');
-            nextStatus = 'LOCKED_PASSKEY';
-          } else {
-            addLog('⚠️ Platform Passkey unavailable; demo fallback unlocked locally.', 'warning');
-            nextStatus = 'IDLE';
-          }
-        } catch (authError) {
-          // Unknown is not "no passkey": credentials may be stored, so stay locked.
+        // Model A — the passkey IS the account. A single device-bound platform
+        // identity key is registered once on first run; it persists across reloads
+        // (passkeyDb), so the wallet never treats a returning device as a new user.
+        const isAvailable = await WebAuthnService.isAvailable();
+        const hasIdentity = await WebAuthnService.isIdentityRegistered();
+        if (isAvailable && !hasIdentity) {
+          // First run (G-130.1 Task 3): do NOT auto-fire the registration ceremony.
+          // A surprise biometric prompt with no framing reads as a scam. Show a welcome
+          // screen first; enrollment runs only on the explicit "Create account" gesture.
+          addLog('👋 First run on this device — welcome.', 'info');
+          nextStatus = 'WELCOME';
+        } else if (isAvailable && hasIdentity) {
+          // RETURNING device: reuse the existing identity (no re-enroll), gated behind
+          // exactly one unlock ceremony before any credential is shown.
+          addLog('🔒 Passkey unlock required before presentation flow.', 'info');
           nextStatus = 'LOCKED_PASSKEY';
-          addLog(
-            `⚠️ Passkey check failed, wallet stays locked: ${authError instanceof Error ? authError.message : String(authError)}`,
-            'warning'
-          );
+        } else {
+          addLog('⚠️ Platform Passkey unavailable; demo fallback unlocked locally.', 'warning');
+          nextStatus = 'IDLE';
         }
-
-        await loadWalletCredentials();
-        if (
-          !readLocalFlag(PASSKEY_PROMPT_DISMISSED_KEY) &&
-          (await walletRef.current.passkeyNeedsReRegistration().catch(() => false))
-        ) {
-          setShowPasskeyPrompt(true);
-        }
-        setLockStatus(nextStatus);
-      } catch (e) {
-        console.error(e);
-        const message = e instanceof Error ? e.message : String(e);
-        addLog(`❌ Init Failed: ${message || 'Unknown error'}`, 'error');
+      } catch (authError) {
+        // Unknown is not "no passkey": credentials may be stored, so stay locked.
+        nextStatus = 'LOCKED_PASSKEY';
+        addLog(
+          `⚠️ Passkey check failed, wallet stays locked: ${authError instanceof Error ? authError.message : String(authError)}`,
+          'warning'
+        );
       }
-    };
+
+      await loadWalletCredentials();
+      if (
+        !readLocalFlag(PASSKEY_PROMPT_DISMISSED_KEY) &&
+        (await walletRef.current.passkeyNeedsReRegistration().catch(() => false))
+      ) {
+        setShowPasskeyPrompt(true);
+      }
+      setLockStatus(nextStatus);
+    } catch (e) {
+      console.error(e);
+      const message = e instanceof Error ? e.message : String(e);
+      addLog(`❌ Init Failed: ${message || 'Unknown error'}`, 'error');
+      // Unlocking initializes again, and this screen also offers the reset.
+      setLockStatus('LOCKED_PASSKEY');
+    }
+  };
+
+  useEffect(() => {
     if (hasBootstrappedRef.current) return;
     hasBootstrappedRef.current = true;
-    void init();
+    void startWallet();
   }, []);
 
   // Explicit, user-initiated reset — the only sanctioned way to wipe the wallet.
@@ -708,6 +713,9 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
   const handlePasskeyUnlock = async () => {
     try {
       setLockStatus('UNLOCKING');
+      // Locked because the start failed, not because of a passkey: any passkey of this host
+      // would unlock then. Start again instead.
+      if (!(await WebAuthnService.isIdentityRegistered())) return await startWallet();
       addLog('👤 Requesting Biometric Verification...', 'info');
       await WebAuthnService.provePresence('AskMI-wallet-unlock');
       await walletRef.current.initialize('123456');

@@ -1,6 +1,6 @@
 /**
- * RC05-DEL-01: data of the old identity must not survive an explicit wallet
- * reset. Reproduced in Chromium at 50a278a (see docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md):
+ * Data of the old identity must not survive an explicit wallet
+ * reset (see docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md):
  * holder private keys, the in-memory audit log and the consent receipt history all
  * stayed visible to the re-enrolled identity in the same tab.
  */
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
+describe('resetWallet removes data of the old identity', () => {
   it('shreds every stored holder private key', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);
@@ -87,7 +87,7 @@ describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
   });
 });
 
-describe('RC05-DEL-01: a partial reset is reported, not hidden', () => {
+describe('a partial reset is reported, not hidden', () => {
   it('throws when holder-key shredding fails, but still drops the audit log', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);
@@ -111,7 +111,7 @@ describe('RC05-DEL-01: a partial reset is reported, not hidden', () => {
   });
 });
 
-describe('RC05-DEL-01: consent receipt history', () => {
+describe('consent receipt history', () => {
   it('clearConsentReceiptHistory removes session and in-memory history', () => {
     appendConsentReceiptHistory({
       receipt: {

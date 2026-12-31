@@ -88,6 +88,15 @@ async function savePasskeyMeta(meta: PasskeyRegistration): Promise<void> {
   }
 }
 
+/**
+ * Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
+ * unknown, not empty: callers must not treat this device as unregistered.
+ */
+function nullWithoutIndexedDb(error: unknown): null {
+  if (typeof indexedDB === 'undefined') return null;
+  throw error;
+}
+
 async function loadPasskeyMeta(): Promise<PasskeyRegistration | null> {
   try {
     const db = await getPasskeyDB();
@@ -102,10 +111,7 @@ async function loadPasskeyMeta(): Promise<PasskeyRegistration | null> {
       request.onerror = () => reject(request.error);
     });
   } catch (error) {
-    // Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
-    // unknown, not empty: callers must not treat this device as unregistered.
-    if (typeof indexedDB === 'undefined') return null;
-    throw error;
+    return nullWithoutIndexedDb(error);
   }
 }
 
@@ -140,10 +146,7 @@ async function loadIdentityKeyMeta(): Promise<PasskeyRegistration | null> {
       request.onerror = () => reject(request.error);
     });
   } catch (error) {
-    // Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
-    // unknown, not empty: callers must not treat this device as unregistered.
-    if (typeof indexedDB === 'undefined') return null;
-    throw error;
+    return nullWithoutIndexedDb(error);
   }
 }
 
@@ -715,17 +718,18 @@ export class WebAuthnService {
   static async clearRegistration(): Promise<void> {
     try {
       const db = await getPasskeyDB();
-      return new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(PASSKEY_STORE_NAME, 'readwrite');
         const store = tx.objectStore(PASSKEY_STORE_NAME);
         store.delete(PASSKEY_STORAGE_KEY);
-        const request = store.delete(IDENTITY_KEY_STORAGE_KEY);
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
+        store.delete(IDENTITY_KEY_STORAGE_KEY);
+        // A successful request can still be rolled back, only the transaction is final.
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
       });
     } catch (error) {
-      // Without IndexedDB nothing was registered. Otherwise the link may still be stored.
-      if (typeof indexedDB !== 'undefined') throw error;
+      nullWithoutIndexedDb(error);
     }
   }
 }

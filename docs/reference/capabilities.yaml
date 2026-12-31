@@ -281,7 +281,7 @@ capabilities:
     code:
       - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: putKey }
       - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: getKey }
-      - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: deletePoolKeys }
+      - { path: src/apps/wallet-pwa/src/utils/crypto-db.ts, symbol: deleteAllKeys }
     used_by: [src/apps/wallet-pwa/src/services/WalletService.ts]
     tests: [src/apps/wallet-pwa/src/__tests__/crypto-db.test.ts]
 
