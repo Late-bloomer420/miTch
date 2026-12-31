@@ -439,6 +439,31 @@ describe('G-03 — Wallet App', () => {
     ).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('two tabs on the welcome screen create only one identity', async () => {
+    const webAuthn = vi.mocked(WebAuthnService);
+    let registered = false;
+    webAuthn.isAvailable.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    webAuthn.isIdentityRegistered.mockImplementation(async () => registered);
+    webAuthn.registerIdentityKey.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20)); // the biometric prompt
+      registered = true;
+      return undefined as never;
+    });
+    try {
+      const tabs = [render(<App />), render(<App />)].map(({ container }) => within(container));
+      for (const tab of tabs) await tab.findByText('Welcome to AskMI');
+      for (const tab of tabs)
+        fireEvent.click(tab.getByRole('button', { name: /Create my AskMI account/i }));
+
+      await tabs[1].findByText('Wallet Locked');
+      expect(await tabs[0].findByRole('button', { name: 'Settings' })).toBeInTheDocument();
+      expect(webAuthn.registerIdentityKey).toHaveBeenCalledTimes(1);
+    } finally {
+      webAuthn.isIdentityRegistered.mockReset().mockResolvedValue(false);
+      webAuthn.registerIdentityKey.mockReset().mockResolvedValue(undefined as never);
+    }
+  });
+
   it('Reset Wallet still re-runs the bootstrap after the once-only guard', async () => {
     const webAuthnServiceMock = vi.mocked(WebAuthnService);
     webAuthnServiceMock.isAvailable.mockResolvedValueOnce(true);

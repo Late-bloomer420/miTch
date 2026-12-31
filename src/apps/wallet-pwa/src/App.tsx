@@ -6,6 +6,7 @@ import {
   identityUserHandle,
   isDemoRuntime,
   runtimeOriginAllowed,
+  walletDatabaseName,
   walletRoute,
   walletWindowMode,
 } from './runtime';
@@ -42,6 +43,7 @@ import { ConsentManagerPanel } from './components/ConsentManagerPanel';
 import { CredentialCard } from './components/CredentialCard';
 import { CONFIG } from './config';
 import { downloadJson } from './utils/download-json';
+import { removeRequestFromUrl } from './utils/request-url';
 import { openResetChannel, type ResetChannel } from './utils/reset-channel';
 import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
@@ -555,9 +557,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
       // Storage unavailable: then no proof was cached either.
     }
     // A request in the URL was addressed to the old identity. A later reload must not pick it up.
-    const demo = new URLSearchParams(window.location.search).get('demo');
-    const query = demo ? `?${new URLSearchParams({ demo })}` : '';
-    window.history.replaceState({}, '', window.location.pathname + query);
+    removeRequestFromUrl();
   };
   useEffect(() => {
     const channel = openResetChannel(() => {
@@ -643,7 +643,21 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     try {
       setLockStatus('UNLOCKING');
       addLog('📱 Creating your AskMI account on this device…', 'info');
-      await WebAuthnService.registerIdentityKey(undefined, identityUserHandle);
+      // Another tab may have enrolled while this welcome screen was open. Registering again
+      // would replace that identity's passkey, so only one tab at a time may check and register.
+      const enroll = async () => {
+        if (await WebAuthnService.isIdentityRegistered()) return false;
+        await WebAuthnService.registerIdentityKey(undefined, identityUserHandle);
+        return true;
+      };
+      const enrolled = navigator.locks
+        ? await navigator.locks.request(`${walletDatabaseName}:enrollment`, enroll)
+        : await enroll();
+      if (!enrolled) {
+        addLog('🔒 This wallet already has an account, created in another tab.', 'info');
+        setLockStatus('LOCKED_PASSKEY');
+        return;
+      }
       addLog('✅ Account created. Device-bound identity passkey registered.', 'success');
       await loadWalletCredentials();
       addLog('🔓 Welcome! Your wallet is ready on this device.', 'success');
@@ -1354,7 +1368,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     }
 
     // Clear URL params so page refresh doesn't re-trigger
-    window.history.replaceState({}, '', window.location.pathname);
+    removeRequestFromUrl();
   };
 
   // OID4VCI: fetch a test credential from issuer-mock (ADOPT-0a: real holder PoP + raw SD-JWT VC storage)
@@ -1772,7 +1786,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
               setPublicDemoCredentialId(undefined);
               setCredentialStatus('idle');
             }
-            window.history.replaceState({}, '', window.location.pathname);
+            removeRequestFromUrl();
             addLog('Request declined. No presentation sent.', 'info');
             if (req?.requestUri && req.expectedNonce) {
               fetch(`${req.endpoint}/askmi/connect/sessions/${encodeURIComponent(req.sessionId)}/cancel`, {
