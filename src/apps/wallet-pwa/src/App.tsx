@@ -502,17 +502,18 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
         // (passkeyDb), so the wallet never treats a returning device as a new user.
         const isAvailable = await WebAuthnService.isAvailable();
         const hasIdentity = await WebAuthnService.isIdentityRegistered();
-        if (isAvailable && !hasIdentity) {
+        if (hasIdentity) {
+          // RETURNING device: reuse the existing identity (no re-enroll), gated behind
+          // exactly one unlock ceremony before any credential is shown. This also holds while
+          // the authenticator is unavailable, for example on a laptop with a closed lid.
+          addLog('🔒 Passkey unlock required before presentation flow.', 'info');
+          nextStatus = 'LOCKED_PASSKEY';
+        } else if (isAvailable) {
           // First run (G-130.1 Task 3): do NOT auto-fire the registration ceremony.
           // A surprise biometric prompt with no framing reads as a scam. Show a welcome
           // screen first; enrollment runs only on the explicit "Create account" gesture.
           addLog('👋 First run on this device — welcome.', 'info');
           nextStatus = 'WELCOME';
-        } else if (isAvailable && hasIdentity) {
-          // RETURNING device: reuse the existing identity (no re-enroll), gated behind
-          // exactly one unlock ceremony before any credential is shown.
-          addLog('🔒 Passkey unlock required before presentation flow.', 'info');
-          nextStatus = 'LOCKED_PASSKEY';
         } else {
           addLog('⚠️ Platform Passkey unavailable; demo fallback unlocked locally.', 'warning');
           nextStatus = 'IDLE';

@@ -416,6 +416,14 @@ describe('G-03 — Wallet App', () => {
     expect(webAuthnServiceMock.provePresence).toHaveBeenCalledWith('AskMI-wallet-unlock');
   });
 
+  it('stays locked when a passkey is registered but the platform authenticator is unavailable', async () => {
+    vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(false);
+    vi.mocked(WebAuthnService).isIdentityRegistered.mockResolvedValueOnce(true);
+    render(<App />);
+    expect(await screen.findByText('Wallet Locked')).toBeInTheDocument();
+    expect(screen.queryByText('Age Credential (GovID)')).not.toBeInTheDocument();
+  });
+
   it('boots the wallet once under StrictMode (main.tsx renders App in StrictMode)', async () => {
     render(
       <StrictMode>

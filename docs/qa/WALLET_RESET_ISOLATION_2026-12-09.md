@@ -174,7 +174,7 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 
 ## 14. Addendum 2026-12-31 — session data, late work and other tabs
 
-Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) at `8b35f82` (47 to 49) and at `dfc8b9c` (50 to 54). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`, cases 51 and 54 in `src/packages/shared-crypto/test/webauthn-registered-passkey.test.ts`.
+Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) at `8b35f82` (47 to 49) and at `dfc8b9c` (50 to 55). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`, cases 51 and 54 in `src/packages/shared-crypto/test/webauthn-registered-passkey.test.ts`.
 
 | # | Before | Behavior that must hold |
 |---|---|---|
@@ -194,6 +194,7 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46) at `8b35f82` (47
 | 52 | After the reload that follows a reset, the wallet told its opener again that it was ready, so the opener could resend the request meant for the old identity. | A reload after a reset does not announce readiness. |
 | 53 | The dismissed passkey notice of the old identity stayed dismissed for the new one. | A completed wipe removes that setting. |
 | 54 | If the passkey database could not be read, the wallet opened without a passkey, and a reset could report success although the passkey link remained. | The wallet shows the lock screen with unlock and reset, and the reset reports the failure. If no passkey is registered, unlocking starts the wallet again instead of accepting any passkey. |
+| 55 | With a registered passkey, the wallet opened at startup without an unlock while the platform authenticator was unavailable. Not caused by the reset. | A registered passkey always means the lock screen. |
 
 **Remains open:**
 - A tab in which the browser blocks `localStorage` or `sessionStorage` cannot detect a missed reset (case 50).
