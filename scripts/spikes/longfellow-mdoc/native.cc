@@ -37,7 +37,6 @@ bool Write(const char* path, const uint8_t* bytes, size_t size) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  // Lets run.sh locate the circuit file without repeating the pinned id.
   if (argc == 2 && std::string(argv[1]) == "circuit-id") {
     std::cout << kCircuit << '\n';
     return 0;
