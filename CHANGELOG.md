@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2026-12
 
+- fix(wallet): clear holder keys, consent receipts, audit log and identity UI state on wallet reset — RC05-DEL-01 ([#359](https://github.com/Late-bloomer420/miTch/pull/359)) — evidence: [`WALLET_RESET_ISOLATION_2026-12-09.md`](docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md)
 - fix(deps): raise js-yaml, hono and minimatch overrides for GHSA-2xrw-5p2q-h55j, GHSA-fchq-xxfc-3c5m and three minimatch 11 advisories
 - docs(qa): Jahresend-Stand 2026, Demo-Freeze und Pages-Lizenzhinweise ([#432](https://github.com/Late-bloomer420/miTch/pull/432)) — evidence: [`DEMO_FREEZE_2026-12-30.md`](docs/qa/DEMO_FREEZE_2026-12-30.md)
 - fix(demo): enforce requested revocation check in Worker ([#431](https://github.com/Late-bloomer420/miTch/pull/431))

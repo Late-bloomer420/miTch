@@ -70,7 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deletePoolKeys as deleteHolderKeyPoolDb } from '../utils/crypto-db';
+import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deleteAllKeys as deleteAllHolderKeysDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
 import type { TrackingPoint } from './PrivacyAuditService';
@@ -447,8 +447,8 @@ const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
 const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
 
 /**
- * Deletion stopped half-way: private keys are deleted, but stored credential data is not.
- * Repeating the same deletion finishes it.
+ * Deletion started but did not finish: credential data, and after a reset also private keys, may
+ * still be stored. Repeating the same deletion finishes it.
  */
 export class DeletionIncompleteError extends Error {
   constructor(
@@ -482,6 +482,14 @@ export class ResetBlockedError extends Error {
         'Close all other wallet tabs, then reset again.'
     );
     this.name = 'ResetBlockedError';
+  }
+}
+
+/** An issuance was still running when the wallet was reset. Its result is discarded. */
+export class WalletWasResetError extends Error {
+  constructor() {
+    super('The wallet was reset in the meantime. The credential was not stored.');
+    this.name = 'WalletWasResetError';
   }
 }
 
@@ -534,6 +542,8 @@ export class WalletService {
    * non-extractable. Durable persistence lands with C1 (presentation use).
    */
   private holderKeys = new Map<string, CryptoKeyPair>();
+  /** Counts started wipes, so that work begun before one can tell that it is outdated. */
+  private wipeCount = 0;
   private readonly recoveryKeyProvider?: RecoveryKeyProvider;
 
   constructor(options: WalletServiceOptions = {}) {
@@ -589,8 +599,12 @@ export class WalletService {
             // Storage error or first run — will generate fresh keys
           }
 
-          const auditKeys = await generateKeyPair();
-          this.auditLog.setAuditKeys(auditKeys.privateKey, auditKeys.publicKey);
+          // One key pair per audit log: entries that survive a blocked reset must still verify
+          // after the wallet is unlocked again.
+          if (!this.getIdentityPublicKey()) {
+            const auditKeys = await generateKeyPair();
+            this.auditLog.setAuditKeys(auditKeys.privateKey, auditKeys.publicKey);
+          }
 
           // Persist audit key marker (for future key-wrapping implementation)
           try {
@@ -1763,7 +1777,9 @@ export class WalletService {
     /** Batch pool id (Increment 2): groups batch-issued single-use members. */
     poolId?: string
   ): Promise<void> {
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
+    assertNotReset();
     if (!this.storage) throw new Error('Wallet locked');
     const meta: StoredCredentialMetadata = {
       id,
@@ -1776,6 +1792,7 @@ export class WalletService {
       ...(poolId ? { poolId } : {}),
     };
     await this.storage.save(id, subject, meta);
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, { context: 'OID4VCI_ISSUANCE', issuer: issuerDid });
   }
 
@@ -1808,6 +1825,7 @@ export class WalletService {
     issuerEndpoint = 'http://localhost:3005/credential/batch'
   ): Promise<{ poolId: string; credentialIds: string[] }> {
     if (!this.storage) throw new Error('Wallet locked');
+    const assertNotReset = this.watchForReset();
     if (!Number.isInteger(count) || count < 1) throw new Error('Batch count must be a positive integer.');
 
     // 1. Wallet-generates: N non-extractable holder keypairs (private keys stay here).
@@ -1838,6 +1856,7 @@ export class WalletService {
     const poolId = `pool-${Date.now()}`;
     const credentialIds: string[] = [];
     for (let i = 0; i < data.credentials.length; i++) {
+      assertNotReset();
       const subject = this.decodeVcSubject(data.credentials[i]);
       const credId = `vc-${poolId}-${i}`;
       await this.addIssuedCredential(
@@ -1848,6 +1867,7 @@ export class WalletService {
         true,
         poolId
       );
+      assertNotReset();
       this.holderKeys.set(credId, bindings[i].keyPair);
       // Durably persist the holder key handle (survives reload; consumed at presentation).
       await putHolderKeyDb({
@@ -1928,6 +1948,7 @@ export class WalletService {
     deviceKey?: CryptoKeyPair
   ): Promise<void> {
     requireWebLocks();
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
     if (deviceKey?.privateKey.extractable) {
@@ -1955,6 +1976,7 @@ export class WalletService {
 
     const storage = this.storage;
     await withCredentialKeyPairLock(async () => {
+      assertNotReset();
       if (await storage.has(id)) throw new Error(`Credential already stored: ${id}`);
       // Key first: a failed key write leaves no credential, a failed credential write no key.
       if (deviceKey) await this.saveMdocDeviceKey(id, deviceKey);
@@ -1965,6 +1987,7 @@ export class WalletService {
         throw error;
       }
     });
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, {
       context: 'MDOC_ISSUANCE',
       issuer: issuerDid,
@@ -1989,6 +2012,7 @@ export class WalletService {
       policyId?: 'age-over-18-v1';
     } = {}
   ): Promise<string> {
+    const assertNotReset = this.watchForReset();
     // Generate an extractable holder key pair so the private JWK can be serialised
     // and durably stored (unlike the non-extractable batch-binding keys).
     const holderKeyPair = await crypto.subtle.generateKey(
@@ -2019,6 +2043,7 @@ export class WalletService {
       throw new Error('Issuer did not return an age_over_18-only test credential');
     }
 
+    assertNotReset();
     const id = `vc-sdjwt-${crypto.randomUUID()}`;
     await this.addSdJwtVc(id, data.credential, privateJwk, {
       singleUse: opts.singleUse ?? true,
@@ -2040,7 +2065,9 @@ export class WalletService {
     holderPrivateJwk: JsonWebKey,
     opts: { singleUse?: boolean; poolId?: string; claimProfile?: 'age-over-18-v1' } = {}
   ): Promise<void> {
+    const assertNotReset = this.watchForReset();
     await this.ensureSeeded();
+    assertNotReset();
     if (!this.storage) throw new Error('Wallet locked');
     let resolvedIssuer = 'did:web:localhost%3A3005';
     try {
@@ -2064,6 +2091,7 @@ export class WalletService {
       ...(opts.poolId ? { poolId: opts.poolId } : {}),
     };
     await this.storage.save(id, { sdJwtVc, holderPrivateJwk }, meta);
+    assertNotReset();
     await this.auditLog.append('KEY_USED', id, {
       context: 'OID4VCI_ISSUANCE_SDJWT',
       issuer: meta.issuer,
@@ -2668,17 +2696,20 @@ export class WalletService {
 
   /**
    * Explicit, user-initiated wallet reset — the ONLY sanctioned way to wipe the
-   * vault (init never auto-wipes; see Model A). Clears the encrypted store and
-   * resets in-memory state so a subsequent initialize() re-seeds from a clean slate.
-   * The device passkey/identity meta is cleared separately at the UI layer
-   * (WebAuthnService.clearRegistration) so the next start re-enrolls.
+   * vault (init never auto-wipes; see Model A). Deletes every stored holder private key,
+   * then the encrypted wallet database, and drops the in-memory audit log, so a subsequent
+   * initialize() re-seeds from a clean slate. Deletion stops at the first failure.
+   * The UI clears what it owns: consent receipts, session state and, once this method has
+   * succeeded, the passkey registration (WebAuthnService.clearRegistration).
    * A failed reset leaves the wallet locked; it can be retried without unlocking.
    * Also works without Web Locks, where no tab can write an mdoc.
-   * @throws ResetBlockedError if another tab holds the lock for too long. Nothing is deleted.
-   * @throws DeletionIncompleteError if only part of the data is deleted.
+   * @throws ResetBlockedError if another tab holds the lock for too long. Nothing is deleted
+   *   and the audit log is kept.
+   * @throws DeletionIncompleteError if the wipe started but did not finish. The audit log is
+   *   dropped; keys or credentials may still be stored.
    */
   async resetWallet(): Promise<void> {
-    // Before anything is deleted: a reset that fails must not leave keys usable in memory.
+    // Before anything is deleted: a reset that fails must not leave holder keys usable in memory.
     this.storage = null;
     this.policyEngine = null;
     this.policyManifest = null;
@@ -2708,19 +2739,36 @@ export class WalletService {
     }
   }
 
+  /**
+   * For work that awaits something and then stores: call this first, then the returned check
+   * after each await. After a reset the service soon holds the storage and audit log of the next
+   * identity, so "is it unlocked" does not tell whose wallet it is.
+   * @throws WalletWasResetError from the returned check once a wipe has started.
+   */
+  private watchForReset(): () => void {
+    const startedAt = this.wipeCount;
+    return () => {
+      if (this.wipeCount !== startedAt) throw new WalletWasResetError();
+    };
+  }
+
   private async wipeStores(): Promise<void> {
-    // Keys first, for the same reason as in deleteCredential().
-    await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+    this.wipeCount++;
     try {
+      // Keys first, for the same reason as in deleteCredential().
+      await deleteAllHolderKeysDb();
       await SecureStorage.reset(new BrowserIndexedDBAdapter(walletDatabaseName));
       // Again, for browsers without Web Locks: a tab with an older wallet version may have
       // stored a key in the meantime.
-      await deleteHolderKeyPoolDb(MDOC_DEVICE_KEY_POOL);
+      await deleteAllHolderKeysDb();
     } catch (error) {
       throw new DeletionIncompleteError(
         'Some wallet data may still be stored. Reset the wallet again to finish.',
         error
       );
+    } finally {
+      // Last, so that entries of operations that end during the wipe are dropped too.
+      this.auditLog = new AuditLog('user-wallet-001');
     }
   }
 

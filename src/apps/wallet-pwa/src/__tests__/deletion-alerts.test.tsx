@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecureStorage } from '@askmi/secure-storage';
 import App from '../App';
@@ -42,6 +42,11 @@ describe('failed deletion and reset are shown to the user', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     vi.spyOn(SecureStorage, 'reset').mockRejectedValueOnce(new Error('blocked'));
     fireEvent.click(await screen.findByRole('button', { name: 'Reset device wallet' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /^Reset (wallet|without export)$/,
+      })
+    );
     await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
     expect(alert.mock.calls[0][0]).toMatch(/^Reset failed: .*Reset the wallet again to finish/);
     expect(await screen.findByText('Wallet Locked')).toBeInTheDocument();
