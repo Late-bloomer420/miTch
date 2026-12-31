@@ -4,6 +4,14 @@ import { DenyReasonCode } from '../deny-reason-codes';
 import { createAuditRecord, FORBIDDEN_LOG_FIELDS, hashVerifierId } from '../audit-metadata';
 
 describe('Metadata budget enforcement', () => {
+  it('distinguishes the Unix epoch from a missing timestamp before bucketing', () => {
+    const input = { verifierId: 'v', requestId: 'r', verdict: 'DENY' as const, salt: 's' };
+    expect(createAuditRecord({ ...input, timestampMs: 0 }).timestampBucket)
+      .toBe('1970-01-01T00:00:00.000Z');
+    const missing = JSON.parse('{"timestampMs":null}');
+    expect(() => createAuditRecord({ ...input, ...missing })).toThrow('Invalid audit record timestamp');
+  });
+
   it('does not include raw PII in serialized audit logs', () => {
     const record = createAuditRecord({
       verifierId: 'did:web:bar.example',

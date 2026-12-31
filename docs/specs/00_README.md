@@ -139,7 +139,7 @@ It is designed to be pasted into other AI systems (Gemini, Claude, AI Studio) or
 - `src/api/metrics.ts` - in-service counters for basic KPI telemetry (`GET /metrics`)
 - `src/api/eventLog.ts` + `src/api/kpi.ts` - structured audit events and derived KPI snapshot (`GET /kpi`)
 - `src/api/auditVerify.ts` - audit hash-chain integrity verification (`GET /audit/verify`)
-- `LICENSE` - MIT open-source license
+- `LICENSE` - Apache-2.0 open-source license
 - `NOTICE` - ownership and positioning notice
 - `CODEOWNERS` - default review ownership
 - `CONTRIBUTING.md` - contribution workflow and required checks

@@ -26,7 +26,7 @@ App; started by `pnpm dev:wallet` / `pnpm demo`
 - **User-visible impact of the origin split:**
   - **Fresh IndexedDB vault:** Because the wallet runs on a new origin, credentials and holder keys stored under the legacy `late-bloomer420.github.io` origin are not present; users start with an empty wallet and obtain a fresh demo credential (acceptable for the public demo).
   - **Origin-bound passkeys:** WebAuthn passkeys are bound to the origin / `rpId`. Passkeys registered under `late-bloomer420.github.io` will not work on the new wallet origin.
-  - **Legacy path transition:** The old hosted path `/miTch/wallet/` on GitHub Pages remains reachable until the follow-up PR replaces it with a notice and redirect page (with one-click local cleanup on `github.io`; no Service Worker kill-switch is needed because `wallet-pwa` registers no Service Worker).
+  - **Legacy path transition:** The old hosted path `/miTch/wallet/` on GitHub Pages is retired and serves `site/wallet/index.html` — a static notice and link to `https://askmi-wallet.pages.dev/` with scoped one-click local cleanup on `github.io` (no Service Worker kill-switch is needed because `wallet-pwa` registers no Service Worker).
 
 ## Limits and open points
 

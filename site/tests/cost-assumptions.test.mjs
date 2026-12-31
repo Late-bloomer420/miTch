@@ -192,19 +192,17 @@ test('direct browser route sends preset names only; old custom mode and cancelle
   assert(!calls.some(({url}) => url.endsWith('/credential')));
 });
 
-test('only the two exact published wallet paths can become QR targets', () => {
+test('only the dedicated wallet origin root can become a QR target', () => {
   const start = html.indexOf('    function sanitizeWalletHandoffUrl(');
   const end = html.indexOf('\n    }', start) + '\n    }'.length;
   const parse = vm.runInNewContext(html.slice(start, end) + '; sanitizeWalletHandoffUrl', { URL });
+  const u = new URL(parse('https://askmi-wallet.pages.dev/?state=fixture&nonce=test'));
+  assert.equal(u.origin, 'https://askmi-wallet.pages.dev');
+  assert.equal(u.pathname, '/');
+  assert.equal(u.searchParams.get('state'), 'fixture');
   for (const target of [
     'https://late-bloomer420.github.io/miTch/wallet',
-    'https://askmi-wallet.pages.dev/',
-  ]) {
-    const u = new URL(parse(target + '?state=fixture&nonce=test'));
-    assert.equal(u.pathname.endsWith('/'), true);
-    assert.equal(u.searchParams.get('state'), 'fixture');
-  }
-  for (const target of [
+    'https://late-bloomer420.github.io/miTch/wallet/',
     'https://late-bloomer420.github.io/other/wallet/',
     'https://askmi-wallet.pages.dev/other',
     'https://askmi-wallet.pages.dev.example.org/',
@@ -244,4 +242,22 @@ test('test report does not echo session data, unexpected fields or claim names',
     provenance: { claimsShared: ['age_over_18'] },
   }).reportedClaims, 'age_over_18 only');
   assert.equal(report('browser-simulation', 'CANCELLED', 200, {}).reportedClaims, 'none reported');
+});
+
+test('public site loads no third-party CDN stylesheets, fonts, or scripts on page load', () => {
+  assert.doesNotMatch(
+    html,
+    /fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com/i,
+    'site/index.html must not contact third-party font or asset CDNs'
+  );
+  assert.doesNotMatch(
+    html,
+    /<link[^>]+rel=["'](?:stylesheet|preconnect|dns-prefetch|preload)["'][^>]+href=["']https?:\/\//i,
+    'site/index.html must not preconnect or load external stylesheets'
+  );
+  assert.doesNotMatch(
+    html,
+    /<script[^>]+src=["']https?:\/\//i,
+    'site/index.html must not load external scripts'
+  );
 });

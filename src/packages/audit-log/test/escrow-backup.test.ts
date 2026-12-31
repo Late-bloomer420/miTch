@@ -124,12 +124,14 @@ describe('EscrowBackupService.decryptBackup()', () => {
             retentionDays: 30,
         });
 
-        const original = [makeEntry('e1'), makeEntry('e2'), makeEntry('e3')];
+        const original = [
+            { ...makeEntry('e1'), timestamp: 'not-a-date' },
+            { ...makeEntry('e2'), timestamp: '1970-01-01T00:00:00.000Z' },
+        ];
         const backup = await service.createBackup(original, 'wallet-001');
         const restored = await service.decryptBackup(backup, dpaKeyPair.privateKey);
 
-        expect(restored).toHaveLength(original.length);
-        expect(restored.map(e => e.id)).toEqual(original.map(e => e.id));
+        expect(restored).toEqual(original);
     });
 
     it('rejects when decrypted with a wrong private key', async () => {

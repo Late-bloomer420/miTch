@@ -87,3 +87,18 @@ test('workflows pin pnpm to packageManager and install from the lockfile', () =>
     }
   }
 });
+
+test('workflows pin every external action to a 40-char commit SHA', () => {
+  assert.ok(workflows.length > 0, 'no workflows found');
+  for (const file of workflows) {
+    const text = readFileSync(file, 'utf8');
+    for (const [, ref] of text.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)/gm)) {
+      if (ref.startsWith('./')) continue;
+      assert.match(
+        ref,
+        /@[0-9a-f]{40}$/,
+        `${rel(file)} uses unpinned action "${ref}"; pin to a 40-char commit SHA`
+      );
+    }
+  }
+});
