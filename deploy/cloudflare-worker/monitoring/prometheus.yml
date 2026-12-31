@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 1m
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+storage:
+  tsdb:
+    retention:
+      time: 7d
+
+rule_files: [alerts.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: worker
+    metrics_path: /probe
+    file_sd_configs:
+      - files: [generated/targets.json]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [check]
+        target_label: __param_module
+      - target_label: __address__
+        replacement: blackbox:9115
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: probe_success|probe_duration_seconds
+        action: keep

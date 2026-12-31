@@ -1,0 +1,21 @@
+groups:
+  - name: worker-pilot
+    rules:
+      - alert: WorkerProbeFailed
+        expr: |
+          (max_over_time(probe_success{job="worker"}[3m]) == 0)
+          and (count_over_time(probe_success{job="worker"}[3m]) >= 3)
+          and (up{job="worker"} == 1)
+        annotations:
+          summary: '{{ $labels.instance }} failed the {{ $labels.check }} check three times.'
+      - alert: WorkerMonitorStale
+        expr: |
+          (up{job="worker"} == 0)
+          or absent(up{job="worker",check="health"})
+          or absent(up{job="worker",check="jwks"})
+          or (up{job="worker"} == 1 unless probe_success{job="worker"})
+        for: 1m
+        annotations:
+          summary: 'Worker probe measurements are missing. Check Prometheus targets and Blackbox Exporter.'
+      - alert: MonitorHeartbeat
+        expr: vector(1)

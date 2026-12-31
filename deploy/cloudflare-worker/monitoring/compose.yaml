@@ -1,0 +1,32 @@
+services:
+  blackbox:
+    image: quay.io/prometheus/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    command: ["--config.file=/config/blackbox.yml"]
+    volumes:
+      - ./local/generated:/config:ro
+
+  prometheus:
+    image: quay.io/prometheus/prometheus:v3.17.0
+    restart: unless-stopped
+    command: ["--config.file=/config/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus.yml:/config/prometheus.yml:ro
+      - ./alerts.yml:/config/alerts.yml:ro
+      - ./local/generated:/config/generated:ro
+      - measurements:/prometheus
+
+  alertmanager:
+    image: quay.io/prometheus/alertmanager:v0.35.1
+    restart: unless-stopped
+    command: ["--config.file=/config/alertmanager.yml", "--storage.path=/alertmanager", "--cluster.listen-address="]
+    volumes:
+      - ./alertmanager.yml:/config/alertmanager.yml:ro
+      - ./local/receiver.url:/run/secrets/receiver.url:ro
+      - ./local/heartbeat.url:/run/secrets/heartbeat.url:ro
+      - notifications:/alertmanager
+
+volumes:
+  measurements:
+  notifications:
