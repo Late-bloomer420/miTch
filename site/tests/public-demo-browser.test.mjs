@@ -10,6 +10,8 @@ import { chromium } from 'playwright';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const LIVE_API_ORIGIN = 'https://askmi-live-api.askmi.workers.dev';
 const DEDICATED_WALLET_ORIGIN = 'https://askmi-wallet.pages.dev/';
+const VERIFIER_DID = 'did:web:askmi-live-api.askmi.workers.dev';
+const POLICY_ID = 'age-over-18-v1';
 
 function b64urlEncode(bytes) {
   return Buffer.from(bytes).toString('base64url');
@@ -50,7 +52,7 @@ async function createDisposableIssuer() {
     const nowSec = Math.floor(Date.now() / 1000);
     const header = b64urlJson({ alg: 'ES256', typ: 'vc+sd-jwt', kid: 'test-ephemeral-kid' });
     const payload = b64urlJson({
-      iss: 'did:web:askmi-live-api.askmi.workers.dev',
+      iss: VERIFIER_DID,
       vct: 'https://askmi.demo/vct/age-over-18',
       iat: nowSec,
       exp: nowSec + 3600,
@@ -160,113 +162,173 @@ function startStaticSiteServer() {
   });
 }
 
-async function openMockedSitePage(browser, baseUrl, handlers = {}) {
+/**
+ * Mock of the Worker API for one session. Every POST body is recorded in `calls`, so tests assert on
+ * it after the browser flow instead of inside a Playwright route handler.
+ */
+function mockConnectApi({
+  issuer,
+  sessionId,
+  nonce = 'test-nonce',
+  health = { status: 'ok', issuerDid: VERIFIER_DID },
+  issuerDid = VERIFIER_DID,
+  credential = { ageOver18: true },
+  presentation,
+  cancel,
+  handoffUrl,
+}) {
+  const calls = { sessions: [], credential: [], presentation: [], cancel: [] };
+  const sessionPath = `/askmi/connect/sessions/${sessionId}`;
+
+  const routes = {
+    'GET /health': () => ({ body: health }),
+    'POST /askmi/connect/sessions': (body) => {
+      calls.sessions.push(body);
+      return {
+        status: 201,
+        body: {
+          sessionId,
+          policy: { id: POLICY_ID },
+          ...(handoffUrl && { handoff: { url: handoffUrl } }),
+        },
+      };
+    },
+    [`GET ${sessionPath}`]: () => ({ body: { status: 'pending', outcome: null } }),
+    [`GET ${sessionPath}/request`]: () => ({
+      body: {
+        authRequest: {
+          client_id: VERIFIER_DID,
+          nonce,
+          presentation_definition: { id: `pd-${POLICY_ID}` },
+        },
+      },
+    }),
+    'POST /credential': async (body) => {
+      calls.credential.push(body);
+      return {
+        body: {
+          credential: await issuer.issueBooleanSdJwt({ holderJwk: body.proof.jwk, ...credential }),
+          issuerDid,
+        },
+      };
+    },
+    [`POST ${sessionPath}/presentation`]: (body) => {
+      calls.presentation.push(body);
+      return typeof presentation === 'function' ? presentation(body) : presentation;
+    },
+    [`POST ${sessionPath}/cancel`]: (body) => {
+      calls.cancel.push(body);
+      return cancel;
+    },
+  };
+
+  return { calls, respond: (method, pathname, body) => routes[`${method} ${pathname}`]?.(body) };
+}
+
+/**
+ * Opens the demo page against `api`, runs `run`, and always closes the context.
+ * An error thrown inside the mock is rethrown as the test failure. Without this it would only reach
+ * the page as a failed request, which a test expecting a negative verdict could mistake for success.
+ */
+async function withSitePage({ browser, baseUrl, api }, run) {
   const context = await browser.newContext();
-  const page = await context.newPage();
   const pageErrors = [];
   const consoleErrors = [];
+  const mockErrors = [];
 
-  await page.addInitScript(() => {
-    window.__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (e) => {
-      window.__cspViolations.push({
-        violatedDirective: e.violatedDirective,
-        blockedURI: e.blockedURI,
-      });
-    });
-  });
-  page.on('pageerror', (err) => pageErrors.push(String(err)));
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-
-  // Stub external Google Fonts so offline/CI browser runs stay 100% deterministic.
-  await page.route('https://fonts.googleapis.com/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/css', body: '' })
-  );
-  await page.route('https://fonts.gstatic.com/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'font/woff2', body: '' })
-  );
-
-  await page.route(`${LIVE_API_ORIGIN}/**`, async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const method = req.method();
-    const body = req.postData() ? JSON.parse(req.postData()) : undefined;
-    const cors = { 'access-control-allow-origin': '*' };
-
-    if (handlers.onRequest) {
-      const custom = await handlers.onRequest({ method, pathname: url.pathname, body });
-      if (custom) {
-        return route.fulfill({
-          status: custom.status ?? 200,
-          contentType: 'application/json',
-          headers: cors,
-          body: JSON.stringify(custom.body),
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', (e) => {
+        window.__cspViolations.push({
+          violatedDirective: e.violatedDirective,
+          blockedURI: e.blockedURI,
         });
-      }
-    }
-
-    if (method === 'GET' && url.pathname === '/health') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: cors,
-        body: JSON.stringify({
-          status: 'ok',
-          issuerDid: 'did:web:askmi-live-api.askmi.workers.dev',
-          issuerKey: 'configured',
-          sessionStore: 'configured',
-        }),
       });
-    }
-
-    return route.fulfill({
-      status: 404,
-      contentType: 'application/json',
-      headers: cors,
-      body: JSON.stringify({ error: { code: 'UNHANDLED_MOCK_ROUTE' } }),
     });
-  });
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
 
-  await page.goto(`${baseUrl}/miTch/`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => {
-    const el = document.getElementById('live-edge-status');
-    return Boolean(el && !String(el.textContent || '').includes('Checking Cloudflare Edge'));
-  });
-  return { context, page, pageErrors, consoleErrors };
+    // Stub external Google Fonts so offline/CI browser runs stay 100% deterministic.
+    await page.route('https://fonts.googleapis.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/css', body: '' })
+    );
+    await page.route('https://fonts.gstatic.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'font/woff2', body: '' })
+    );
+
+    await page.route(`${LIVE_API_ORIGIN}/**`, async (route) => {
+      const req = route.request();
+      const call = `${req.method()} ${new URL(req.url()).pathname}`;
+      let response;
+      try {
+        const body = req.postData() ? JSON.parse(req.postData()) : undefined;
+        response = await api.respond(req.method(), new URL(req.url()).pathname, body);
+        assert.ok(response, `page called an endpoint this test does not mock: ${call}`);
+      } catch (err) {
+        mockErrors.push(err);
+        return route.abort();
+      }
+      return route.fulfill({
+        status: response.status ?? 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(response.body),
+      });
+    });
+
+    try {
+      await page.goto(`${baseUrl}/miTch/`, { waitUntil: 'networkidle' });
+      await page.waitForFunction(() => {
+        const el = document.getElementById('live-edge-status');
+        return Boolean(el && !String(el.textContent || '').includes('Checking Cloudflare Edge'));
+      });
+      await run({ page, consoleErrors });
+    } catch (err) {
+      throw mockErrors[0] ?? err;
+    }
+    if (mockErrors.length > 0) throw mockErrors[0];
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Clicks a simulation button and returns the rendered verdict and the test report. */
+async function runSimulation(page, button) {
+  await page.locator(button).click();
+  await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
+  return {
+    verdict: (await page.locator('#live-edge-verdict').textContent()) || '',
+    rawReport: (await page.locator('#live-edge-raw').textContent()) || '',
+  };
 }
 
 test('public demo site/index.html real-browser E2E & fail-closed security invariants', async (t) => {
   const siteServer = await startStaticSiteServer();
+  // Registered before the launch: a missing browser binary must fail the run, not leave the
+  // listening server keeping the process alive.
+  t.after(() => siteServer.close());
   const issuer = await createDisposableIssuer();
   const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
 
-  t.after(async () => {
-    await browser.close();
-    await siteServer.close();
-  });
+  const openWith = (api, run) => withSitePage({ browser, baseUrl: siteServer.baseUrl, api }, run);
 
   await t.test(
     'T1: loads cleanly with health badge, zero console/page errors, and zero CSP violations',
     async () => {
-      const { context, page, pageErrors, consoleErrors } = await openMockedSitePage(
-        browser,
-        siteServer.baseUrl
-      );
-      try {
-        const statusText = await page.locator('#live-edge-status').textContent();
+      await openWith(mockConnectApi({ issuer }), async ({ page, consoleErrors }) => {
         assert.match(
-          statusText || '',
+          (await page.locator('#live-edge-status').textContent()) || '',
           /Cloudflare Edge Live · did:web:askmi-live-api\.askmi\.workers\.dev/
         );
-        const violations = await page.evaluate(() => window.__cspViolations);
-        assert.deepEqual(violations, []);
-        assert.deepEqual(pageErrors, []);
+        assert.deepEqual(await page.evaluate(() => window.__cspViolations), []);
         assert.deepEqual(consoleErrors, []);
-      } finally {
-        await context.close();
-      }
+      });
     }
   );
 
@@ -275,97 +337,60 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
     async () => {
       const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000101';
       const nonce = 'fresh-verifier-nonce-adult-101';
-      const clientId = 'did:web:askmi-live-api.askmi.workers.dev';
-      let verifiedPresentation = null;
-
-      const { context, page, pageErrors, consoleErrors } = await openMockedSitePage(
-        browser,
-        siteServer.baseUrl,
-        {
-          async onRequest({ method, pathname, body }) {
-            if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-              assert.deepEqual(body, { policyId: 'age-over-18-v1' });
-              return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-            }
-            if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-              return {
-                body: {
-                  authRequest: {
-                    client_id: clientId,
-                    nonce,
-                    presentation_definition: { id: 'pd-age-over-18-v1' },
-                  },
-                },
-              };
-            }
-            if (method === 'POST' && pathname === '/credential') {
-              assert.equal(body.profile, 'adult');
-              assert.equal(body.policyId, 'age-over-18-v1');
-              assert.equal('dateOfBirth' in body, false, 'client must never send dateOfBirth');
-              const credential = await issuer.issueBooleanSdJwt({
-                holderJwk: body.proof.jwk,
-                ageOver18: true,
-              });
-              return {
-                body: {
-                  credential,
-                  issuerDid: 'did:web:askmi-live-api.askmi.workers.dev',
-                },
-              };
-            }
-            if (
-              method === 'POST' &&
-              pathname === `/askmi/connect/sessions/${sessionId}/presentation`
-            ) {
-              verifiedPresentation = await issuer.verifyPresentationKbJwt(
-                body.vp_token,
-                clientId,
-                nonce
-              );
-              assert.equal(verifiedPresentation.disclosedClaims.length, 1);
-              assert.equal(verifiedPresentation.disclosedClaims[0][1], 'age_over_18');
-              assert.equal(verifiedPresentation.disclosedClaims[0][2], true);
-              return {
-                status: 200,
-                body: {
-                  status: 'verified',
-                  outcome: 'CONFIRMED',
-                  result: { eligible: true },
-                  policy: { id: 'age-over-18-v1' },
-                  provenance: { claimsShared: ['age_over_18'] },
-                  sessionId,
-                  nonce,
-                  vp_token: body.vp_token,
-                },
-              };
-            }
-            return null;
+      const api = mockConnectApi({
+        issuer,
+        sessionId,
+        nonce,
+        presentation: (body) => ({
+          body: {
+            status: 'verified',
+            outcome: 'CONFIRMED',
+            result: { eligible: true },
+            policy: { id: POLICY_ID },
+            provenance: { claimsShared: ['age_over_18'] },
+            sessionId,
+            nonce,
+            vp_token: body.vp_token,
           },
-        }
-      );
+        }),
+      });
 
-      try {
-        await page.locator('#live-btn-adult').click();
-        await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
+      await openWith(api, async ({ page, consoleErrors }) => {
+        const { verdict, rawReport } = await runSimulation(page, '#live-btn-adult');
 
-        assert.ok(verifiedPresentation, 'real browser KB-JWT presentation must be verified');
-        const verdictText = await page.locator('#live-edge-verdict').textContent();
-        assert.match(verdictText || '', /Bestätigt/);
+        assert.deepEqual(api.calls.sessions, [{ policyId: POLICY_ID }]);
+        assert.equal(api.calls.credential.length, 1);
+        const [credentialRequest] = api.calls.credential;
+        assert.equal(credentialRequest.profile, 'adult');
+        assert.equal(credentialRequest.policyId, POLICY_ID);
+        assert.equal(
+          'dateOfBirth' in credentialRequest,
+          false,
+          'client must never send dateOfBirth'
+        );
 
-        const reportJson = JSON.parse((await page.locator('#live-edge-raw').textContent()) || '{}');
-        assert.deepEqual(reportJson, {
+        assert.equal(api.calls.presentation.length, 1);
+        const { disclosedClaims } = await issuer.verifyPresentationKbJwt(
+          api.calls.presentation[0].vp_token,
+          VERIFIER_DID,
+          nonce
+        );
+        assert.deepEqual(
+          disclosedClaims.map(([, name, value]) => [name, value]),
+          [['age_over_18', true]]
+        );
+
+        assert.match(verdict, /Bestätigt/);
+        assert.deepEqual(JSON.parse(rawReport), {
           test: 'browser-simulation',
           outcome: 'CONFIRMED',
           httpStatus: 200,
           reportedClaims: 'age_over_18 only',
         });
-        assert.equal(JSON.stringify(reportJson).includes(sessionId), false);
-        assert.equal(JSON.stringify(reportJson).includes(nonce), false);
-        assert.deepEqual(pageErrors, []);
+        assert.equal(rawReport.includes(sessionId), false);
+        assert.equal(rawReport.includes(nonce), false);
         assert.deepEqual(consoleErrors, []);
-      } finally {
-        await context.close();
-      }
+      });
     }
   );
 
@@ -375,81 +400,49 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
       for (const scenario of [
         {
           mode: 'minor',
-          btn: '#live-btn-minor',
+          sessionId: 'askmi_sess_00000000-0000-4000-8000-000000000201',
           ageOver18: false,
-          response: { status: 'failed', outcome: 'NOT_ELIGIBLE', error: { code: 'POLICY_DENIED' } },
+          outcome: 'NOT_ELIGIBLE',
+          errorCode: 'POLICY_DENIED',
           expectedHeading: /Nicht erfüllt/,
-          expectedOutcome: 'NOT_ELIGIBLE',
         },
         {
           mode: 'revoked',
-          btn: '#live-btn-revoked',
+          sessionId: 'askmi_sess_00000000-0000-4000-8000-000000000202',
           ageOver18: true,
-          response: {
-            status: 'failed',
-            outcome: 'UNVERIFIABLE',
-            error: { code: 'CREDENTIAL_REVOKED' },
-          },
+          outcome: 'UNVERIFIABLE',
+          errorCode: 'CREDENTIAL_REVOKED',
           expectedHeading: /Nicht prüfbar/,
-          expectedOutcome: 'UNVERIFIABLE',
         },
       ]) {
-        const sessionId = `askmi_sess_00000000-0000-4000-8000-00000000020${scenario.mode === 'minor' ? '1' : '2'}`;
         const nonce = `nonce-${scenario.mode}`;
-        const clientId = 'did:web:askmi-live-api.askmi.workers.dev';
-
-        const { context, page, pageErrors } = await openMockedSitePage(
-          browser,
-          siteServer.baseUrl,
-          {
-            async onRequest({ method, pathname, body }) {
-              if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-                return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-              }
-              if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-                return {
-                  body: {
-                    authRequest: {
-                      client_id: clientId,
-                      nonce,
-                      presentation_definition: { id: 'pd-age-over-18-v1' },
-                    },
-                  },
-                };
-              }
-              if (method === 'POST' && pathname === '/credential') {
-                const credential = await issuer.issueBooleanSdJwt({
-                  holderJwk: body.proof.jwk,
-                  ageOver18: scenario.ageOver18,
-                });
-                return { body: { credential, issuerDid: clientId } };
-              }
-              if (
-                method === 'POST' &&
-                pathname === `/askmi/connect/sessions/${sessionId}/presentation`
-              ) {
-                await issuer.verifyPresentationKbJwt(body.vp_token, clientId, nonce);
-                return { status: 403, body: scenario.response };
-              }
-              return null;
+        const api = mockConnectApi({
+          issuer,
+          sessionId: scenario.sessionId,
+          nonce,
+          credential: { ageOver18: scenario.ageOver18 },
+          presentation: {
+            status: 403,
+            body: {
+              status: 'failed',
+              outcome: scenario.outcome,
+              error: { code: scenario.errorCode },
             },
-          }
-        );
+          },
+        });
 
-        try {
-          await page.locator(scenario.btn).click();
-          await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
-          const verdictText = await page.locator('#live-edge-verdict').textContent();
-          assert.match(verdictText || '', scenario.expectedHeading);
-          assert.doesNotMatch(verdictText || '', /Bestätigt/);
-          const reportJson = JSON.parse(
-            (await page.locator('#live-edge-raw').textContent()) || '{}'
+        await openWith(api, async ({ page }) => {
+          const { verdict, rawReport } = await runSimulation(page, `#live-btn-${scenario.mode}`);
+          assert.equal(api.calls.presentation.length, 1, scenario.mode);
+          await issuer.verifyPresentationKbJwt(
+            api.calls.presentation[0].vp_token,
+            VERIFIER_DID,
+            nonce
           );
-          assert.equal(reportJson.outcome, scenario.expectedOutcome);
-          assert.deepEqual(pageErrors, []);
-        } finally {
-          await context.close();
-        }
+          assert.match(verdict, scenario.expectedHeading);
+          assert.doesNotMatch(verdict, /Bestätigt/);
+          assert.equal(JSON.parse(rawReport).outcome, scenario.outcome);
+        });
       }
     }
   );
@@ -459,160 +452,74 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
     async () => {
       const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000301';
       const nonce = 'cancel-nonce-301';
-      let credentialCalled = false;
-      let cancelPayload = null;
+      const api = mockConnectApi({
+        issuer,
+        sessionId,
+        nonce,
+        cancel: { body: { outcome: 'CANCELLED', error: { code: 'USER_CANCELLED' } } },
+      });
 
-      const { context, page, pageErrors, consoleErrors } = await openMockedSitePage(
-        browser,
-        siteServer.baseUrl,
-        {
-          async onRequest({ method, pathname, body }) {
-            if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-              return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-            }
-            if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-              return {
-                body: {
-                  authRequest: {
-                    client_id: 'did:web:askmi-live-api.askmi.workers.dev',
-                    nonce,
-                    presentation_definition: { id: 'pd-age-over-18-v1' },
-                  },
-                },
-              };
-            }
-            if (method === 'POST' && pathname === '/credential') {
-              credentialCalled = true;
-              return { status: 500, body: { error: 'should not be called' } };
-            }
-            if (method === 'POST' && pathname === `/askmi/connect/sessions/${sessionId}/cancel`) {
-              cancelPayload = body;
-              return {
-                status: 200,
-                body: { outcome: 'CANCELLED', error: { code: 'USER_CANCELLED' } },
-              };
-            }
-            return null;
-          },
-        }
-      );
-
-      try {
-        await page.locator('#live-btn-cancel').click();
-        await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
-        assert.equal(credentialCalled, false);
-        assert.deepEqual(cancelPayload, { state: sessionId, nonce });
-        const verdictText = await page.locator('#live-edge-verdict').textContent();
-        assert.match(verdictText || '', /Abgebrochen/);
-        const reportJson = JSON.parse((await page.locator('#live-edge-raw').textContent()) || '{}');
-        assert.equal(reportJson.outcome, 'CANCELLED');
-        assert.equal(reportJson.reportedClaims, 'none reported');
-        assert.deepEqual(pageErrors, []);
+      await openWith(api, async ({ page, consoleErrors }) => {
+        const { verdict, rawReport } = await runSimulation(page, '#live-btn-cancel');
+        assert.deepEqual(api.calls.credential, []);
+        assert.deepEqual(api.calls.cancel, [{ state: sessionId, nonce }]);
+        assert.match(verdict, /Abgebrochen/);
+        const report = JSON.parse(rawReport);
+        assert.equal(report.outcome, 'CANCELLED');
+        assert.equal(report.reportedClaims, 'none reported');
         assert.deepEqual(consoleErrors, []);
-      } finally {
-        await context.close();
-      }
+      });
     }
   );
 
   await t.test(
     'T5: fail-closed UI rejects downgraded policy, extra claims, or missing eligible=true on HTTP 200',
     async () => {
-      const tamperedResponses = [
+      const confirmed = {
+        status: 'verified',
+        outcome: 'CONFIRMED',
+        result: { eligible: true },
+        policy: { id: POLICY_ID },
+        provenance: { claimsShared: ['age_over_18'] },
+      };
+
+      for (const tc of [
         {
           label: 'wrong policy id',
-          body: {
-            status: 'verified',
-            outcome: 'CONFIRMED',
-            result: { eligible: true },
-            policy: { id: 'age-liquor-store-v1' },
-            provenance: { claimsShared: ['age_over_18'] },
-          },
+          tamper: { policy: { id: 'age-liquor-store-v1' } },
           expectedClaims: 'age_over_18 only',
         },
         {
           label: 'excess claim birth_date',
-          body: {
-            status: 'verified',
-            outcome: 'CONFIRMED',
-            result: { eligible: true },
-            policy: { id: 'age-over-18-v1' },
-            provenance: { claimsShared: ['age_over_18', 'birth_date'] },
-          },
+          tamper: { provenance: { claimsShared: ['age_over_18', 'birth_date'] } },
           expectedClaims: 'unexpected claim set',
         },
         {
           label: 'missing eligible flag',
-          body: {
-            status: 'verified',
-            outcome: 'CONFIRMED',
-            result: {},
-            policy: { id: 'age-over-18-v1' },
-            provenance: { claimsShared: ['age_over_18'] },
-          },
+          tamper: { result: {} },
           expectedClaims: 'age_over_18 only',
         },
-      ];
+      ]) {
+        const api = mockConnectApi({
+          issuer,
+          sessionId: 'askmi_sess_00000000-0000-4000-8000-000000000401',
+          presentation: { body: { ...confirmed, ...tc.tamper } },
+        });
 
-      for (const tc of tamperedResponses) {
-        const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000401';
-        const { context, page, pageErrors } = await openMockedSitePage(
-          browser,
-          siteServer.baseUrl,
-          {
-            async onRequest({ method, pathname, body }) {
-              if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-                return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-              }
-              if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-                return {
-                  body: {
-                    authRequest: {
-                      client_id: 'did:web:askmi-live-api.askmi.workers.dev',
-                      nonce: 'nonce-tamper',
-                      presentation_definition: { id: 'pd-age-over-18-v1' },
-                    },
-                  },
-                };
-              }
-              if (method === 'POST' && pathname === '/credential') {
-                const credential = await issuer.issueBooleanSdJwt({
-                  holderJwk: body.proof.jwk,
-                  ageOver18: true,
-                });
-                return {
-                  body: { credential, issuerDid: 'did:web:askmi-live-api.askmi.workers.dev' },
-                };
-              }
-              if (
-                method === 'POST' &&
-                pathname === `/askmi/connect/sessions/${sessionId}/presentation`
-              ) {
-                return { status: 200, body: tc.body };
-              }
-              return null;
-            },
-          }
-        );
-
-        try {
-          await page.locator('#live-btn-adult').click();
-          await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
-          const verdictText = await page.locator('#live-edge-verdict').textContent();
-          assert.match(verdictText || '', /Nicht prüfbar/, tc.label);
-          assert.doesNotMatch(verdictText || '', /Bestätigt/, tc.label);
-          const rawText = (await page.locator('#live-edge-raw').textContent()) || '';
+        await openWith(api, async ({ page }) => {
+          const { verdict, rawReport } = await runSimulation(page, '#live-btn-adult');
+          assert.equal(api.calls.presentation.length, 1, tc.label);
+          assert.match(verdict, /Nicht prüfbar/, tc.label);
+          assert.doesNotMatch(verdict, /Bestätigt/, tc.label);
           assert.equal(
-            rawText.includes('birth_date'),
+            rawReport.includes('birth_date'),
             false,
             'test report must never echo unexpected claim names'
           );
-          assert.equal(JSON.parse(rawText).outcome, 'UNVERIFIABLE', tc.label);
-          assert.equal(JSON.parse(rawText).reportedClaims, tc.expectedClaims, tc.label);
-          assert.deepEqual(pageErrors, []);
-        } finally {
-          await context.close();
-        }
+          const report = JSON.parse(rawReport);
+          assert.equal(report.outcome, 'UNVERIFIABLE', tc.label);
+          assert.equal(report.reportedClaims, tc.expectedClaims, tc.label);
+        });
       }
     }
   );
@@ -620,55 +527,24 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
   await t.test(
     'T6: browser aborts before /presentation if issuer injects extra non-Boolean disclosure',
     async () => {
-      const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000501';
-      let presentationCalled = false;
-
-      const { context, page, pageErrors } = await openMockedSitePage(browser, siteServer.baseUrl, {
-        async onRequest({ method, pathname, body }) {
-          if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-            return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-          }
-          if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-            return {
-              body: {
-                authRequest: {
-                  client_id: 'did:web:askmi-live-api.askmi.workers.dev',
-                  nonce: 'nonce-extra',
-                  presentation_definition: { id: 'pd-age-over-18-v1' },
-                },
-              },
-            };
-          }
-          if (method === 'POST' && pathname === '/credential') {
-            const credential = await issuer.issueBooleanSdJwt({
-              holderJwk: body.proof.jwk,
-              ageOver18: true,
-              extraClaims: [['age', 24]],
-            });
-            return { body: { credential, issuerDid: 'did:web:askmi-live-api.askmi.workers.dev' } };
-          }
-          if (
-            method === 'POST' &&
-            pathname === `/askmi/connect/sessions/${sessionId}/presentation`
-          ) {
-            presentationCalled = true;
-            return { status: 200, body: { status: 'verified', outcome: 'CONFIRMED' } };
-          }
-          return null;
-        },
+      const api = mockConnectApi({
+        issuer,
+        sessionId: 'askmi_sess_00000000-0000-4000-8000-000000000501',
+        credential: { ageOver18: true, extraClaims: [['age', 24]] },
+        presentation: { body: { status: 'verified', outcome: 'CONFIRMED' } },
       });
 
-      try {
-        await page.locator('#live-btn-adult').click();
-        await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
-        assert.equal(presentationCalled, false, 'must fail closed before posting presentation');
-        const verdictText = await page.locator('#live-edge-verdict').textContent();
-        assert.doesNotMatch(verdictText || '', /Bestätigt/);
-        assert.match(verdictText || '', /age_over_18-only/);
-        assert.deepEqual(pageErrors, []);
-      } finally {
-        await context.close();
-      }
+      await openWith(api, async ({ page }) => {
+        const { verdict } = await runSimulation(page, '#live-btn-adult');
+        assert.equal(api.calls.credential.length, 1);
+        assert.deepEqual(
+          api.calls.presentation,
+          [],
+          'must fail closed before posting presentation'
+        );
+        assert.doesNotMatch(verdict, /Bestätigt/);
+        assert.match(verdict, /age_over_18-only/);
+      });
     }
   );
 
@@ -679,31 +555,9 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
       const validHandoff = `${DEDICATED_WALLET_ORIGIN}?state=${sessionId}&nonce=n601&request_uri=${encodeURIComponent(`${LIVE_API_ORIGIN}/askmi/connect/sessions/${sessionId}/request`)}`;
 
       // 7a: Valid dedicated wallet origin
-      {
-        const { context, page, pageErrors, consoleErrors } = await openMockedSitePage(
-          browser,
-          siteServer.baseUrl,
-          {
-            async onRequest({ method, pathname }) {
-              if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-                return {
-                  status: 201,
-                  body: {
-                    sessionId,
-                    policy: { id: 'age-over-18-v1' },
-                    handoff: { url: validHandoff },
-                  },
-                };
-              }
-              if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}`) {
-                return { body: { status: 'pending', outcome: null } };
-              }
-              return null;
-            },
-          }
-        );
-
-        try {
+      await openWith(
+        mockConnectApi({ issuer, sessionId, handoffUrl: validHandoff }),
+        async ({ page, consoleErrors }) => {
           await page.locator('#live-btn-qr').click();
           await page.locator('#live-qr-panel img').waitFor({ state: 'visible' });
           const imgSrc = await page.locator('#live-qr-panel img').getAttribute('src');
@@ -716,126 +570,71 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
           await page.locator('#live-qr-panel button', { hasText: 'Cancel Session' }).click();
           const cancelledText = await page.locator('#live-qr-panel').textContent();
           assert.match(cancelledText || '', /Abgebrochen/);
-          assert.deepEqual(pageErrors, []);
           assert.deepEqual(consoleErrors, []);
-        } finally {
-          await context.close();
         }
-      }
+      );
 
       // 7b: Untrusted / javascript: attacker handoff URLs must fail closed with zero QR/links
       for (const maliciousUrl of [
         `https://evil.example/?state=${sessionId}`,
         'javascript:alert(1)',
       ]) {
-        const { context, page, pageErrors } = await openMockedSitePage(
-          browser,
-          siteServer.baseUrl,
-          {
-            async onRequest({ method, pathname }) {
-              if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-                return {
-                  status: 201,
-                  body: {
-                    sessionId,
-                    policy: { id: 'age-over-18-v1' },
-                    handoff: { url: maliciousUrl },
-                  },
-                };
-              }
-              return null;
-            },
+        await openWith(
+          mockConnectApi({ issuer, sessionId, handoffUrl: maliciousUrl }),
+          async ({ page }) => {
+            await page.locator('#live-btn-qr').click();
+            // Wait until startLiveWalletQrSession finishes (past the initial loading verdict).
+            await page.waitForFunction(() => {
+              const panel = document.getElementById('live-qr-panel');
+              const btn = document.getElementById('live-btn-qr');
+              return Boolean(
+                panel &&
+                btn &&
+                !btn.disabled &&
+                !String(panel.textContent || '').includes('Creating real')
+              );
+            });
+            assert.equal(await page.locator('#live-qr-panel img').count(), 0);
+            assert.equal(await page.locator('#live-qr-panel a').count(), 0);
+            const panelText = await page.locator('#live-qr-panel').textContent();
+            assert.match(panelText || '', /Unexpected wallet handoff origin/);
           }
         );
-
-        try {
-          await page.locator('#live-btn-qr').click();
-          // Wait until startLiveWalletQrSession finishes (past the initial loading verdict).
-          await page.waitForFunction(() => {
-            const panel = document.getElementById('live-qr-panel');
-            const btn = document.getElementById('live-btn-qr');
-            return Boolean(
-              panel &&
-              btn &&
-              !btn.disabled &&
-              !String(panel.textContent || '').includes('Creating real')
-            );
-          });
-          assert.equal(await page.locator('#live-qr-panel img').count(), 0);
-          assert.equal(await page.locator('#live-qr-panel a').count(), 0);
-          const panelText = await page.locator('#live-qr-panel').textContent();
-          assert.match(panelText || '', /Unexpected wallet handoff origin/);
-          assert.deepEqual(pageErrors, []);
-        } finally {
-          await context.close();
-        }
       }
     }
   );
 
   await t.test('T8: hostile HTML payloads in API error/DID fields cannot execute XSS', async () => {
     const xssPayload = '<img src=x onerror="window.__askmiXss=1">';
-    const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000801';
-
-    const { context, page, pageErrors } = await openMockedSitePage(browser, siteServer.baseUrl, {
-      async onRequest({ method, pathname, body }) {
-        if (method === 'GET' && pathname === '/health') {
-          return { body: { status: 'ok', issuerDid: xssPayload } };
-        }
-        if (method === 'POST' && pathname === '/askmi/connect/sessions') {
-          return { status: 201, body: { sessionId, policy: { id: 'age-over-18-v1' } } };
-        }
-        if (method === 'GET' && pathname === `/askmi/connect/sessions/${sessionId}/request`) {
-          return {
-            body: {
-              authRequest: {
-                client_id: 'did:web:askmi-live-api.askmi.workers.dev',
-                nonce: 'nonce-xss',
-                presentation_definition: { id: 'pd-age-over-18-v1' },
-              },
-            },
-          };
-        }
-        if (method === 'POST' && pathname === '/credential') {
-          const credential = await issuer.issueBooleanSdJwt({
-            holderJwk: body.proof.jwk,
-            ageOver18: true,
-          });
-          return { body: { credential, issuerDid: xssPayload } };
-        }
-        if (method === 'POST' && pathname === `/askmi/connect/sessions/${sessionId}/presentation`) {
-          return {
-            status: 403,
-            body: { status: 'failed', outcome: 'UNVERIFIABLE', error: { code: xssPayload } },
-          };
-        }
-        if (method === 'POST' && pathname === `/askmi/connect/sessions/${sessionId}/cancel`) {
-          return {
-            status: 200,
-            body: { outcome: 'CANCELLED', error: { code: xssPayload } },
-          };
-        }
-        return null;
+    const api = mockConnectApi({
+      issuer,
+      sessionId: 'askmi_sess_00000000-0000-4000-8000-000000000801',
+      health: { status: 'ok', issuerDid: xssPayload },
+      issuerDid: xssPayload,
+      presentation: {
+        status: 403,
+        body: { status: 'failed', outcome: 'UNVERIFIABLE', error: { code: xssPayload } },
       },
+      cancel: { body: { outcome: 'CANCELLED', error: { code: xssPayload } } },
     });
 
-    try {
+    await openWith(api, async ({ page }) => {
       // Exercises #live-edge-status (issuerDid) and #live-edge-steps (verifyBody.error.code)
-      await page.locator('#live-btn-adult').click();
-      await page.locator('#live-edge-verdict .live-edge-verdict').waitFor({ state: 'visible' });
+      await runSimulation(page, '#live-btn-adult');
+      assert.equal(api.calls.presentation.length, 1);
       // Exercises #live-edge-verdict detail directly (cancelBody.error.code -> renderLiveVerdict)
       await page.locator('#live-btn-cancel').click();
       await page.locator('#live-edge-verdict', { hasText: 'Abgebrochen' }).waitFor({
         state: 'visible',
       });
-      const xssTriggered = await page.evaluate(() => window.__askmiXss === 1);
-      assert.equal(xssTriggered, false, 'XSS payload must never execute');
+      assert.equal(
+        await page.evaluate(() => window.__askmiXss === 1),
+        false,
+        'XSS payload must never execute'
+      );
       assert.equal(await page.locator('#live-edge-status img').count(), 0);
       assert.equal(await page.locator('#live-edge-steps img').count(), 0);
       assert.equal(await page.locator('#live-edge-verdict img').count(), 0);
-      assert.deepEqual(pageErrors, []);
-    } finally {
-      await context.close();
-    }
+    });
   });
 });
