@@ -4,10 +4,22 @@
 # Facts only: every path and symbol below was checked against `verified_at`.
 # This file does not certify security or completeness; evidence lives in docs/qa/.
 
-verified_at: b2e5c61   # master, 2026-12-11
+verified_at: 5afbcf4   # verifier proxy QA baseline, 2026-12-19
 scope: core paths (first pass, #363) — not yet every package
 
 capabilities:
+
+  - id: edge-decision-receipt
+    title: Sign a verification decision receipt in an opt-in Edge sandbox
+    area: audit
+    status: prototype
+    does: >-
+      Prepares a signed opaque decision receipt before session consumption,
+      releasing it only on a confirmed verification and never persisting it.
+    code:
+      - { path: deploy/cloudflare-worker/src/decision-receipt.ts, symbol: prepareDecisionReceipt }
+    used_by: [deploy/cloudflare-worker/src/handler.ts]
+    tests: [deploy/cloudflare-worker/src/bundle-smoke.test.mjs]
 
   # ── Issuance ────────────────────────────────────────────────────────────
   - id: sdjwt-vc-issue
