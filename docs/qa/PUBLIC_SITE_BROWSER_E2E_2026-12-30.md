@@ -56,3 +56,20 @@ An error thrown by the mock itself was also injected into `/credential`: every t
 
 - Live Cloudflare networking, Durable Object atomicity, rate limits, and Pages `_headers`.
 - Camera scans on physical iOS or Android devices, and Home Screen installation.
+
+## Update 2026-12-31
+
+The sections above stay as recorded on 2026-12-30. A review of that version found gaps in the suite, closed in `d5911d9de9aec54285ca54a78d11537d60b55e91` (test file blob `94a1631072c062dc0af5840cfc0a1d3154f10021`; `site/index.html` unchanged):
+
+- The mock verified only the KB-JWT. It now also checks the issuer signature and that each disclosure is listed in `_sd`.
+- T3 did not check which profile the page requested. It proves that the page requests the profile and renders the mocked verdict, not that the Worker detects a revocation.
+- T7 "cancel" is local: the page stops polling and sends no `/cancel`, so the session stays open at the verifier. The test now states this.
+- T8 looked for injected elements only after the second flow had replaced the output of the first.
+
+Result with the same runtime as above: **8/8 subtests passed**. M1 to M5 fail the same tests as before. Added mutations:
+
+| ID | Replace | With | Before | Now |
+|---|---|---|---|---|
+| M6 | `detail.textContent = String(s.detail \|\| '');` | `detail.innerHTML = String(s.detail \|\| '');` | T8 | T8 |
+| M7 | `const issuerJwt = parts[0];` | `const issuerJwt = parts[0].slice(0, -8) + 'AAAAAAAA';` | not detected | T2, T3 |
+| M8 | `profile: mode, policyId` | `profile: 'adult', policyId` | not detected | T3 |
