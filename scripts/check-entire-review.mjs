@@ -1,125 +1,73 @@
 #!/usr/bin/env node
-// Did Entire actually review this commit? The "Entire Gates" check does not block when a
-// review was skipped (plan limit) and is neutral when no trail exists, so unreviewed code
-// can look the same as reviewed code. This script tells the two apart. It says nothing
-// about whether findings are resolved or approved; that stays with "Entire Gates".
+// Did Entire actually review this pull request? "Entire Gates" does not block when a review
+// was skipped (plan limit) and is neutral without a trail, so unreviewed code can look
+// reviewed. This script tells the two apart. It says nothing about open findings or approval;
+// that stays with "Entire Gates".
 //
-//   node scripts/check-entire-review.mjs <pr-number>     report only, exit 1 unless reviewed
-//   node scripts/check-entire-review.mjs --post-status   in CI: status for the commit in the event
-//   node scripts/check-entire-review.mjs --sweep         in CI: status for every open pull request
+//   node scripts/check-entire-review.mjs <pr-number>   report only, exit 1 unless reviewed
+//   node scripts/check-entire-review.mjs --all         set a commit status on every open PR
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const STATUS_CONTEXT = 'Entire review ran';
-const CHECK_NAME = 'Entire Gates';
-const APP_SLUG = 'entire';
-const APP_LOGIN = 'entire[bot]';
+const REPO = process.env.GITHUB_REPOSITORY ?? 'Late-bloomer420/miTch';
+const STATUS_CONTEXT = 'Entire review ran';
 // By a person, and by GitHub when the old base branch is merged and deleted.
 const BASE_CHANGES = ['base_ref_changed', 'automatic_base_change_succeeded'];
 
 /**
- * Maps an "Entire Gates" check run to a commit status. Anything unknown is a failure.
- * `agents`: Entire agents that posted a review for exactly this commit on the pull request in
- * question. Only that is proof: the check belongs to a commit, which several pull requests with
- * different diffs can share, and its wording does not name the commit it is about.
+ * The only proof of a review: names of the Entire agents that posted one on this pull request
+ * for its current head ("**Slop** reviewed this ..."). Retargeting changes the diff but not the
+ * head, so reviews from before the last retarget do not count.
  */
-export function classify(checkRun, agents = []) {
-  if (!checkRun) return { state: 'failure', description: 'No Entire Gates check on this commit' };
-
-  const summary = checkRun.output?.summary ?? '';
-  const findings = /\*\*Findings\*\*:\s*(\w+)/.exec(summary)?.[1];
-
-  // Entire reports "Findings: passed — No blocking findings" for a draft it never reviewed and
-  // marks it "unassessed". Seen on #443, 2026-12-31.
-  if (/\*\*unassessed\*\*/.test(summary)) {
-    return { state: 'pending', description: 'Entire has not assessed this commit (draft?)' };
-  }
-  // The check does not say which agents were skipped, so the text must not claim full coverage.
-  if (agents.length > 0 && (findings === 'passed' || findings === 'failed')) {
-    return {
-      state: 'success',
-      description: `Reviewed by ${agents.join(', ')}; other agents: see trail`,
-    };
-  }
-  // Entire posts no review when it finds nothing, so a clean result cannot be confirmed here.
-  if (findings === 'passed') {
-    return { state: 'pending', description: 'No findings, but no posted review: confirm in trail' };
-  }
-  // Open findings carry over to a new push before (or without) a review of that push, so
-  // "failed" alone proves nothing about this commit. Seen on #376, 2026-12-30.
-  if (findings === 'failed') {
-    return { state: 'pending', description: 'Open findings, but no review of this commit seen' };
-  }
-  if (findings === 'pending' || (!findings && checkRun.status !== 'completed')) {
-    return { state: 'pending', description: 'Entire review has not finished' };
-  }
-  if (findings === 'skipped') {
-    return { state: 'failure', description: 'Entire skipped the review: this code is unreviewed' };
-  }
-  if (findings === 'error') {
-    return {
-      state: 'failure',
-      description: 'Entire review failed to run: this code is unreviewed',
-    };
-  }
-  if (/no open trail/i.test(summary)) {
-    return { state: 'failure', description: 'No Entire trail: this code is unreviewed' };
-  }
-  return { state: 'failure', description: 'Entire review result not recognised' };
-}
-
-/** Newest Entire Gates run; ignores same-named checks from other apps. */
-export function pickEntireRun(checkRuns) {
-  return checkRuns
-    .filter((run) => run.app?.slug === APP_SLUG && run.name === CHECK_NAME)
-    .sort((a, b) => b.id - a.id)[0];
-}
-
-/** Names of the Entire agents that posted a review for `sha` ("**Slop** reviewed this ..."). */
-export function agentsForHead(reviews, sha, events = []) {
-  // Retargeting changes the diff but not the head, so earlier reviews no longer cover it.
+export function agentsForHead(reviews, sha, events) {
   const retargets = events.filter(({ event }) => BASE_CHANGES.includes(event));
   const since = Math.max(0, ...retargets.map((event) => Date.parse(event.created_at)));
   const names = reviews
-    .filter((review) => review.user?.login === APP_LOGIN && review.commit_id === sha)
-    .filter((review) => since === 0 || Date.parse(review.submitted_at) > since)
-    .map(
-      (review) => /^\*\*([^*\n]{1,40})\*\* reviewed/.exec(review.body ?? '')?.[1] ?? 'unnamed agent'
-    );
+    .filter((review) => review.user?.login === 'entire[bot]' && review.commit_id === sha)
+    .filter((review) => Date.parse(review.submitted_at) > since)
+    .map((review) => /^\*\*([^*\n]{1,40})\*\* reviewed/.exec(review.body ?? '')?.[1])
+    .filter(Boolean);
   return [...new Set(names)].sort();
 }
 
-/** A status belongs to a commit, so it may only be as good as the worst pull request using it. */
-export function worst(results) {
-  const rank = { failure: 0, pending: 1, success: 2 };
-  return [...results].sort((a, b) => rank[a.state] - rank[b.state])[0];
-}
-
-/** Map of head SHA to the pull request numbers that share it. */
-export function groupByHead(pullRequests) {
-  const groups = new Map();
-  for (const { number, head } of pullRequests) {
-    groups.set(head.sha, [...(groups.get(head.sha) ?? []), number]);
+/**
+ * Turns the proof into a commit status. The "Entire Gates" summary alone is not
+ * enough for green: its "passed" and "failed" can stem from an earlier commit.
+ */
+export function classify(agents, gatesSummary) {
+  const summary = gatesSummary ?? '';
+  const findings = /\*\*Findings\*\*:\s*(\w+)/.exec(summary)?.[1];
+  if (findings === 'pending' || summary.includes('**unassessed**')) {
+    return { state: 'pending', description: 'Entire review has not finished' };
   }
-  return groups;
+  if (findings !== 'passed' && findings !== 'failed') {
+    const reason = { skipped: 'review skipped', error: 'review failed to run' }[findings];
+    return {
+      state: 'failure',
+      description: `Unreviewed: ${reason ?? 'no Entire trail or result'}`,
+    };
+  }
+  if (agents.length === 0) {
+    return { state: 'pending', description: 'No review posted for this diff: see trail' };
+  }
+  const names = agents.join(', ').slice(0, 100); // GitHub allows 140 characters in total.
+  return { state: 'success', description: `Reviewed by ${names}; other agents: see trail` };
 }
 
-/** Re-posting an unchanged status could make Entire re-evaluate and trigger us again. */
-export function needsUpdate(statuses, next) {
-  const current = statuses.find((status) => status.context === STATUS_CONTEXT);
-  return current?.state !== next.state || current?.description !== next.description;
+/** A status belongs to a commit, so it may only be as good as the worst pull request using it. */
+export function statusPerHead(results) {
+  const rank = { failure: 0, pending: 1, success: 2 };
+  const heads = new Map();
+  for (const { sha, status } of results) {
+    const current = heads.get(sha);
+    if (!current || rank[status.state] < rank[current.state]) heads.set(sha, status);
+  }
+  return heads;
 }
 
 function gh(path, ...args) {
-  return JSON.parse(
-    execFileSync('gh', ['api', path, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  );
-}
-
-function fetchEntireRun(repo, sha) {
-  const query = `check_name=${encodeURIComponent(CHECK_NAME)}&per_page=100`;
-  return pickEntireRun(gh(`repos/${repo}/commits/${sha}/check-runs?${query}`).check_runs);
+  const options = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
+  return JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/${path}`, ...args], options));
 }
 
 function ghPages(path) {
@@ -131,66 +79,39 @@ function ghPages(path) {
   }
 }
 
-function fetchAgents(repo, pullNumber, sha) {
-  return agentsForHead(
-    ghPages(`repos/${repo}/pulls/${pullNumber}/reviews`),
-    sha,
-    ghPages(`repos/${repo}/issues/${pullNumber}/events`)
-  );
+function check({ number, head: { sha } }) {
+  const reviews = ghPages(`pulls/${number}/reviews`);
+  const agents = agentsForHead(reviews, sha, ghPages(`issues/${number}/events`));
+  const runs = gh(`commits/${sha}/check-runs?check_name=Entire%20Gates`).check_runs;
+  const gates = runs.filter((run) => run.app?.slug === 'entire').sort((a, b) => b.id - a.id)[0];
+  const status = classify(agents, gates?.output?.summary);
+  console.log(`#${number} ${sha.slice(0, 8)} ${status.state}: ${status.description}`);
+  return { sha, status };
 }
 
-function updateStatus(repo, sha, pullNumbers) {
-  // Read the current run instead of the event payload: events can arrive out of order.
-  const run = fetchEntireRun(repo, sha);
-  const result = worst(pullNumbers.map((number) => classify(run, fetchAgents(repo, number, sha))));
-  console.log(`${sha} (#${pullNumbers.join(', #')}): ${result.state} (${result.description})`);
-  if (!needsUpdate(gh(`repos/${repo}/commits/${sha}/status?per_page=100`).statuses, result)) return;
-  const fields = { ...result, context: STATUS_CONTEXT };
-  if (run?.html_url) fields.target_url = run.html_url;
-  gh(
-    `repos/${repo}/statuses/${sha}`,
-    ...Object.entries(fields).flatMap(([key, value]) => ['-f', `${key}=${value}`])
+function setStatus(sha, { state, description }) {
+  // GitHub accepts at most 1000 statuses per commit and context, so only post changes.
+  const current = gh(`commits/${sha}/status?per_page=100`).statuses.find(
+    ({ context }) => context === STATUS_CONTEXT
   );
+  if (current?.state === state && current.description === description) return;
+  const fields = { state, description, context: STATUS_CONTEXT };
+  gh(`statuses/${sha}`, ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`]));
 }
 
-/**
- * With `onlySha`, handles that commit. Without it, sweeps all open pull requests, which covers what
- * no check event reports: no Entire check at all, and late reviews. The event payload is not used
- * for the pull request list because it omits forks.
- */
-function updateOpenPullRequests(onlySha) {
-  const repo = process.env.GITHUB_REPOSITORY;
-  for (const [sha, pullNumbers] of groupByHead(ghPages(`repos/${repo}/pulls?state=open`))) {
-    if (onlySha && sha !== onlySha) continue;
-    try {
-      updateStatus(repo, sha, pullNumbers);
-    } catch (error) {
-      console.error(`${sha}: ${error.message}`);
-      process.exitCode = 1;
-    }
+function main(argument = '') {
+  if (argument === '--all') {
+    // A failed request stops the run and turns the job red; the next run starts over.
+    const results = ghPages('pulls?state=open').map(check);
+    for (const [sha, status] of statusPerHead(results)) setStatus(sha, status);
+  } else if (/^\d+$/.test(argument)) {
+    if (check(gh(`pulls/${argument}`)).status.state !== 'success') process.exitCode = 1;
+  } else {
+    console.error('Usage: check-entire-review.mjs <pr-number> | --all');
+    process.exitCode = 2;
   }
-}
-
-function report(pullNumber) {
-  const repo = process.env.GITHUB_REPOSITORY ?? 'Late-bloomer420/miTch';
-  const sha = gh(`repos/${repo}/pulls/${pullNumber}`).head.sha;
-  const { state, description } = classify(
-    fetchEntireRun(repo, sha),
-    fetchAgents(repo, pullNumber, sha)
-  );
-  console.log(`PR #${pullNumber} ${sha.slice(0, 8)}: ${description}`);
-  if (state !== 'success') process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [argument] = process.argv.slice(2);
-  if (argument === '--post-status') {
-    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    updateOpenPullRequests(event.check_run.head_sha);
-  } else if (argument === '--sweep') updateOpenPullRequests();
-  else if (/^\d+$/.test(argument ?? '')) report(argument);
-  else {
-    console.error('Usage: check-entire-review.mjs <pr-number> | --post-status | --sweep');
-    process.exitCode = 2;
-  }
+  main(process.argv[2]);
 }

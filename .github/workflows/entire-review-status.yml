@@ -1,15 +1,13 @@
 name: entire-review-status
 
-# Marks a pull request red when Entire did not review it (no trail, or skipped by the plan
-# limit). "Entire Gates" alone does not show that. The hourly sweep
-# catches commits that never got an Entire check and late reviews. All events here run
-# the workflow and script from the default branch, never code from the pull request. The status
-# is advisory: anyone with write access could post the same context.
+# Marks open pull requests that Entire did not review: "Entire Gates" does not block on a
+# skipped review or a missing trail. Polling covers every case, also when Entire sends no event.
+# The status is advisory and can be stale. Before merging one pull request into
+# another's branch, run the script with its number instead.
 on:
-  check_run:
-    types: [completed]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,23 +16,21 @@ permissions:
   statuses: write
 
 concurrency:
-  group: entire-review-status-${{ github.event.check_run.head_sha || 'sweep' }}
-  cancel-in-progress: false
+  group: entire-review-status
 
 jobs:
   report:
-    if: >-
-      github.event_name == 'schedule' ||
-      (github.event.check_run.app.slug == 'entire' && github.event.check_run.name == 'Entire Gates')
+    # Guards against a manual run on another branch by mistake, not against an attacker.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout default branch
+      - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Set commit status
+      - name: Set commit statuses
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/check-entire-review.mjs ${{ github.event_name == 'schedule' && '--sweep' || '--post-status' }}
+        run: node scripts/check-entire-review.mjs --all

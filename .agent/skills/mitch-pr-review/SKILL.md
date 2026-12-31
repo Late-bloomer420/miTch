@@ -42,7 +42,7 @@ node scripts/check-entire-review.mjs <pr-number>
 ```
 
 Exit code 0 means only that at least one Entire agent posted a review of the current head; the
-trail shows which agents were skipped. If it says "No findings, but no posted review", ask the
+trail shows which agents were skipped. If it says "No review posted for this diff", ask the
 owner to confirm in the trail that the agents ran on this commit.
 
 Also required: green CI, "Entire Gates" green including the owner's approval, and the owner's
