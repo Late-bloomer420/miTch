@@ -69,7 +69,7 @@ async function createDisposableIssuer() {
     return `${signingInput}.${b64urlEncode(new Uint8Array(sig))}~${disclosures.join('~')}~`;
   }
 
-  async function verifyPresentationKbJwt(vpToken, expectedAud, expectedNonce) {
+  async function verifyPresentation(vpToken, expectedAud, expectedNonce) {
     const segments = vpToken.split('~');
     assert.ok(segments.length >= 3, 'vp_token must contain issuer JWT, disclosure(s), and kb+jwt');
     const kbJwt = segments.at(-1);
@@ -77,7 +77,21 @@ async function createDisposableIssuer() {
 
     const issuerParts = segments[0].split('.');
     assert.equal(issuerParts.length, 3, 'issuer JWT must have 3 JWS segments');
+    const issuerVerified = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      keyPair.publicKey,
+      Buffer.from(issuerParts[2], 'base64url'),
+      new TextEncoder().encode(`${issuerParts[0]}.${issuerParts[1]}`)
+    );
+    assert.equal(issuerVerified, true, 'issuer JWT signature must verify');
     const issuerPayload = b64urlDecodeJson(issuerParts[1]);
+    for (const disclosure of segments.slice(1, -1)) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(disclosure));
+      assert.ok(
+        issuerPayload._sd.includes(b64urlEncode(new Uint8Array(digest))),
+        'presented disclosure must be one the issuer signed'
+      );
+    }
     const holderJwk = issuerPayload.cnf?.jwk;
     assert.ok(holderJwk, 'issuer JWT must carry cnf.jwk');
 
@@ -121,7 +135,7 @@ async function createDisposableIssuer() {
     return { kbPayload, disclosedClaims };
   }
 
-  return { issueBooleanSdJwt, verifyPresentationKbJwt };
+  return { issueBooleanSdJwt, verifyPresentation };
 }
 
 function startStaticSiteServer() {
@@ -370,7 +384,7 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
         );
 
         assert.equal(api.calls.presentation.length, 1);
-        const { disclosedClaims } = await issuer.verifyPresentationKbJwt(
+        const { disclosedClaims } = await issuer.verifyPresentation(
           api.calls.presentation[0].vp_token,
           VERIFIER_DID,
           nonce
@@ -433,12 +447,12 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
 
         await openWith(api, async ({ page }) => {
           const { verdict, rawReport } = await runSimulation(page, `#live-btn-${scenario.mode}`);
-          assert.equal(api.calls.presentation.length, 1, scenario.mode);
-          await issuer.verifyPresentationKbJwt(
-            api.calls.presentation[0].vp_token,
-            VERIFIER_DID,
-            nonce
+          assert.deepEqual(
+            api.calls.credential.map(({ profile }) => profile),
+            [scenario.mode]
           );
+          assert.equal(api.calls.presentation.length, 1, scenario.mode);
+          await issuer.verifyPresentation(api.calls.presentation[0].vp_token, VERIFIER_DID, nonce);
           assert.match(verdict, scenario.expectedHeading);
           assert.doesNotMatch(verdict, /Bestätigt/);
           assert.equal(JSON.parse(rawReport).outcome, scenario.outcome);
@@ -549,30 +563,30 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
   );
 
   await t.test(
-    'T7: cross-device QR renders data:image for askmi-wallet.pages.dev, cancels cleanly, and rejects untrusted origins',
+    'T7: cross-device QR renders data:image for askmi-wallet.pages.dev, cancels locally, and rejects untrusted origins',
     async () => {
       const sessionId = 'askmi_sess_00000000-0000-4000-8000-000000000601';
       const validHandoff = `${DEDICATED_WALLET_ORIGIN}?state=${sessionId}&nonce=n601&request_uri=${encodeURIComponent(`${LIVE_API_ORIGIN}/askmi/connect/sessions/${sessionId}/request`)}`;
 
       // 7a: Valid dedicated wallet origin
-      await openWith(
-        mockConnectApi({ issuer, sessionId, handoffUrl: validHandoff }),
-        async ({ page, consoleErrors }) => {
-          await page.locator('#live-btn-qr').click();
-          await page.locator('#live-qr-panel img').waitFor({ state: 'visible' });
-          const imgSrc = await page.locator('#live-qr-panel img').getAttribute('src');
-          assert.ok(imgSrc?.startsWith('data:image/'), 'QR must render as data:image');
-          const linkHref = await page
-            .locator('#live-qr-panel a[href^="https://askmi-wallet.pages.dev/"]')
-            .getAttribute('href');
-          assert.equal(linkHref, validHandoff);
+      const api = mockConnectApi({ issuer, sessionId, handoffUrl: validHandoff });
+      await openWith(api, async ({ page, consoleErrors }) => {
+        await page.locator('#live-btn-qr').click();
+        await page.locator('#live-qr-panel img').waitFor({ state: 'visible' });
+        const imgSrc = await page.locator('#live-qr-panel img').getAttribute('src');
+        assert.ok(imgSrc?.startsWith('data:image/'), 'QR must render as data:image');
+        const linkHref = await page
+          .locator('#live-qr-panel a[href^="https://askmi-wallet.pages.dev/"]')
+          .getAttribute('href');
+        assert.equal(linkHref, validHandoff);
 
-          await page.locator('#live-qr-panel button', { hasText: 'Cancel Session' }).click();
-          const cancelledText = await page.locator('#live-qr-panel').textContent();
-          assert.match(cancelledText || '', /Abgebrochen/);
-          assert.deepEqual(consoleErrors, []);
-        }
-      );
+        await page.locator('#live-qr-panel button', { hasText: 'Cancel Session' }).click();
+        const cancelledText = await page.locator('#live-qr-panel').textContent();
+        assert.match(cancelledText || '', /Abgebrochen/);
+        // The page only stops polling. It does not end the session at the verifier.
+        assert.deepEqual(api.calls.cancel, []);
+        assert.deepEqual(consoleErrors, []);
+      });
 
       // 7b: Untrusted / javascript: attacker handoff URLs must fail closed with zero QR/links
       for (const maliciousUrl of [
@@ -619,22 +633,28 @@ test('public demo site/index.html real-browser E2E & fail-closed security invari
     });
 
     await openWith(api, async ({ page }) => {
-      // Exercises #live-edge-status (issuerDid) and #live-edge-steps (verifyBody.error.code)
+      const assertNoInjection = async () => {
+        assert.equal(
+          await page.evaluate(() => window.__askmiXss === 1),
+          false,
+          'XSS payload must never execute'
+        );
+        for (const target of ['#live-edge-status', '#live-edge-steps', '#live-edge-verdict']) {
+          assert.equal(await page.locator(`${target} img`).count(), 0, target);
+        }
+      };
+
+      // Exercises #live-edge-status (issuerDid) and #live-edge-steps (issuerDid, error.code).
+      // Checked before the next flow, which replaces these steps.
       await runSimulation(page, '#live-btn-adult');
       assert.equal(api.calls.presentation.length, 1);
+      await assertNoInjection();
       // Exercises #live-edge-verdict detail directly (cancelBody.error.code -> renderLiveVerdict)
       await page.locator('#live-btn-cancel').click();
       await page.locator('#live-edge-verdict', { hasText: 'Abgebrochen' }).waitFor({
         state: 'visible',
       });
-      assert.equal(
-        await page.evaluate(() => window.__askmiXss === 1),
-        false,
-        'XSS payload must never execute'
-      );
-      assert.equal(await page.locator('#live-edge-status img').count(), 0);
-      assert.equal(await page.locator('#live-edge-steps img').count(), 0);
-      assert.equal(await page.locator('#live-edge-verdict img').count(), 0);
+      await assertNoInjection();
     });
   });
 });
