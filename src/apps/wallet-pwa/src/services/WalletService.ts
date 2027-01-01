@@ -37,6 +37,7 @@ import {
   createKeyBindingJWT,
   validateSDJWTVC,
   buildSdJwtPresentation,
+  extractDisclosedClaimsStrict,
   type HolderBinding,
   type JWK,
 } from '@askmi/shared-crypto';
@@ -2035,13 +2036,29 @@ export class WalletService {
     await this.ensureSeeded();
     if (!this.storage) throw new Error('Wallet locked');
     let resolvedIssuer = 'did:web:localhost%3A3005';
+    let payload: { iss?: unknown; _sd?: unknown } = {};
     try {
       const seg = sdJwtVc.split('~')[0]?.split('.')[1] ?? '';
       const norm = seg.replace(/-/g, '+').replace(/_/g, '/');
-      const decoded = JSON.parse(atob(norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '='))) as { iss?: unknown };
-      if (typeof decoded.iss === 'string' && decoded.iss) resolvedIssuer = decoded.iss;
+      const decoded = JSON.parse(atob(norm.padEnd(norm.length + ((4 - (norm.length % 4)) % 4), '='))) as typeof payload | null;
+      if (decoded && typeof decoded === 'object') payload = decoded;
+      if (typeof payload.iss === 'string' && payload.iss) resolvedIssuer = payload.iss;
     } catch {
       // fallback to default local issuer DID
+    }
+    // Advertise only what the credential contains: the policy selects by these names and the
+    // consent screen announces them as shared.
+    const contained = new Set(Object.keys(payload));
+    const digests = Array.isArray(payload._sd) ? (payload._sd as string[]) : [];
+    for (const disclosure of sdJwtVc.split('~').slice(1)) {
+      if (!disclosure || disclosure.includes('.')) continue;
+      try {
+        Object.keys(await extractDisclosedClaimsStrict([disclosure], digests)).forEach((name) =>
+          contained.add(name)
+        );
+      } catch {
+        // Not a disclosure the issuer signed for, so it is not advertised.
+      }
     }
     const meta: StoredCredentialMetadata = {
       id,
@@ -2050,7 +2067,7 @@ export class WalletService {
       issuedAt: new Date().toISOString(),
       claims: opts.claimProfile === PUBLIC_DEMO_AGE_POLICY_ID
         ? [PUBLIC_DEMO_AGE_CLAIM]
-        : ['age', 'dateOfBirth', 'isOver18'],
+        : ['age', 'dateOfBirth', 'isOver18'].filter((name) => contained.has(name)),
       format: 'sd-jwt-vc',
       ...(opts.singleUse ? { singleUse: true } : {}),
       ...(opts.poolId ? { poolId: opts.poolId } : {}),

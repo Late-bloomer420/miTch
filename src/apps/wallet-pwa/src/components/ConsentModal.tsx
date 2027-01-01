@@ -34,6 +34,8 @@ interface ConsentModalProps {
    * non-reuse — not merely `poolId`).
    */
   isSingleUse?: boolean;
+  /** Requested fields with their alternative claim names, when the request format has them. */
+  requestedFields?: string[][];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
   onReportReputation?: () => void;
@@ -148,10 +150,11 @@ function ClaimChips({ claims, variant, caption }: {
 
 /**
  * The verifier chose the name, so it is always quoted and anything but plain ASCII is
- * escaped: it must not read like our own wording or like a claim that is shared.
+ * escaped, the backslash included so that an escape cannot be imitated: it must not read
+ * like our own wording or like a claim that is shared.
  */
 function quoteClaim(name: string): string {
-  const quoted = `"${name.replace(/[^\x20-\x7e]|"/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"`;
+  const quoted = `"${name.replace(/[^\x20-\x7e]|["\\]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"`;
   const known = translateClaim(name);
   return known === name ? quoted : `${known} ${quoted}`;
 }
@@ -163,7 +166,7 @@ const DISCLOSED_CAPTION = '⚠️ Disclosed — raw value shared';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
+export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, requestedFields, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
 
   const [biometricState, setBiometricState] = useState<BiometricState>('idle');
   const [presenceProof, setPresenceProof] = useState<string | undefined>(undefined);
@@ -225,7 +228,8 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
     (capsule.allowed_claims || []).forEach((c: string) => rawClaims.push(c));
   }
 
-  const unapproved = unapprovedClaims(capsule);
+  const { extra, alternatives } = unapprovedClaims(capsule, requestedFields);
+  const onlyProven = new Set(provenClaims.map((predicate) => predicate.split(' ')[0]));
   const hasNoClaims = provenClaims.length === 0 && rawClaims.length === 0;
 
   return (
@@ -314,17 +318,34 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
           )}
         </div>
 
-        {unapproved.length > 0 && (
+        {extra.length > 0 && (
           <div role="group" aria-label="Also asked for, not approved" style={{ marginBottom: 14 }}>
             <div style={{ fontSize: 10, color: '#888', marginBottom: 8, letterSpacing: 1 }}>
               ALSO ASKED FOR, NOT APPROVED
             </div>
-            <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>
-              You are not approving these requests. The verifier may still see such a value if it is
-              inside something you approve or a fixed part of the credential, such as its issuer and
-              type.
+            <ClaimChips
+              claims={extra.map((c) =>
+                onlyProven.has(c) ? `${quoteClaim(c)} (value; only the proof is approved)` : quoteClaim(c)
+              )}
+              variant="blocked"
+            />
+          </div>
+        )}
+
+        {alternatives.length > 0 && (
+          <div role="group" aria-label="Named as an alternative, not approved" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 6, letterSpacing: 1 }}>
+              NAMED AS AN ALTERNATIVE, NOT APPROVED
             </div>
-            <ClaimChips claims={unapproved.map(quoteClaim)} variant="blocked" />
+            <ClaimChips claims={alternatives.map(quoteClaim)} variant="blocked" />
+          </div>
+        )}
+
+        {extra.length + alternatives.length > 0 && (
+          <div style={{ fontSize: 10, color: '#888', marginBottom: 14 }}>
+            You are not approving these requests. The verifier may still see such a value if it is
+            inside something you approve or a fixed part of the credential, such as its issuer and
+            type.
           </div>
         )}
 

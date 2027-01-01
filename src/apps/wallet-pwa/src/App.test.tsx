@@ -1029,6 +1029,44 @@ describe('G-03 — Wallet App', () => {
     }
   });
 
+  it('does not list an unused alternative path of an answered field as an extra request', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    window.history.replaceState(
+      {},
+      '',
+      '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    const prompt = makePromptResult('PROMPT');
+    prompt.decisionCapsule!.authorized_requirements[0].requested_claims = ['age', "$['age']", 'sub'];
+    walletServiceMockState.evaluateRequest.mockResolvedValue(prompt);
+    const jsonFetch = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await jsonFetch(input, init);
+        if (!String(input).includes('/authorize')) return res;
+        const body = await res.json();
+        body.authRequest.presentation_definition.input_descriptors[0].constraints.fields = [
+          { path: ['$.age', "$['age']"] },
+          { path: ['$.sub'] },
+        ];
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as unknown as typeof fetch
+    );
+
+    render(<App />);
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+
+    const extra = await screen.findByRole('group', { name: /also asked for, not approved/i });
+    expect(extra.querySelectorAll('.consent-chip')).toHaveLength(1);
+    expect(extra).toHaveTextContent('"sub"');
+    expect(walletServiceMockState.evaluateRequest.mock.lastCall?.[0]).toMatchObject({
+      requestedClaims: ['age', "$['age']", 'sub'],
+    });
+  });
+
   it('persists a DENIED receipt when the verifier rejects the presentation', async () => {
     await bootstrapFetchMocks('ALLOW');
     window.history.replaceState(

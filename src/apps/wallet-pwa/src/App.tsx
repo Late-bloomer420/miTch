@@ -48,6 +48,7 @@ import {
 import { GuidedDemoMode, type DemoStep } from './components/GuidedDemoMode';
 import { buildSessionCleanup, type AuthorizationRequest } from '@askmi/oid4vp';
 import type { ConsentReceipt } from '@askmi/oid4vp';
+import { requestedFields } from './utils/authorized-disclosure';
 import { DataFlowPanel } from './components/DataFlowPanel';
 import { SovereigntyCenter } from './components/SovereigntyCenter';
 import { DocumentsTab } from './components/DocumentsTab';
@@ -1027,9 +1028,7 @@ function WalletApp() {
       setStatus('PROVING');
       addLog('🔐 Generating SD-JWT Verifiable Presentation...', 'info');
 
-      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
-        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
-      );
+      const requestedClaims = requestedFields(authRequest).flat();
       const credentialId = capsule?.authorized_requirements?.[0]?.selected_credential_id;
       const presented = credentialId
         ? await walletRef.current!.presentStoredSdJwtVc(
@@ -1208,9 +1207,7 @@ function WalletApp() {
         'info'
       );
 
-      const requestedClaims = authRequest.presentation_definition.input_descriptors.flatMap(
-        (d) => d.constraints?.fields?.flatMap((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
-      );
+      const requestedClaims = requestedFields(authRequest).flat();
       // Do not fall back to numeric age on an old Worker or with a saved policy.
       if (
         isPublicDemoIssuer && data.requestUri &&
@@ -2025,6 +2022,11 @@ function WalletApp() {
               .filter((m): m is StoredCredentialMetadata => !!m);
             return metas.length > 0 ? isSingleUsePresentation(metas) : undefined;
           })()}
+          requestedFields={
+            pendingOid4vp.current?.decisionId === evaluationResult.decisionCapsule.decision_id
+              ? requestedFields(pendingOid4vp.current.request)
+              : undefined
+          }
           key={evaluationResult.decisionCapsule.decision_id}
           onApprove={(presenceProof) => {
             setShowConsent(false);

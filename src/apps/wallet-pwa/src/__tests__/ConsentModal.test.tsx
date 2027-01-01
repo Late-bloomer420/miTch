@@ -315,15 +315,21 @@ describe('ConsentModal — Countdown', () => {
 });
 
 describe('ConsentModal — asked for but not approved', () => {
-  const renderAsking = (requested?: string[]) => {
+  const renderAsking = (requested?: string[], fields?: string[][], proven: string[] = []) => {
     const [requirement] = makeCapsule().authorized_requirements!;
     const capsule = makeCapsule({
       authorized_requirements: [
-        { ...requirement, allowed_claims: ['dateOfBirth'], requested_claims: requested },
+        { ...requirement, allowed_claims: ['dateOfBirth'], proven_claims: proven, requested_claims: requested },
       ],
     });
     return render(
-      <ConsentModal capsule={capsule} reasonCodes={[]} onApprove={vi.fn()} onReject={vi.fn()} />
+      <ConsentModal
+        capsule={capsule}
+        reasonCodes={[]}
+        requestedFields={fields}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+      />
     );
   };
   const chips = () =>
@@ -340,7 +346,22 @@ describe('ConsentModal — asked for but not approved', () => {
 
   it.each([[['dateOfBirth']], [undefined]])('shows no block for %j', (requested) => {
     renderAsking(requested);
-    expect(screen.queryByText(/not approved/i)).toBeNull();
+    expect(screen.queryByText(/not approved|may still see/i)).toBeNull();
+  });
+
+  it('shows an unused alternative apart from the extra requests', () => {
+    renderAsking(['dateOfBirth', 'iss'], [['dateOfBirth', 'iss']]);
+    expect(screen.queryByText(/also asked for/i)).toBeNull();
+    expect(screen.getByText(/may still see such a value/i)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /named as an alternative/i })).toHaveTextContent(
+      '"iss"'
+    );
+  });
+
+  it('says that only the proof is approved when the value was asked for too', () => {
+    renderAsking(['age'], undefined, ['age >= 18']);
+    expect(chips()).toHaveLength(1);
+    expect(chips()[0]).toMatch(/"age" \(value; only the proof is approved\)$/);
   });
 
   it('says that a value can still reach the verifier another way', () => {
@@ -350,12 +371,13 @@ describe('ConsentModal — asked for but not approved', () => {
   });
 
   it('shows verifier-chosen names as quoted, escaped text', () => {
-    renderAsking(['__proto__', 'constructor', 'Date of Birth', 'x"', 'age\u200b', '\u0430ge']);
+    renderAsking(['__proto__', 'constructor', 'Date of Birth', 'x"', 'x\\u{22}', 'age\u200b', '\u0430ge']);
     expect(chips()).toEqual([
       '❌ "__proto__"',
       '❌ "constructor"',
       '❌ "Date of Birth"',
       '❌ "x\\u{22}"',
+      '❌ "x\\u{5c}u{22}"',
       '❌ "age\\u{200b}"',
       '❌ "\\u{430}ge"',
     ]);
