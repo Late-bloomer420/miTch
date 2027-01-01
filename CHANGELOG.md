@@ -9,6 +9,11 @@ What changed on `master`, one line per merged pull request, newest first.
 - Entries are not rewritten after merge. A later correction is a new line that links the earlier PR.
 - The log starts at the evidence baseline of 2026-10-14. Earlier changes: [`docs/SESSION_HISTORY.md`](docs/SESSION_HISTORY.md) and `git log`.
 
+## 2027-01
+
+- fix(deps): raise the glob override to >=15.0.14 <16 to clear the remaining glob advisories
+- test(mock-issuer): use birthdates relative to today in the age checks
+
 ## 2026-12
 
 - fix(deps): raise js-yaml, hono and minimatch overrides for GHSA-2xrw-5p2q-h55j, GHSA-fchq-xxfc-3c5m and three minimatch 11 advisories
