@@ -1,3 +1,4 @@
+import type { AuthorizationRequest } from '@askmi/oid4vp';
 import type { DecisionCapsule } from '@askmi/shared-types';
 
 /**
@@ -25,6 +26,66 @@ export function authorizedDisclosureClaims(
     if (allowed.has(name) && !out.includes(name)) out.push(name);
   }
   return out;
+}
+
+/** Claims the decision allows or answers with a proof, for any of its credentials. */
+export function approvedClaims(
+  capsule: Pick<DecisionCapsule, 'authorized_requirements'> | null | undefined
+): string[] {
+  return [
+    ...new Set(
+      (capsule?.authorized_requirements ?? []).flatMap((r) => [
+        ...(r.allowed_claims ?? []),
+        ...(r.proven_claims ?? []),
+      ])
+    ),
+  ];
+}
+
+/** Claim names per requested field. Several names in one field are alternatives: any one answers it. */
+export function requestedFields(request: AuthorizationRequest): string[][] {
+  return request.presentation_definition.input_descriptors.flatMap(
+    (d) => d.constraints?.fields?.map((f) => f.path.map((p) => p.replace('$.', ''))) ?? []
+  );
+}
+
+/**
+ * Requested claims the decision does not approve, for display.
+ *
+ * With `fields`, a name goes to `alternatives` instead of `extra` when every field that offers
+ * it is already answered by an approved name: the verifier named it, but did not ask for it on
+ * top. A name that is only proven (`age` next to `age >= 18`) stays in
+ * the list, because its value was asked for and is not approved.
+ *
+ * A decision can ask for consent without authorizing any requirement, for example when the
+ * verifier fingerprint does not match. Then `fields` is the only record of the request and
+ * nothing in it is approved.
+ *
+ * This is a statement about the decision, not about what reaches the verifier: fields such
+ * as the issuer are part of every credential, and a value can occur under another name.
+ */
+export function unapprovedClaims(
+  capsule: Pick<DecisionCapsule, 'authorized_requirements'>,
+  fields: readonly (readonly string[])[] = []
+): { extra: string[]; alternatives: string[] } {
+  const approved = new Set(approvedClaims(capsule));
+  const requirements = capsule.authorized_requirements ?? [];
+  const requested = requirements.length
+    ? requirements.flatMap((r) => r.requested_claims ?? [])
+    : fields.flat();
+  const answered = new Set<string>();
+  const open = new Set<string>();
+  for (const field of fields) {
+    const target = field.some((claim) => approved.has(claim)) ? answered : open;
+    field.forEach((claim) => target.add(claim));
+  }
+  const extra: string[] = [];
+  const alternatives: string[] = [];
+  for (const claim of new Set(requested)) {
+    if (approved.has(claim)) continue;
+    (answered.has(claim) && !open.has(claim) ? alternatives : extra).push(claim);
+  }
+  return { extra, alternatives };
 }
 
 /** Authorize a single stored credential for this presentation before opening its payload. */

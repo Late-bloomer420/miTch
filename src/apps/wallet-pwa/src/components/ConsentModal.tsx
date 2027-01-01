@@ -15,6 +15,7 @@ import { DecisionCapsule } from '@askmi/shared-types';
 import { WebAuthnService } from '@askmi/shared-crypto';
 import { SecureZone } from './SecureZone';
 import { translateReason, translateClaim } from '../utils/i18n';
+import { unapprovedClaims } from '../utils/authorized-disclosure';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -33,6 +34,8 @@ interface ConsentModalProps {
    * non-reuse — not merely `poolId`).
    */
   isSingleUse?: boolean;
+  /** Requested fields, each with its alternative claim names. */
+  requestedFields?: string[][];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
   onReportReputation?: () => void;
@@ -145,6 +148,17 @@ function ClaimChips({ claims, variant, caption }: {
   );
 }
 
+/**
+ * The verifier chose the name, so it is always quoted and anything but plain ASCII is
+ * escaped, the backslash included so that an escape cannot be imitated: it must not read
+ * like our own wording or like a claim that is shared.
+ */
+function quoteClaim(name: string): string {
+  const quoted = `"${name.replace(/[^\x20-\x7e]|["\\]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`)}"`;
+  const known = translateClaim(name);
+  return known === name ? quoted : `${known} ${quoted}`;
+}
+
 // Captions that keep "proven" (zero-knowledge, nothing disclosed) visually and
 // verbally distinct from "disclosed" (raw value shared). See MIT-21 finding F1.
 const PROVEN_CAPTION = '✅ Proven — value NOT disclosed';
@@ -152,7 +166,7 @@ const DISCLOSED_CAPTION = '⚠️ Disclosed — raw value shared';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
+export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse, requestedFields, onApprove, onReject, onReportReputation, onLog }: ConsentModalProps) {
 
   const [biometricState, setBiometricState] = useState<BiometricState>('idle');
   const [presenceProof, setPresenceProof] = useState<string | undefined>(undefined);
@@ -161,7 +175,9 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
   const requiresPresence = capsule.requires_presence === true
     || capsule.risk_level === 'HIGH';
 
-  const canApprove = !requiresPresence || biometricState === 'verified';
+  // A decision without any requirement authorizes nothing, so there is nothing to approve.
+  const nothingToApprove = capsule.authorized_requirements?.length === 0;
+  const canApprove = !nothingToApprove && (!requiresPresence || biometricState === 'verified');
 
   const handleBiometricChallenge = useCallback(async () => {
     setBiometricState('pending');
@@ -214,10 +230,12 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
     (capsule.allowed_claims || []).forEach((c: string) => rawClaims.push(c));
   }
 
+  const { extra, alternatives } = unapprovedClaims(capsule, requestedFields);
+  const onlyProven = new Set(provenClaims.map((predicate) => predicate.split(' ')[0]));
   const hasNoClaims = provenClaims.length === 0 && rawClaims.length === 0;
 
   return (
-    <div className="secure-backdrop">
+    <div className="secure-backdrop secure-backdrop--scroll">
       <div className="secure-prompt consent-sheet-enter" ref={promptRef} style={{
         borderTop: `4px solid ${riskColor(capsule.risk_level)}`
       }}>
@@ -296,11 +314,46 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
           )}
 
           {hasNoClaims && (
-            <span className="consent-chip consent-chip--allowed">
-              ✅ ZKP only — no raw data
+            <span
+              className={`consent-chip consent-chip--${nothingToApprove ? 'blocked' : 'allowed'}`}
+            >
+              {nothingToApprove
+                ? 'Nothing is approved for this request'
+                : '✅ ZKP only — no raw data'}
             </span>
           )}
         </div>
+
+        {extra.length > 0 && (
+          <div role="group" aria-label="Also asked for, not approved" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 8, letterSpacing: 1 }}>
+              ALSO ASKED FOR, NOT APPROVED
+            </div>
+            <ClaimChips
+              claims={extra.map((c) =>
+                onlyProven.has(c) ? `${quoteClaim(c)} (value; only the proof is approved)` : quoteClaim(c)
+              )}
+              variant="blocked"
+            />
+          </div>
+        )}
+
+        {alternatives.length > 0 && (
+          <div role="group" aria-label="Named as an alternative, not approved" style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 10, color: '#888', marginBottom: 6, letterSpacing: 1 }}>
+              NAMED AS AN ALTERNATIVE, NOT APPROVED
+            </div>
+            <ClaimChips claims={alternatives.map(quoteClaim)} variant="blocked" />
+          </div>
+        )}
+
+        {!nothingToApprove && extra.length + alternatives.length > 0 && (
+          <div style={{ fontSize: 10, color: '#888', marginBottom: 14 }}>
+            You are not approving these requests. The verifier may still see such a value if it is
+            inside something you approve or a fixed part of the credential, such as its issuer and
+            type.
+          </div>
+        )}
 
         {/* Inc 3 — DataFlow Transparency: honest linkability statement.
             Factual only, no risk-score. Rendered solely when the caller knows
@@ -430,12 +483,16 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
               disabled={!canApprove}
               className="btn-approve"
               title={
-                !canApprove
+                nothingToApprove
+                  ? 'Nothing is approved for this request'
+                  : !canApprove
                   ? 'Biometrics required — verify first'
                   : 'Confirm disclosure'
               }
             >
-              {requiresPresence && biometricState !== 'verified'
+              {nothingToApprove
+                ? 'Nothing to approve'
+                : requiresPresence && biometricState !== 'verified'
                 ? '🔒 Biometrics Required'
                 : '✅ Approve Disclosure'}
             </button>

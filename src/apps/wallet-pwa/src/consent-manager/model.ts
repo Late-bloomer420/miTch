@@ -43,7 +43,7 @@ function uniqueOrdered(values: string[]): string[] {
   return out;
 }
 
-function extractRequestedClaims(request?: VerifierRequest | null): string[] {
+export function extractRequestedClaims(request?: VerifierRequest | null): string[] {
   if (!request) return [];
   if (request.requirements?.length) {
     return uniqueOrdered(request.requirements.flatMap(req => req.requestedClaims ?? []));
@@ -51,7 +51,7 @@ function extractRequestedClaims(request?: VerifierRequest | null): string[] {
   return uniqueOrdered(request.requestedClaims ?? []);
 }
 
-function extractRequestedProvenClaims(request?: VerifierRequest | null): string[] {
+export function extractRequestedProvenClaims(request?: VerifierRequest | null): string[] {
   if (!request) return [];
   if (request.requirements?.length) {
     return uniqueOrdered(request.requirements.flatMap(req => req.requestedProvenClaims ?? []));

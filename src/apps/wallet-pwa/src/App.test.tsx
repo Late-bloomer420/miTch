@@ -1029,6 +1029,90 @@ describe('G-03 — Wallet App', () => {
     }
   });
 
+  it('does not list an unused alternative path of an answered field as an extra request', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    window.history.replaceState(
+      {},
+      '',
+      '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    const prompt = makePromptResult('PROMPT');
+    prompt.decisionCapsule!.authorized_requirements[0].requested_claims = ['age', "$['age']", 'sub'];
+    walletServiceMockState.evaluateRequest.mockResolvedValue(prompt);
+    const jsonFetch = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await jsonFetch(input, init);
+        if (!String(input).includes('/authorize')) return res;
+        const body = await res.json();
+        body.authRequest.presentation_definition.input_descriptors[0].constraints.fields = [
+          { path: ['$.age', "$['age']"] },
+          { path: ['$.sub'] },
+        ];
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as unknown as typeof fetch
+    );
+
+    render(<App />);
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+
+    const extra = await screen.findByRole('group', { name: /also asked for, not approved/i });
+    expect(extra.querySelectorAll('.consent-chip')).toHaveLength(1);
+    expect(extra).toHaveTextContent('"sub"');
+    expect(walletServiceMockState.evaluateRequest.mock.lastCall?.[0]).toMatchObject({
+      requestedClaims: ['age', "$['age']", 'sub'],
+    });
+  });
+
+  it('shows what was asked for when the decision authorizes no requirement', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    window.history.replaceState(
+      {},
+      '',
+      '/?endpoint=https://verifier.test&scenario=liquor-store&verifier=did:askmi:verifier-liquor-store&sessionId=flow-session-123'
+    );
+    // What the engine returns when the verifier fingerprint is missing or does not match.
+    const prompt = makePromptResult('PROMPT');
+    prompt.reasonCodes = ['FINGERPRINT_MISMATCH'];
+    prompt.decisionCapsule!.authorized_requirements = [];
+    walletServiceMockState.evaluateRequest.mockResolvedValue(prompt);
+
+    render(<App />);
+    const acceptButton = await screen.findByRole('button', { name: /Accept & Prove/i });
+    await waitFor(() => expect(acceptButton).not.toBeDisabled());
+    fireEvent.click(acceptButton);
+
+    const extra = await screen.findByRole('group', { name: /also asked for, not approved/i });
+    expect(extra).toHaveTextContent('"age"');
+    expect(screen.getByText(/nothing is approved for this request/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ZKP only/i)).toBeNull();
+    expect(screen.getByText(/could not be confirmed by the fingerprint/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /nothing to approve/i }));
+    expect(walletServiceMockState.presentStoredSdJwtVc).not.toHaveBeenCalled();
+  });
+
+  it('shows what was asked for in a wallet scenario without a requirement', async () => {
+    await bootstrapFetchMocks('PROMPT');
+    const prompt = makePromptResult('PROMPT');
+    prompt.decisionCapsule!.authorized_requirements = [];
+    walletServiceMockState.evaluateRequest.mockImplementation(async (request) => {
+      return { ...prompt, originalRequest: request };
+    });
+    render(<App />);
+    await openWalletPage('Requests');
+    fireEvent.click(document.getElementById('btn-doctor-login')!);
+
+    const extra = await screen.findByRole('group', { name: /also asked for, not approved/i });
+    expect(extra).toHaveTextContent('"age >= 18"');
+    expect(extra).toHaveTextContent('"licenseId"');
+    // Approving would still send the verifier an empty presentation.
+    expect(screen.getByRole('button', { name: /nothing to approve/i })).toBeDisabled();
+    expect(screen.queryByText(/may still see such a value/i)).toBeNull();
+  });
+
   it('persists a DENIED receipt when the verifier rejects the presentation', async () => {
     await bootstrapFetchMocks('ALLOW');
     window.history.replaceState(
