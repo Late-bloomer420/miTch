@@ -49,6 +49,7 @@ import { GuidedDemoMode, type DemoStep } from './components/GuidedDemoMode';
 import { buildSessionCleanup, type AuthorizationRequest } from '@askmi/oid4vp';
 import type { ConsentReceipt } from '@askmi/oid4vp';
 import { requestedFields } from './utils/authorized-disclosure';
+import { extractRequestedClaims, extractRequestedProvenClaims } from './consent-manager/model';
 import { DataFlowPanel } from './components/DataFlowPanel';
 import { SovereigntyCenter } from './components/SovereigntyCenter';
 import { DocumentsTab } from './components/DocumentsTab';
@@ -2022,11 +2023,18 @@ function WalletApp() {
               .filter((m): m is StoredCredentialMetadata => !!m);
             return metas.length > 0 ? isSingleUsePresentation(metas) : undefined;
           })()}
-          requestedFields={
-            pendingOid4vp.current?.decisionId === evaluationResult.decisionCapsule.decision_id
-              ? requestedFields(pendingOid4vp.current.request)
-              : undefined
-          }
+          requestedFields={(() => {
+            const pending = pendingOid4vp.current;
+            if (pending?.decisionId === evaluationResult.decisionCapsule.decision_id) {
+              return requestedFields(pending.request);
+            }
+            // The request this decision is about, never whichever was started last.
+            const request = evaluationResult.originalRequest;
+            return [
+              ...extractRequestedClaims(request),
+              ...extractRequestedProvenClaims(request),
+            ].map((claim) => [claim]);
+          })()}
           key={evaluationResult.decisionCapsule.decision_id}
           onApprove={(presenceProof) => {
             setShowConsent(false);

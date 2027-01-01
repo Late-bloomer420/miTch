@@ -211,6 +211,13 @@ describe('unapprovedClaims', () => {
     ).toEqual(['age']);
   });
 
+  it('falls back to the requested fields when the decision authorizes no requirement', () => {
+    expect(unapprovedClaims({ authorized_requirements: [] }, [['age', 'dob'], ['sub']])).toEqual({
+      extra: ['age', 'dob', 'sub'],
+      alternatives: [],
+    });
+  });
+
   it('reads the alternatives of each requested field', () => {
     const request = {
       presentation_definition: {

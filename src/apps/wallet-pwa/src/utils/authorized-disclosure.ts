@@ -57,6 +57,10 @@ export function requestedFields(request: AuthorizationRequest): string[][] {
  * top. A name that is only proven (`age` next to `age >= 18`) stays in
  * the list, because its value was asked for and is not approved.
  *
+ * A decision can ask for consent without authorizing any requirement, for example when the
+ * verifier fingerprint does not match. Then `fields` is the only record of the request and
+ * nothing in it is approved.
+ *
  * This is a statement about the decision, not about what reaches the verifier: fields such
  * as the issuer are part of every credential, and a value can occur under another name.
  */
@@ -65,9 +69,10 @@ export function unapprovedClaims(
   fields: readonly (readonly string[])[] = []
 ): { extra: string[]; alternatives: string[] } {
   const approved = new Set(approvedClaims(capsule));
-  const requested = (capsule.authorized_requirements ?? []).flatMap(
-    (r) => r.requested_claims ?? []
-  );
+  const requirements = capsule.authorized_requirements ?? [];
+  const requested = requirements.length
+    ? requirements.flatMap((r) => r.requested_claims ?? [])
+    : fields.flat();
   const answered = new Set<string>();
   const open = new Set<string>();
   for (const field of fields) {

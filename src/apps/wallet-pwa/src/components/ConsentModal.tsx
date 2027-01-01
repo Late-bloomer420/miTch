@@ -34,7 +34,7 @@ interface ConsentModalProps {
    * non-reuse — not merely `poolId`).
    */
   isSingleUse?: boolean;
-  /** Requested fields with their alternative claim names, when the request format has them. */
+  /** Requested fields, each with its alternative claim names. */
   requestedFields?: string[][];
   onApprove: (presenceProof?: string) => void;
   onReject: () => void;
@@ -175,7 +175,9 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
   const requiresPresence = capsule.requires_presence === true
     || capsule.risk_level === 'HIGH';
 
-  const canApprove = !requiresPresence || biometricState === 'verified';
+  // A decision without any requirement authorizes nothing, so there is nothing to approve.
+  const nothingToApprove = capsule.authorized_requirements?.length === 0;
+  const canApprove = !nothingToApprove && (!requiresPresence || biometricState === 'verified');
 
   const handleBiometricChallenge = useCallback(async () => {
     setBiometricState('pending');
@@ -312,8 +314,12 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
           )}
 
           {hasNoClaims && (
-            <span className="consent-chip consent-chip--allowed">
-              ✅ ZKP only — no raw data
+            <span
+              className={`consent-chip consent-chip--${nothingToApprove ? 'blocked' : 'allowed'}`}
+            >
+              {nothingToApprove
+                ? 'Nothing is approved for this request'
+                : '✅ ZKP only — no raw data'}
             </span>
           )}
         </div>
@@ -341,7 +347,7 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
           </div>
         )}
 
-        {extra.length + alternatives.length > 0 && (
+        {!nothingToApprove && extra.length + alternatives.length > 0 && (
           <div style={{ fontSize: 10, color: '#888', marginBottom: 14 }}>
             You are not approving these requests. The verifier may still see such a value if it is
             inside something you approve or a fixed part of the credential, such as its issuer and
@@ -477,12 +483,16 @@ export function ConsentModal({ capsule, reasonCodes, timeoutMinutes, isSingleUse
               disabled={!canApprove}
               className="btn-approve"
               title={
-                !canApprove
+                nothingToApprove
+                  ? 'Nothing is approved for this request'
+                  : !canApprove
                   ? 'Biometrics required — verify first'
                   : 'Confirm disclosure'
               }
             >
-              {requiresPresence && biometricState !== 'verified'
+              {nothingToApprove
+                ? 'Nothing to approve'
+                : requiresPresence && biometricState !== 'verified'
                 ? '🔒 Biometrics Required'
                 : '✅ Approve Disclosure'}
             </button>

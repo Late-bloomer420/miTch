@@ -106,6 +106,7 @@ export function translateClaim(claimKey: string, lang: LanguageCode = getBrowser
 const REASON_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     en: {
         'CONSENT_REQUIRED': '✋ Explicit consent required',
+        'FINGERPRINT_MISMATCH': '⚠️ This verifier could not be confirmed by the fingerprint in your rule',
         'SENSITIVE_CLAIM': '⚠️ Contains sensitive data',
         'PRESENCE_REQUIRED': '🔐 Biometric presence required',
         'HIGH_RISK_VERIFIER': '🚨 Unknown / high-risk verifier',
@@ -116,6 +117,7 @@ const REASON_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     },
     de: {
         'CONSENT_REQUIRED': '✋ Explizite Zustimmung erforderlich',
+        'FINGERPRINT_MISMATCH': '⚠️ Dieser Verifier konnte nicht über den Fingerabdruck in deiner Regel bestätigt werden',
         'SENSITIVE_CLAIM': '⚠️ Enthält sensible Daten',
         'PRESENCE_REQUIRED': '🔐 Biometrische Anwesenheit erforderlich',
         'HIGH_RISK_VERIFIER': '🚨 Unbekannter / risikobehafteter Verifier',
@@ -126,6 +128,7 @@ const REASON_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     },
     es: {
         'CONSENT_REQUIRED': '✋ Se requiere consentimiento explícito',
+        'FINGERPRINT_MISMATCH': '⚠️ No se pudo confirmar este verificador con la huella de tu regla',
         'SENSITIVE_CLAIM': '⚠️ Contiene datos sensibles',
         'PRESENCE_REQUIRED': '🔐 Presencia biométrica requerida',
         'HIGH_RISK_VERIFIER': '🚨 Verificador desconocido / alto riesgo',
@@ -136,6 +139,7 @@ const REASON_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
     },
     nl: {
         'CONSENT_REQUIRED': '✋ Expliciete toestemming vereist',
+        'FINGERPRINT_MISMATCH': '⚠️ Deze verificateur kon niet worden bevestigd met de vingerafdruk in je regel',
         'SENSITIVE_CLAIM': '⚠️ Bevat gevoelige gegevens',
         'PRESENCE_REQUIRED': '🔐 Biometrische aanwezigheid vereist',
         'HIGH_RISK_VERIFIER': '🚨 Onbekende / hoog-risico verificateur',
