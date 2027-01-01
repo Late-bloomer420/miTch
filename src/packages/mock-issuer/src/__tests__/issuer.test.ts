@@ -6,6 +6,12 @@ import {
   createAgeProofPresentation,
 } from '../index';
 
+/** Relative to today: a fixed birthdate grows past the limit and breaks the test one day. */
+function bornYearsAgo(years: number): Date {
+  const today = new Date();
+  return new Date(today.getFullYear() - years, today.getMonth(), today.getDate());
+}
+
 describe('MockGovernmentIssuer', () => {
   let issuer: MockGovernmentIssuer;
 
@@ -31,16 +37,16 @@ describe('MockGovernmentIssuer', () => {
   });
 
   it('should compute isOver18 predicate correctly', () => {
-    const over18 = new Date('1990-01-01');
-    const under18 = new Date('2010-01-01');
+    const over18 = bornYearsAgo(19);
+    const under18 = bornYearsAgo(17);
 
     expect(computeAgeProof(over18, 18)).toBe(true);
     expect(computeAgeProof(under18, 18)).toBe(false);
   });
 
   it('should compute isOver21 predicate correctly', () => {
-    const over21 = new Date('2000-01-01');
-    const under21 = new Date('2006-01-01');
+    const over21 = bornYearsAgo(22);
+    const under21 = bornYearsAgo(20);
 
     expect(computeAgeProof(over21, 21)).toBe(true);
     expect(computeAgeProof(under21, 21)).toBe(false);
@@ -150,18 +156,18 @@ describe('computeAgeProof', () => {
   });
 
   it('should return false for age < required', () => {
-    const birthdate = new Date('2010-01-01');
+    const birthdate = bornYearsAgo(17);
     expect(computeAgeProof(birthdate, 18)).toBe(false);
     expect(computeAgeProof(birthdate, 21)).toBe(false);
   });
 
   it('should handle different required ages', () => {
-    const birthdate = new Date('2000-06-15'); // Person is ~25-26 years old in 2026
+    const birthdate = bornYearsAgo(26);
 
     expect(computeAgeProof(birthdate, 16)).toBe(true);
     expect(computeAgeProof(birthdate, 18)).toBe(true);
     expect(computeAgeProof(birthdate, 21)).toBe(true);
-    expect(computeAgeProof(birthdate, 25)).toBe(true); // Now 25-26 years old
+    expect(computeAgeProof(birthdate, 25)).toBe(true);
     expect(computeAgeProof(birthdate, 30)).toBe(false); // Not yet 30
   });
 });
