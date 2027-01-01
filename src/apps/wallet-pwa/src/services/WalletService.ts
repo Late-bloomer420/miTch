@@ -52,7 +52,7 @@ import {
   MDL_DOCTYPE,
   MDL_NAMESPACE,
 } from '@askmi/mdoc';
-import { authorizeStoredPresentation } from '../utils/authorized-disclosure';
+import { approvedClaims, authorizeStoredPresentation } from '../utils/authorized-disclosure';
 import { CONFIG } from '../config';
 import {
   isPublicDemoAgeCredential,
@@ -1108,14 +1108,6 @@ export class WalletService {
     return Array.from(new Set([...fromRequirements, ...legacy]));
   }
 
-  /** Claims the policy actually authorized (allowed + proven), from the decision capsule. */
-  private collectAuthorizedClaims(result: PolicyEvaluationResult): string[] {
-    const reqs = result.decisionCapsule?.authorized_requirements ?? [];
-    return Array.from(
-      new Set(reqs.flatMap((r) => [...(r.allowed_claims ?? []), ...(r.proven_claims ?? [])]))
-    );
-  }
-
   /**
    * Layer-2 visibility (G-140 PR1): append a neutral, PII-minimal disclosure-decision
    * event for every verdict. Best-effort — must never break the fail-closed eval path.
@@ -1126,7 +1118,7 @@ export class WalletService {
   ): Promise<void> {
     try {
       const requested = this.collectRequestedClaims(request);
-      const authorized = this.collectAuthorizedClaims(result);
+      const authorized = approvedClaims(result.decisionCapsule);
       const denied = requested.filter((claim) => !authorized.includes(claim));
       const decisionId =
         result.decisionCapsule?.decision_id ?? `eval-${request.nonce ?? crypto.randomUUID()}`;

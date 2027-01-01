@@ -27,22 +27,34 @@ export function authorizedDisclosureClaims(
   return out;
 }
 
+/** Claims the decision allows or answers with a proof, for any of its credentials. */
+export function approvedClaims(
+  capsule: Pick<DecisionCapsule, 'authorized_requirements'> | null | undefined
+): string[] {
+  return [
+    ...new Set(
+      (capsule?.authorized_requirements ?? []).flatMap((r) => [
+        ...(r.allowed_claims ?? []),
+        ...(r.proven_claims ?? []),
+      ])
+    ),
+  ];
+}
+
 /**
- * Requested claims the decision neither allows nor answers with a proof, for display.
+ * Requested claims the decision does not approve, for display.
  *
- * Covers the decision as a whole: a claim approved for one credential is approved.
  * This is a statement about the decision, not about what reaches the verifier: fields such
  * as the issuer are part of every credential, and a value can occur under another name.
  */
 export function unapprovedClaims(
   capsule: Pick<DecisionCapsule, 'authorized_requirements'>
 ): string[] {
-  const requirements = capsule.authorized_requirements ?? [];
-  const approved = new Set(
-    requirements.flatMap((r) => [...(r.allowed_claims ?? []), ...(r.proven_claims ?? [])])
+  const approved = new Set(approvedClaims(capsule));
+  const requested = (capsule.authorized_requirements ?? []).flatMap(
+    (r) => r.requested_claims ?? []
   );
-  const requested = new Set(requirements.flatMap((r) => r.requested_claims ?? []));
-  return [...requested].filter((claim) => !approved.has(claim));
+  return [...new Set(requested)].filter((claim) => !approved.has(claim));
 }
 
 /** Authorize a single stored credential for this presentation before opening its payload. */
