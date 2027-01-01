@@ -11,6 +11,7 @@ What changed on `master`, one line per merged pull request, newest first.
 
 ## 2027-01
 
+- fix(deps): raise the glob override to >=15.0.14 <16 to clear the remaining glob advisories
 - test(mock-issuer): use birthdates relative to today in the age checks
 
 ## 2026-12
