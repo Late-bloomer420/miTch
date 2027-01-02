@@ -9,9 +9,9 @@
  * (which JSON-serializes its payloads).
  *
  * Raw IndexedDB, mirroring `secure-storage/BrowserIndexedDBAdapter.ts`. Keyed by
- * `credentialId`, with a secondary `poolId` index so a whole batch pool can be
- * shredded in one range delete. All ops degrade to no-ops where IndexedDB is
- * unavailable (the in-memory cache in WalletService remains the session path).
+ * `credentialId`. The `poolId` index is unused but part of the stored schema. All ops
+ * degrade to no-ops where IndexedDB is unavailable (the in-memory cache in WalletService
+ * remains the session path).
  */
 
 import { holderDatabaseName } from '../runtime';
@@ -94,27 +94,6 @@ export async function deleteKey(credentialId: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).delete(credentialId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-/** Shred every holder key in a batch pool (whole-pool lifecycle cleanup) via the poolId index. */
-export async function deletePoolKeys(poolId: string): Promise<void> {
-  if (!idbAvailable()) return;
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const index = tx.objectStore(STORE_NAME).index('poolId');
-    const cursorReq = index.openCursor(IDBKeyRange.only(poolId));
-    cursorReq.onsuccess = () => {
-      const cursor = cursorReq.result;
-      if (cursor) {
-        cursor.delete();
-        cursor.continue();
-      }
-    };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);

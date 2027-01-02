@@ -12,7 +12,7 @@ import {
   putKey,
   getKey,
   deleteKey,
-  deletePoolKeys,
+  deleteAllKeys,
   __resetConnectionForTests,
   type StoredHolderKey,
 } from '../utils/crypto-db';
@@ -63,15 +63,15 @@ describe('crypto-db (holder key custody)', () => {
     expect(await getKey('cred-1')).toBeUndefined();
   });
 
-  it('deletePoolKeys shreds every member of a pool but leaves others', async () => {
+  it('deleteAllKeys shreds the keys of every pool', async () => {
     await putKey(await makeRecord('a0', 'pool-A'));
     await putKey(await makeRecord('a1', 'pool-A'));
     await putKey(await makeRecord('b0', 'pool-B'));
 
-    await deletePoolKeys('pool-A');
+    await deleteAllKeys();
 
     expect(await getKey('a0')).toBeUndefined();
     expect(await getKey('a1')).toBeUndefined();
-    expect(await getKey('b0')).toBeDefined();
+    expect(await getKey('b0')).toBeUndefined();
   });
 });

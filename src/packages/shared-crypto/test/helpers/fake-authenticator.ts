@@ -3,6 +3,9 @@
  * navigator.credentials.create/get the way a browser passkey does, including
  * DER-encoded signatures over authenticatorData || SHA-256(clientDataJSON).
  */
+import { vi } from 'vitest';
+import { WebAuthnService } from '../../src/webauthn';
+
 const enc = new TextEncoder();
 
 export const b64url = (bytes: Uint8Array) =>
@@ -100,4 +103,15 @@ export async function fakePlatformAuthenticator(opts: { exposePublicKey?: boolea
     },
   };
   return { ...pair, credentials };
+}
+
+/** Enrolls a wallet identity, then lets the authenticator answer with `get`. */
+export async function enrollThenAnswerWith(get: ReturnType<typeof vi.fn>) {
+  const auth = await fakePlatformAuthenticator();
+  vi.stubGlobal('PublicKeyCredential', class {});
+  vi.stubGlobal('location', { hostname: 'wallet.example', origin: 'https://wallet.example' });
+  vi.stubGlobal('navigator', { credentials: auth.credentials });
+  const registration = await WebAuthnService.registerIdentityKey('wallet.example');
+  vi.stubGlobal('navigator', { credentials: { ...auth.credentials, get } });
+  return registration;
 }

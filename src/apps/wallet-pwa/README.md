@@ -31,7 +31,8 @@ App; started by `pnpm dev:wallet` / `pnpm demo`
 ## Limits and open points
 
 - `WalletService.ts` is a large class; decomposition plan: `docs/03-architecture/mvp/ADR-013_WalletService_Monolith_Decomposition_Strategy.md`.
-- Single-use presentation (#171) and reset isolation (#357/#359) are open on master.
+- Single-use presentation (#171) is open on master.
+- A wallet reset deletes logically, not physically. Remaining limits: `docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md`.
 - Tests run in jsdom with `fake-indexeddb` (see CLAUDE.md).
 
 ## Not for

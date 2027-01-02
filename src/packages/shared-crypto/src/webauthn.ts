@@ -10,7 +10,8 @@
  *   - Kein Server-Roundtrip für die Challenge (lokal generiert)
  *   - userVerification: 'required' → erzwingt PIN/Biometrie auf Gerät
  *   - Fallback: wenn navigator.credentials nicht verfügbar (Node/Test),
- *     wird eine deterministisch signierte Software-Signatur genutzt
+ *     wird eine Software-Signatur genutzt. Als Presence-Proof gilt sie nur,
+ *     solange kein Passkey registriert ist
  *
  * Produktionshinweis:
  *   - rpId muss dem echten Hostname entsprechen (keine localhost-Probleme)
@@ -88,6 +89,15 @@ async function savePasskeyMeta(meta: PasskeyRegistration): Promise<void> {
   }
 }
 
+/**
+ * Without IndexedDB (Node) nothing can be registered. A database that cannot be opened is
+ * unknown, not empty: callers must not treat this device as unregistered.
+ */
+function nullWithoutIndexedDb(error: unknown): null {
+  if (typeof indexedDB === 'undefined') return null;
+  throw error;
+}
+
 async function loadPasskeyMeta(): Promise<PasskeyRegistration | null> {
   try {
     const db = await getPasskeyDB();
@@ -101,8 +111,8 @@ async function loadPasskeyMeta(): Promise<PasskeyRegistration | null> {
       };
       request.onerror = () => reject(request.error);
     });
-  } catch {
-    return null;
+  } catch (error) {
+    return nullWithoutIndexedDb(error);
   }
 }
 
@@ -136,8 +146,8 @@ async function loadIdentityKeyMeta(): Promise<PasskeyRegistration | null> {
       };
       request.onerror = () => reject(request.error);
     });
-  } catch {
-    return null;
+  } catch (error) {
+    return nullWithoutIndexedDb(error);
   }
 }
 
@@ -170,12 +180,18 @@ function isWebAuthnAvailable(): boolean {
 // ── Software-Fallback (Test / Node / ältere Browser) ────────────────────────
 
 /**
- * Wird nur verwendet wenn navigator.credentials nicht verfügbar.
+ * Wird nur verwendet wenn navigator.credentials nicht verfügbar. Für Presence-Proofs darf
+ * außerdem kein Passkey registriert sein.
  * Erzeugt eine deterministisch signierte Attestation über WebCrypto.
  * KEIN echter Presence-Proof — nur für Demo/Test-Environments.
  */
 class SoftwareFallback {
   private static keyPair: CryptoKeyPair | null = null;
+
+  /** Signatures of two identities must not come from the same key. */
+  static forgetKey(): void {
+    this.keyPair = null;
+  }
 
   static async getOrCreateKey(): Promise<CryptoKeyPair> {
     if (!this.keyPair) {
@@ -489,9 +505,22 @@ export class WebAuthnService {
     decisionId: string,
     timeoutMinutes: number = 0
   ): Promise<PresenceProof> {
+    // Only the passkey registered for this wallet counts. The authenticator may still hold
+    // passkeys of an identity that was reset, and an open request would accept those too.
+    const registeredIds = [await loadIdentityKeyMeta(), await loadPasskeyMeta()].flatMap((meta) =>
+      meta && meta.credentialId !== 'software-fallback' ? [meta.credentialId] : []
+    );
     if (!isWebAuthnAvailable()) {
+      // WebAuthn can be switched off after the enrollment. That must not open the wallet.
+      if (registeredIds.length > 0) {
+        throw new Error('WEBAUTHN_UNAVAILABLE: this browser cannot use the registered passkey.');
+      }
       return SoftwareFallback.sign(decisionId);
     }
+    if (registeredIds.length === 0) {
+      throw new Error('WEBAUTHN_NOT_REGISTERED: no passkey is registered for this wallet.');
+    }
+    const isRegisteredId = (id: string) => registeredIds.includes(id);
 
     // Check Cache if timeout is configured
     if (timeoutMinutes > 0) {
@@ -500,7 +529,9 @@ export class WebAuthnService {
         try {
           const cachedSession = JSON.parse(cachedSessionRaw);
           const ageMinutes = (Date.now() - cachedSession.timestamp) / (1000 * 60);
-          if (ageMinutes <= timeoutMinutes) {
+          if (!isRegisteredId(cachedSession.credentialId)) {
+            sessionStorage.removeItem(ASKMI_STORAGE_KEYS.webauthnSession);
+          } else if (ageMinutes <= timeoutMinutes) {
             console.log(
               `[WebAuthn] ⚡ Using cached biometric session (age: ${ageMinutes.toFixed(1)}m / ${timeoutMinutes}m limit)`
             );
@@ -530,17 +561,10 @@ export class WebAuthnService {
     const challengeBytes = new TextEncoder().encode(decisionId);
 
     const rpId = location.hostname;
-    const existingPasskey = await loadPasskeyMeta();
-
-    const allowCredentials: PublicKeyCredentialDescriptor[] =
-      existingPasskey && existingPasskey.credentialId !== 'software-fallback'
-        ? [
-            {
-              type: 'public-key',
-              id: base64urlToBuffer(existingPasskey.credentialId),
-            },
-          ]
-        : []; // Leer = Browser zeigt alle verfügbaren Passkeys
+    const allowCredentials: PublicKeyCredentialDescriptor[] = registeredIds.map((id) => ({
+      type: 'public-key',
+      id: base64urlToBuffer(id),
+    }));
 
     const getOptions: PublicKeyCredentialRequestOptions = {
       rpId,
@@ -565,15 +589,20 @@ export class WebAuthnService {
         throw new Error('WEBAUTHN_SECURITY_ERROR: rpId mismatch or insecure context.');
       }
       if (errName === 'InvalidStateError' || errName === 'NotSupportedError') {
-        // Falls der registrierte Passkey hier nicht greift (z.b. Cross-Device Versuch
-        // von einem iPad, das den lokalen IndexedDB Passkey vom iPhone nicht hat),
-        // probieren wir es nochmal OHNE Einschränkung (allowCredentials: []),
-        // damit das OS den QR-Code Dialog für Cross-Device Auth anbietet.
+        // Kann dieses Gerät den registrierten Passkey nicht selbst nutzen, fragen wir noch
+        // einmal OHNE Einschränkung (allowCredentials: []), damit das OS den QR-Code-Dialog
+        // für ein anderes Gerät anbietet. Akzeptiert wird nur der registrierte Passkey.
         console.warn(
           '[WebAuthn] Local passkey failed or not supported. Falling back to cross-device (QR) flow...'
         );
         try {
-          return await this.provePresenceCrossDeviceFallback(decisionId, rpId, challengeBytes);
+          const proof = await this.provePresenceCrossDeviceFallback(
+            decisionId,
+            rpId,
+            challengeBytes
+          );
+          if (!isRegisteredId(proof.credentialId)) throw new Error('unregistered passkey');
+          return proof;
         } catch (fallbackErr) {
           console.error('[WebAuthn] Cross-device fallback also failed:', fallbackErr);
           throw new Error(
@@ -591,6 +620,9 @@ export class WebAuthnService {
       );
     }
 
+    if (!isRegisteredId(bufferToBase64url(assertion.rawId))) {
+      throw new Error('WEBAUTHN_UNREGISTERED_CREDENTIAL: this passkey does not belong to the wallet.');
+    }
     const response = assertion.response as AuthenticatorAssertionResponse;
 
     const proof: PresenceProof = {
@@ -620,6 +652,7 @@ export class WebAuthnService {
   /**
    * Fallback for Cross-Device Flow (e.g. scanning QR code with iPad)
    * Omits allowCredentials so the OS prompts for any available authenticator.
+   * The caller must check that the returned credentialId is registered.
    */
   static async provePresenceCrossDeviceFallback(
     decisionId: string,
@@ -694,18 +727,21 @@ export class WebAuthnService {
    * ihn dort manuell löschen.
    */
   static async clearRegistration(): Promise<void> {
+    SoftwareFallback.forgetKey();
     try {
       const db = await getPasskeyDB();
-      return new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(PASSKEY_STORE_NAME, 'readwrite');
         const store = tx.objectStore(PASSKEY_STORE_NAME);
         store.delete(PASSKEY_STORAGE_KEY);
-        const request = store.delete(IDENTITY_KEY_STORAGE_KEY);
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
+        store.delete(IDENTITY_KEY_STORAGE_KEY);
+        // A successful request can still be rolled back, only the transaction is final.
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
       });
-    } catch {
-      // ignore
+    } catch (error) {
+      nullWithoutIndexedDb(error);
     }
   }
 }

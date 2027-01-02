@@ -1,6 +1,6 @@
 /**
- * RC05-DEL-01: data of the old identity must not survive an explicit wallet
- * reset. Reproduced in Chromium at 50a278a (see docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md):
+ * Data of the old identity must not survive an explicit wallet
+ * reset (see docs/qa/WALLET_RESET_ISOLATION_2026-12-09.md):
  * holder private keys, the in-memory audit log and the consent receipt history all
  * stayed visible to the re-enrolled identity in the same tab.
  */
@@ -8,6 +8,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { generateKeyPair } from '@askmi/shared-crypto';
 import { WalletService } from '../services/WalletService';
+import { adoptIdentityEpoch, isSessionOfOldIdentity } from '../utils/identity-epoch';
 import * as cryptoDb from '../utils/crypto-db';
 import { putKey, getKey, __resetConnectionForTests } from '../utils/crypto-db';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../consent-manager/receipt-store';
 
 const PIN = 'test-pin-1234';
+const EPOCH = 'mitch_wallet_v1:identity-epoch';
 const SALT = 'test-salt-for-unit-tests-v1';
 const OLD_VERIFIER = 'did:askmi:verifier-liquor-store';
 
@@ -37,7 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
+describe('resetWallet removes data of the old identity', () => {
   it('shreds every stored holder private key', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);
@@ -48,6 +50,49 @@ describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
 
     expect(await getKey('a-1')).toBeUndefined();
     expect(await getKey('a-2')).toBeUndefined();
+  });
+
+  it('marks the session data of every tab as old before it deletes anything', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    adoptIdentityEpoch();
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      expect(isSessionOfOldIdentity()).toBe(true);
+      throw new Error('tab closed here');
+    });
+    expect(isSessionOfOldIdentity()).toBe(false);
+    await expect(wallet.resetWallet()).rejects.toThrow();
+    expect(isSessionOfOldIdentity()).toBe(true);
+  });
+
+  it('marks a tab as old that started while the wipe was running', async () => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const deleteAllKeys = cryptoDb.deleteAllKeys;
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      adoptIdentityEpoch();
+      await deleteAllKeys();
+    });
+    await wallet.resetWallet();
+    expect(isSessionOfOldIdentity()).toBe(true);
+  });
+
+  it.each([
+    ['succeeds', undefined],
+    ['fails', new Error('blocked')],
+  ])('marks the wipe as running until it %s', async (_, failure) => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const deleteAllKeys = cryptoDb.deleteAllKeys;
+    let during: string | null = null;
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      during = localStorage.getItem(EPOCH);
+      if (failure) throw failure;
+      await deleteAllKeys();
+    });
+    await wallet.resetWallet().catch(() => {});
+    expect(during).toMatch(/^wiping:/);
+    expect(localStorage.getItem(EPOCH)).toMatch(/^(?!wiping:)./);
   });
 
   it('starts the re-enrolled identity with an empty audit log', async () => {
@@ -73,7 +118,7 @@ describe('RC05-DEL-01: resetWallet removes data of the old identity', () => {
   });
 });
 
-describe('RC05-DEL-01: a partial reset is reported, not hidden', () => {
+describe('a partial reset is reported, not hidden', () => {
   it('throws when holder-key shredding fails, but still drops the audit log', async () => {
     const wallet = new WalletService();
     await wallet.initialize(PIN, SALT);
@@ -97,7 +142,7 @@ describe('RC05-DEL-01: a partial reset is reported, not hidden', () => {
   });
 });
 
-describe('RC05-DEL-01: consent receipt history', () => {
+describe('consent receipt history', () => {
   it('clearConsentReceiptHistory removes session and in-memory history', () => {
     appendConsentReceiptHistory({
       receipt: {
