@@ -903,11 +903,12 @@ describe('G-03 — Wallet App', () => {
     };
 
     it.each([
-      ['with the shared marker', () => localStorage.setItem(EPOCH, 'new')],
-      ['with the message alone', () => {}],
-    ])('a reset in another tab waits for the reset of this tab, %s', async (_, mark) => {
+      ['the shared marker', () => localStorage.setItem(EPOCH, 'new')],
+      ['the message', (channel: { onmessage?: () => void }) => channel.onmessage!()],
+    ])('a reset in another tab waits for the reset of this tab, told by %s', async (_, tell) => {
       const channels = stubResetChannel();
-      vi.stubGlobal('alert', vi.fn());
+      const alert = vi.fn();
+      vi.stubGlobal('alert', alert);
       vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
       let block!: () => void;
       walletServiceMockState.resetWallet.mockReturnValueOnce(
@@ -917,12 +918,14 @@ describe('G-03 — Wallet App', () => {
       await screen.findByText('Age Credential (GovID)');
       sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
       await confirmResetFromSettings();
-      mark();
-      channels[0].onmessage!();
+      tell(channels[0]);
       expect(loadConsentReceiptHistory()).toHaveLength(1);
       // This reset deleted nothing, but the other one did.
       block();
       await waitFor(() => expect(loadConsentReceiptHistory()).toEqual([]));
+      expect(alert).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Another wallet tab started a reset')
+      );
     });
 
     it('a tab that missed a reset does not ask for the passkey', async () => {

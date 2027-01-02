@@ -198,7 +198,7 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46), at `8b35f82` (4
 | 56 | If the start failed twice, a later try skipped the saved policy, and requests were decided with the default policy. | The wallet decides nothing until every step of the start has succeeded. A saved policy that needs no change is not written again, so a full storage does not lock the wallet. |
 | 57 | A policy of an older version (`localStorage`) was lost when saving it failed once, and it survived a reset. | It is removed after it was saved, and by a wipe. |
 | 58 | With WebAuthn switched off after the enrollment, a software signature unlocked the wallet. | Unlocking fails as long as a passkey is registered. |
-| 59 | A reset finished in another tab reloaded a tab in the middle of its own reset, and the reason for a failure was not shown. | The tab finishes its own reset first and then checks whether another one was reported. |
+| 59 | A reset finished in another tab reloaded a tab in the middle of its own reset, and the reason for a failure was not shown. | The tab finishes its own reset first and then checks whether another one was reported. If its own reset was blocked, the message names the other reset instead of saying that nothing was deleted. |
 
 **Remains open:**
 - A tab in which the browser blocks `localStorage` or `sessionStorage` cannot detect a missed reset (case 50).

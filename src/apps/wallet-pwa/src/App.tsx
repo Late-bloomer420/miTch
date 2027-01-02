@@ -617,6 +617,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     setFlashAllow(false);
     setLogs([]);
   };
+  const wasResetElsewhere = () => otherTabResetRef.current || isSessionOfOldIdentity();
   const performResetWallet = async () => {
     setShowResetDialog(false);
     resettingRef.current = true;
@@ -626,8 +627,14 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
       try {
         await walletRef.current.resetWallet();
       } catch (e) {
-        // Blocked means nothing was deleted, so the session state stays as well.
-        if (e instanceof ResetBlockedError) throw e;
+        // Blocked means this tab deleted nothing, so the session state stays as well.
+        if (e instanceof ResetBlockedError) {
+          if (!wasResetElsewhere()) throw e;
+          throw new Error(
+            'Another wallet tab started a reset at the same time. Check there whether it finished. ' +
+              'This tab reloads now.'
+          );
+        }
         clearIdentitySessionState();
         resetChannelRef.current?.announce();
         // The passkey registration stays: without it the next start would offer enrollment
@@ -655,7 +662,7 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
     } finally {
       resettingRef.current = false;
       // Another tab may have finished a reset while this one was waiting and then gave up.
-      if (otherTabResetRef.current || isSessionOfOldIdentity()) leaveOldIdentity();
+      if (wasResetElsewhere()) leaveOldIdentity();
     }
   };
 
