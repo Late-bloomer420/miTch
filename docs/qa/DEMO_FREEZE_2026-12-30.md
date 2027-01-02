@@ -1,5 +1,15 @@
 # miTch — Jahresend-Stand 2026: Demo-Freeze und offene Belege
 
+## Nachtrag — 02.01.2027 (Deployment von `57f7c65`)
+
+Beide Läufe wurden am 01.01.2027 um 20:40/20:41 MEZ von Hand auf `57f7c65d` gestartet.
+
+- **Worker:** [Lauf #2](https://github.com/Late-bloomer420/miTch/actions/runs/53189461443) erfolgreich, auch die Live-Prüfung. `/health` meldete am 02.01. Tag `57f7c65d` und Version `7e01813f-4160-4de2-ae86-fe41c37d242e`.
+- **Wallet:** [Lauf #4](https://github.com/Late-bloomer420/miTch/actions/runs/53189414529) insgesamt fehlgeschlagen. Der Upload zu Cloudflare Pages war erfolgreich; danach scheiterte die Live-Prüfung, weil `/assets/index-D2pykLPu.js` rund eine Sekunde später noch als `text/html` ausgeliefert wurde. Die Sicherheits-Header der Startseite hatte die Prüfung da bereits bestanden. Am 02.01. lieferte dieselbe URL JavaScript; der Dateiname entspricht dem lokalen Build von `57f7c65`.
+- **Ursache (Schlussfolgerung, nicht von Cloudflare bestätigt):** Verzögerung beim Verteilen der neuen Datei. Die Prüfung wiederholte nur den Abruf der Startseite, nicht den der Skriptdatei. Sie wartet jetzt begrenzt (höchstens 10 Versuche im Abstand von 3 s) und schlägt bei dauerhaft falschem Typ weiterhin fehl.
+
+**Nicht belegt:** ein vollständig grüner Wallet-Lauf, `nosniff` auf der ausgelieferten Skriptdatei, iPhone-Scan und 7-Minuten-Durchlauf. Kein Tag gesetzt.
+
 ## Nachtrag — 31.12.2026 (neuer Freeze-Kandidat `57f7c65`)
 
 **Kandidat:** [`57f7c65d`](https://github.com/Late-bloomer420/miTch/commit/57f7c65d0fbd962ecbcf5a842ae95a0a8a5f59c2) statt `dcdfd6e6`. Beide Deploy-Workflows checken den Master-Stand zum Zeitpunkt des Starts aus. Ein älterer Kandidat würde also nicht ausgeliefert. Tag weiterhin nicht gesetzt, kein Deployment von Worker oder Wallet, keine Produktionsfreigabe.

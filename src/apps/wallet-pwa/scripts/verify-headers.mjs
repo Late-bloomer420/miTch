@@ -129,6 +129,25 @@ export function assertWalletSecurityHeaders(headersLike, opts = {}) {
   }
 }
 
+/**
+ * Fetches the built entry module, retrying while it is not yet served as JavaScript.
+ * Returns the last response; the caller asserts on it.
+ */
+export async function fetchEntryModule(
+  url,
+  { fetchImpl = fetch, sleep, attempts = 10, delayMs = 3000 }
+) {
+  let res;
+  let type = '';
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    res = await fetchImpl(url, { redirect: 'manual' });
+    type = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.status === 200 && type.includes('javascript')) break;
+    if (attempt < attempts) await sleep(delayMs);
+  }
+  return { res, type };
+}
+
 async function runLiveHeaderSmoke() {
   const walletBaseUrl = (process.env.WALLET_BASE_URL || '').replace(/\/+$/, '');
   const workerApiOrigin = (process.env.WORKER_API_ORIGIN || DEFAULT_WORKER_API_ORIGIN).replace(
@@ -165,9 +184,10 @@ async function runLiveHeaderSmoke() {
   const scriptMatch = /<script[^>]+type="module"[^>]+src="([^"]+)"/i.exec(rootHtml);
   assert.ok(scriptMatch, 'index.html missing Vite module entry <script type="module" src="...">');
   const scriptUrl = new URL(scriptMatch[1], `${walletBaseUrl}/`).toString();
-  const assetRes = await fetch(scriptUrl, { redirect: 'manual' });
+  // Right after a deploy, an edge can serve the new index.html while the new asset still falls back
+  // to the SPA's text/html. Retry for a bounded time; a persistent mismatch still fails below.
+  const { res: assetRes, type: assetType } = await fetchEntryModule(scriptUrl, { sleep });
   assert.equal(assetRes.status, 200, `Expected HTTP 200 for entry module ${scriptUrl}`);
-  const assetType = (assetRes.headers.get('content-type') || '').toLowerCase();
   assert.ok(
     assetType.includes('javascript'),
     `Expected JavaScript content-type for ${scriptUrl}, got: ${assetType}`
