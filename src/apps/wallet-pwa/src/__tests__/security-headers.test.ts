@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -55,6 +55,16 @@ describe('post-deploy entry module check', () => {
     });
     expect(type).toContain('javascript');
     expect(queue).toHaveLength(0);
+  });
+
+  it('works with the defaults the live check uses', async () => {
+    vi.stubGlobal('fetch', async () => js());
+    try {
+      const { type } = await fetchEntryModule('https://wallet.test/a.js');
+      expect(type).toContain('javascript');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('stops after the attempt limit and reports the wrong type', async () => {

@@ -129,13 +129,15 @@ export function assertWalletSecurityHeaders(headersLike, opts = {}) {
   }
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * Fetches the built entry module, retrying while it is not yet served as JavaScript.
  * Returns the last response; the caller asserts on it.
  */
 export async function fetchEntryModule(
   url,
-  { fetchImpl = fetch, sleep, attempts = 10, delayMs = 3000 }
+  { fetchImpl = fetch, sleep = wait, attempts = 10, delayMs = 3000 } = {}
 ) {
   let res;
   let type = '';
@@ -158,7 +160,6 @@ async function runLiveHeaderSmoke() {
     throw new Error('WALLET_BASE_URL environment variable is required');
   }
 
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let rootRes = null;
   let rootHtml = '';
   for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -168,7 +169,7 @@ async function runLiveHeaderSmoke() {
       rootHtml = await res.text();
       break;
     }
-    if (attempt < 6) await sleep(3000);
+    if (attempt < 6) await wait(3000);
   }
 
   assert.ok(rootRes, `GET ${walletBaseUrl}/ did not return HTTP 200`);
@@ -186,7 +187,7 @@ async function runLiveHeaderSmoke() {
   const scriptUrl = new URL(scriptMatch[1], `${walletBaseUrl}/`).toString();
   // Right after a deploy, an edge can serve the new index.html while the new asset still falls back
   // to the SPA's text/html. Retry for a bounded time; a persistent mismatch still fails below.
-  const { res: assetRes, type: assetType } = await fetchEntryModule(scriptUrl, { sleep });
+  const { res: assetRes, type: assetType } = await fetchEntryModule(scriptUrl);
   assert.equal(assetRes.status, 200, `Expected HTTP 200 for entry module ${scriptUrl}`);
   assert.ok(
     assetType.includes('javascript'),
