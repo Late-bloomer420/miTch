@@ -174,7 +174,7 @@ Nine findings of the Entire review of `c9cb0fa` were checked against the code. A
 
 ## 14. Addendum 2026-12-31 — session data, late work and other tabs
 
-Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46), at `8b35f82` (47 to 49) and at `dfc8b9c` (50 to 59). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`, cases 56 and 57 in `init-failure-policy.test.ts`, cases 51, 54 and 58 in `src/packages/shared-crypto/test/webauthn-registered-passkey.test.ts`.
+Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46), at `8b35f82` (47 to 49), at `dfc8b9c` (50 to 59) and at `d2665ac` (60). Each case has a test in `src/apps/wallet-pwa/src/App.test.tsx`, case 41 in `ResetWalletDialog.test.tsx`, cases 48 and 49 in `request-url.test.ts`, cases 56 and 57 in `init-failure-policy.test.ts`, cases 51, 54 and 58 in `src/packages/shared-crypto/test/webauthn-registered-passkey.test.ts`.
 
 | # | Before | Behavior that must hold |
 |---|---|---|
@@ -199,9 +199,12 @@ Observed at `0fd10eb` (cases 38 to 43), at `17f4ba2` (44 to 46), at `8b35f82` (4
 | 57 | A policy of an older version (`localStorage`) was lost when saving it failed once, and it survived a reset. | It is removed after it was saved, and by a wipe. |
 | 58 | With WebAuthn switched off after the enrollment, a software signature unlocked the wallet. | Unlocking fails as long as a passkey is registered. |
 | 59 | A reset finished in another tab reloaded a tab in the middle of its own reset, and the reason for a failure was not shown. | The tab finishes its own reset first and then checks whether another one was reported. If its own reset was blocked, the message names the other reset instead of saying that nothing was deleted. |
+| 60 | If the resetting tab was closed during the wipe, no tab said that data may remain, and a tab that had started meanwhile kept what it had loaded. | The marker says that a wipe is running. Once the wallet lock is free, a tab that started meanwhile or later checks whether the wipe ended. If not, one tab says so, and the session data of every tab is cleared. |
 
 **Remains open:**
 - A tab in which the browser blocks `localStorage` or `sessionStorage` cannot detect a missed reset (case 50).
+- Without Web Locks an interrupted wipe is not reported, nor if the reporting tab is closed before it shows the message (case 60).
+- If the tab is closed after the wipe but before the passkey link is removed, the link stays and the next start shows the lock screen. Another reset removes it. Read from source.
 - After a reset and a newer link in the same tab, going back further than that link can still show a request made to the old identity. The wallet answers it only when the user accepts it.
 - All enrollments on one host use the same user handle, so an authenticator that syncs passkeys may replace the passkey of a wallet in another browser. That wallet then stays locked and can only be reset. Not reproduced.
 - An update that raises the policy version replaces the rules of the user with the default rules (`normalizePolicy`). Read from source, older than #359.

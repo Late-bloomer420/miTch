@@ -1,7 +1,7 @@
 import { PolicyEngine, type EvaluationContext } from '@askmi/policy-engine';
 import { resolveLayerForData } from '@askmi/layer-resolver';
 import { SecureStorage, BrowserIndexedDBAdapter } from '@askmi/secure-storage';
-import { identityUserHandle, isDemoRuntime, walletDatabaseName } from '../runtime';
+import { identityUserHandle, isDemoRuntime, walletDatabaseName, walletLockName } from '../runtime';
 import { AuditLog } from '@askmi/audit-log';
 import {
   PolicyManifest,
@@ -70,7 +70,7 @@ import {
 } from '../utils/single-use';
 import { selectPoolMembersForPresentation } from '../utils/credential-pool';
 import { createProofToken, type ProofTokenSigner } from '../utils/proof-token';
-import { rotateIdentityEpoch } from '../utils/identity-epoch';
+import { markWipeEnded, markWipeStarted } from '../utils/identity-epoch';
 import { putKey as putHolderKeyDb, getKey as getHolderKeyDb, deleteKey as deleteHolderKeyDb, deleteAllKeys as deleteAllHolderKeysDb } from '../utils/crypto-db';
 import { ProofOfExistence } from './DocumentService';
 import { evaluatePredicates, CommonPredicates, type PredicateRequest } from '@askmi/predicates';
@@ -441,13 +441,6 @@ const PASSKEY_REQUIRED_MESSAGE =
 const MDOC_DEVICE_KEY_POOL = 'mdoc-device-keys';
 
 /**
- * An mdoc and its device key live in two databases, so no transaction covers both. Every
- * operation that writes or deletes such a pair holds this lock, or another tab could split it.
- * `addCredential` is for other credential types and does not: never pass it the ID of an mdoc.
- */
-const CREDENTIAL_KEY_PAIR_LOCK = `${walletDatabaseName}:credential-key-pair`;
-
-/**
  * Deletion started but did not finish: credential data, and after a reset also private keys, may
  * still be stored. Repeating the same deletion finishes it.
  */
@@ -507,7 +500,7 @@ function requireWebLocks(): LockManager {
 
 /** Runs an mdoc write or delete exclusively across tabs. Refuses without Web Locks. */
 async function withCredentialKeyPairLock<T>(task: () => Promise<T>): Promise<T> {
-  return (await requireWebLocks().request(CREDENTIAL_KEY_PAIR_LOCK, task)) as T;
+  return (await requireWebLocks().request(walletLockName, task)) as T;
 }
 
 /** True if `privateKey` is the private half of the device key named in the credential's MSO. */
@@ -2734,7 +2727,7 @@ export class WalletService {
     const giveUp = new AbortController();
     const timer = setTimeout(() => giveUp.abort(), RESET_LOCK_WAIT_MS);
     try {
-      await locks.request(CREDENTIAL_KEY_PAIR_LOCK, { signal: giveUp.signal }, () => {
+      await locks.request(walletLockName, { signal: giveUp.signal }, () => {
         started = true;
         return this.wipeStores();
       });
@@ -2760,7 +2753,7 @@ export class WalletService {
 
   private async wipeStores(): Promise<void> {
     this.wipeCount++;
-    rotateIdentityEpoch();
+    markWipeStarted();
     try {
       // Keys first, for the same reason as in deleteCredential().
       await deleteAllHolderKeysDb();
@@ -2775,7 +2768,7 @@ export class WalletService {
         error
       );
     } finally {
-      rotateIdentityEpoch();
+      markWipeEnded();
       // Last, so that entries of operations that end during the wipe are dropped too.
       this.auditLog = new AuditLog('user-wallet-001');
     }

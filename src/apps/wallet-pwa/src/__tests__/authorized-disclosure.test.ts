@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../runtime', () => ({
   isDemoRuntime: true,
   walletDatabaseName: 'askmi_api02_test',
+  walletLockName: 'askmi_api02_test:credential-key-pair',
   holderDatabaseName: 'askmi_api02_holder_test',
   identityUserHandle: 'AskMI-demo-identity-key-v1',
 }));

@@ -50,7 +50,7 @@ import {
   discardSessionOfOldIdentity,
   isRevisitAfterReset,
 } from './utils/stored-session';
-import { isSessionOfOldIdentity } from './utils/identity-epoch';
+import { endInterruptedWipe, isSessionOfOldIdentity } from './utils/identity-epoch';
 import { openResetChannel, type ResetChannel } from './utils/reset-channel';
 import { ResetWalletDialog } from './components/ResetWalletDialog';
 import {
@@ -588,6 +588,14 @@ function WalletApp({ isFirstIdentity, onIdentityReset }: WalletAppProps) {
       else leaveOldIdentity();
     });
     resetChannelRef.current = channel;
+    void endInterruptedWipe().then((interrupted) => {
+      if (!interrupted || resettingRef.current) return;
+      window.alert?.(
+        'A wallet reset was interrupted. Some wallet data may still be stored. Reset the wallet ' +
+          'again to finish. If you came from a verifier, open its link again afterwards.'
+      );
+      leaveOldIdentity();
+    });
     // A tab misses the message if it was frozen, if the browser has no BroadcastChannel, or if
     // the resetting tab was closed too early.
     const checkForMissedReset = () => {

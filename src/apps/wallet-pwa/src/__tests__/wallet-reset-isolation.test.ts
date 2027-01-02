@@ -18,6 +18,7 @@ import {
 } from '../consent-manager/receipt-store';
 
 const PIN = 'test-pin-1234';
+const EPOCH = 'mitch_wallet_v1:identity-epoch';
 const SALT = 'test-salt-for-unit-tests-v1';
 const OLD_VERIFIER = 'did:askmi:verifier-liquor-store';
 
@@ -74,6 +75,24 @@ describe('resetWallet removes data of the old identity', () => {
     });
     await wallet.resetWallet();
     expect(isSessionOfOldIdentity()).toBe(true);
+  });
+
+  it.each([
+    ['succeeds', undefined],
+    ['fails', new Error('blocked')],
+  ])('marks the wipe as running until it %s', async (_, failure) => {
+    const wallet = new WalletService();
+    await wallet.initialize(PIN, SALT);
+    const deleteAllKeys = cryptoDb.deleteAllKeys;
+    let during: string | null = null;
+    vi.spyOn(cryptoDb, 'deleteAllKeys').mockImplementation(async () => {
+      during = localStorage.getItem(EPOCH);
+      if (failure) throw failure;
+      await deleteAllKeys();
+    });
+    await wallet.resetWallet().catch(() => {});
+    expect(during).toMatch(/^wiping:/);
+    expect(localStorage.getItem(EPOCH)).toMatch(/^(?!wiping:)./);
   });
 
   it('starts the re-enrolled identity with an empty audit log', async () => {

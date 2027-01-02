@@ -928,6 +928,42 @@ describe('G-03 — Wallet App', () => {
       );
     });
 
+    describe('a wallet opened while another tab is wiping it', () => {
+      const openDuringWipe = async (endWipe: () => void) => {
+        const alert = vi.fn();
+        vi.stubGlobal('alert', alert);
+        vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
+        localStorage.setItem(EPOCH, 'wiping:1');
+        let releaseLock!: () => void;
+        const wipe = navigator.locks.request(
+          'mitch_wallet_v1:credential-key-pair',
+          () => new Promise<void>((resolve) => (releaseLock = resolve))
+        );
+        render(<App />);
+        await screen.findByText('Age Credential (GovID)');
+        sessionStorage.setItem('mitch_consent_receipt_history', oldReceipt);
+        expect(alert).not.toHaveBeenCalled();
+        endWipe();
+        releaseLock();
+        await wipe;
+        return alert;
+      };
+
+      it('reports it and drops its session data when the wipe was interrupted', async () => {
+        const alert = await openDuringWipe(() => {});
+        await waitFor(() => expect(loadConsentReceiptHistory()).toEqual([]));
+        expect(alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('interrupted'));
+        expect(localStorage.getItem(EPOCH)).not.toContain('wiping');
+      });
+
+      it('reports nothing when the wipe ended', async () => {
+        const alert = await openDuringWipe(() => localStorage.setItem(EPOCH, 'ended'));
+        await navigator.locks.request('mitch_wallet_v1:credential-key-pair', () => {});
+        expect(alert).not.toHaveBeenCalled();
+        expect(localStorage.getItem(EPOCH)).toBe('ended');
+      });
+    });
+
     it('a tab that missed a reset does not ask for the passkey', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {}); // jsdom cannot reload
       vi.mocked(WebAuthnService).isAvailable.mockResolvedValueOnce(true);

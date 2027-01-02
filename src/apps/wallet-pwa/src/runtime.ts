@@ -4,6 +4,13 @@ import { parseConnectHandoff } from './utils/connect-handoff';
 export const isDemoRuntime = import.meta.env?.MODE === 'demo';
 export const demoWalletOrigin = 'http://localhost:5184';
 export const walletDatabaseName = isDemoRuntime ? 'askmi_demo_wallet_v1' : 'mitch_wallet_v1';
+/**
+ * An mdoc and its device key live in two databases, so no transaction covers both. Every
+ * operation that writes or deletes such a pair holds this lock, or another tab could split it.
+ * `WalletService.addCredential` is for other credential types and does not: never pass it the ID
+ * of an mdoc. A wipe holds it too.
+ */
+export const walletLockName = `${walletDatabaseName}:credential-key-pair`;
 export const holderDatabaseName = isDemoRuntime
   ? 'askmi_demo_holder_keys_v1'
   : 'mitch_holder_keys_v1';

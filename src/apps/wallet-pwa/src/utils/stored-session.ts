@@ -31,8 +31,6 @@ export function clearStoredSessionData(): void {
 
 /** Call before the wallet reads session data: this tab may have missed a reset. */
 export function discardSessionOfOldIdentity(): void {
-  // Also true for a tab without a marker. If it is new, there is nothing to clear. If it is
-  // revisited, an older version without markers opened it, and it may hold old data.
   if (isSessionOfOldIdentity()) clearStoredSessionData();
   else adoptIdentityEpoch();
   // Going back or reloading after a reset leads to a request made to the old identity. A link
