@@ -40,7 +40,8 @@ describe('MockGovernmentIssuer', () => {
 
   it('should compute isOver21 predicate correctly', () => {
     const over21 = new Date('2000-01-01');
-    const under21 = new Date('2006-01-01');
+    const today = new Date();
+    const under21 = new Date(today.getFullYear() - 20, today.getMonth(), today.getDate());
 
     expect(computeAgeProof(over21, 21)).toBe(true);
     expect(computeAgeProof(under21, 21)).toBe(false);

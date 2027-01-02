@@ -129,6 +129,31 @@ export function assertWalletSecurityHeaders(headersLike, opts = {}) {
   }
 }
 
+export async function fetchWithRetries(url, options = {}) {
+  const attempts = options.attempts ?? 6;
+  const delayMs = options.delayMs ?? 3000;
+  let lastResponse = null;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, { redirect: 'manual', ...options.fetchOptions });
+      lastResponse = response;
+      if (!options.validate || options.validate(response)) return response;
+      lastError = new Error(options.validationError?.(response) || `Validation failed for ${url}`);
+    } catch (error) {
+      lastError = error;
+    }
+
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  if (lastError) throw lastError;
+  return lastResponse;
+}
+
 async function runLiveHeaderSmoke() {
   const walletBaseUrl = (process.env.WALLET_BASE_URL || '').replace(/\/+$/, '');
   const workerApiOrigin = (process.env.WORKER_API_ORIGIN || DEFAULT_WORKER_API_ORIGIN).replace(
@@ -139,18 +164,13 @@ async function runLiveHeaderSmoke() {
     throw new Error('WALLET_BASE_URL environment variable is required');
   }
 
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let rootRes = null;
   let rootHtml = '';
-  for (let attempt = 1; attempt <= 6; attempt += 1) {
-    const res = await fetch(`${walletBaseUrl}/`, { redirect: 'manual' });
-    if (res.status === 200) {
-      rootRes = res;
-      rootHtml = await res.text();
-      break;
-    }
-    if (attempt < 6) await sleep(3000);
-  }
+  rootRes = await fetchWithRetries(`${walletBaseUrl}/`, {
+    validate: (res) => res.status === 200,
+    validationError: (res) => `GET ${walletBaseUrl}/ did not return HTTP 200 (got ${res.status})`,
+  });
+  rootHtml = await rootRes.text();
 
   assert.ok(rootRes, `GET ${walletBaseUrl}/ did not return HTTP 200`);
   const contentType = rootRes.headers.get('content-type') || '';
@@ -165,13 +185,18 @@ async function runLiveHeaderSmoke() {
   const scriptMatch = /<script[^>]+type="module"[^>]+src="([^"]+)"/i.exec(rootHtml);
   assert.ok(scriptMatch, 'index.html missing Vite module entry <script type="module" src="...">');
   const scriptUrl = new URL(scriptMatch[1], `${walletBaseUrl}/`).toString();
-  const assetRes = await fetch(scriptUrl, { redirect: 'manual' });
+  const assetRes = await fetchWithRetries(scriptUrl, {
+    validate: (res) =>
+      res.status === 200 &&
+      String(res.headers.get('content-type') || '')
+        .toLowerCase()
+        .includes('javascript'),
+    validationError: (res) =>
+      `Expected HTTP 200 and JavaScript content-type for ${scriptUrl}, got: ${res.status} ${
+        res.headers.get('content-type') || 'unknown content-type'
+      }`,
+  });
   assert.equal(assetRes.status, 200, `Expected HTTP 200 for entry module ${scriptUrl}`);
-  const assetType = (assetRes.headers.get('content-type') || '').toLowerCase();
-  assert.ok(
-    assetType.includes('javascript'),
-    `Expected JavaScript content-type for ${scriptUrl}, got: ${assetType}`
-  );
   assert.equal(assetRes.headers.get('x-content-type-options'), 'nosniff');
 
   console.log(
